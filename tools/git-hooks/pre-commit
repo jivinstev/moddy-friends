@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL
+# was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/ (and tools/MPL-2.0.LICENSE.txt).
+# Copyright (c) 2026 Moddy LLC. From Moddy the Wish Watch (github.com/jivinstev/ModdyTheWishWatch), tools/public-hooks/pre-commit
+# at ed73fcdae778, adapted; THIRD_PARTY.md has its row.
+#
+# PRE-COMMIT: refuse a commit whose staged changes ADD an API key or token, something private (an address, an email,
+# a forbidden name), third-party code or text under a licence off the allow-list, or a jar, zip or executable binary.
+#
+# Installed by tools/install-hooks.sh (git config core.hooksPath tools/git-hooks), with pre-push. It runs, on what the
+# index adds:
+#   tools/secret-scan.py --staged    credential shapes, and the live secret values of the environment you commit from
+#   tools/leak-scan.py --staged      emails, routable IPs, keys; plus the forbidden list at $FORBIDDEN_NAMES_FILE (or
+#                                    git config friends.forbidden), kept OUTSIDE this repository, when there is one
+#   tools/licence-scan.py --staged   licence wording and ids off the allow-list, a foreign copyright with no register row
+#   tools/bundle-check.py --staged   no .jar, .zip, archive or executable binary
+# A finding names the file, the line and the kind; never the value. Never bypass it with --no-verify.
+set -uo pipefail
+top="$(git rev-parse --show-toplevel)" || exit 1
+for f in secret-scan.py secret_patterns.py leak-scan.py licence-scan.py licence-rules.json bundle-check.py; do
+    if [ ! -f "$top/tools/$f" ]; then
+        echo "pre-commit: tools/$f is missing, so nothing can be checked; refusing the commit" >&2
+        exit 1
+    fi
+done
+py="$(command -v python3 || command -v python)" || { echo "pre-commit: no python3; refusing the commit" >&2; exit 1; }
+args=()
+listed="$(git config --get friends.forbidden || true)"
+[ -n "$listed" ] && args=(--forbidden "$listed")
+rc=0
+if ! "$py" "$top/tools/secret-scan.py" --repo "$top" --staged >&2; then
+    echo "pre-commit: REFUSED. Take the credential out (refer to it by its environment variable), and ROTATE it if" >&2
+    echo "pre-commit: it was real. A documented fake goes on a line marked 'secret-scan: allow'." >&2
+    rc=1
+fi
+if ! "$py" "$top/tools/leak-scan.py" ${args[@]+"${args[@]}"} --repo "$top" --staged >&2; then
+    echo "pre-commit: REFUSED. This repository is public: no private address, email, name or key." >&2
+    rc=1
+fi
+if ! "$py" "$top/tools/licence-scan.py" --repo "$top" --staged >&2; then
+    echo "pre-commit: REFUSED. Code or text from someone else comes in only under an allow-listed licence; anything" >&2
+    echo "pre-commit: else goes to the maintainer first (CLAUDE.md). A foreign copyright needs a THIRD_PARTY.md row." >&2
+    rc=1
+fi
+if ! "$py" "$top/tools/bundle-check.py" --repo "$top" --staged >&2; then
+    echo "pre-commit: REFUSED. Jars, zips and binaries are downloaded at install time, never committed." >&2
+    rc=1
+fi
+exit "$rc"

@@ -1,0 +1,72 @@
+# The unit tests (python -m unittest): on Linux always; on macOS and Windows only once this repository is public,
+# so they spend no private-repository minutes. The scans job runs on every pull request and push to main: the secret
+# scan over the tree and the full history, the leak scan's built-in rules over the tree (no forbidden list here: that
+# list lives outside the repository; the pre-push hook scans each new commit), the licence scan over the tree and its
+# register, and the bundle check (no jar, zip or binary) over the tree and the full history. No scan echoes a matched
+# value.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  scans:
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # the whole history: the secret scan and the bundle check read every commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Secret scan, the tree and the full history
+        run: |
+          python tools/secret-scan.py --tree
+          python tools/secret-scan.py --history
+      - name: Leak scan (built-in rules), the tree
+        run: python tools/leak-scan.py --tree
+      - name: Licence scan, the tree and the register
+        run: python tools/licence-scan.py --tree
+      - name: Nothing bundled (no jar, zip or binary), the tree and the full history
+        run: |
+          python tools/bundle-check.py --tree
+          python tools/bundle-check.py --history
+  linux:
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest -v
+  macos:
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - run: python -m unittest -v
+      - name: install.sh parses under macOS's /bin/sh and bash 3.2
+        run: /bin/sh -n bootstrap/install.sh && /bin/bash -n bootstrap/install.sh
+  windows:
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - run: python -m unittest -v
+        env:
+          PYTHONUTF8: "0"
