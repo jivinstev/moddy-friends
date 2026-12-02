@@ -8,8 +8,12 @@ login? Nothing here signs in or handles a credential; the launcher is stopped af
 
 Getting the launcher: Mojang's Linux download (launcher.mojang.com/download/Minecraft.tar.gz) is the first choice.
 When that host cannot be reached, the same launcher comes from Mojang's own update channel, the one the launcher's
-bootstrap reads: launchermeta.mojang.com/v1/products/launcher/<id>/linux.json names the `launcher-core-v2` manifest on
-piston-meta.mojang.com, and each file is fetched from piston-data.mojang.com and checked against its sha1.
+bootstrap reads: launchermeta.mojang.com/v1/products/launcher/<id>/linux.json names the `launcher-bootstrap` manifest
+(the `minecraft-launcher` executable the tarball holds) on piston-meta.mojang.com, each file fetched from
+piston-data.mojang.com and checked against its sha1; the bootstrap then downloads the launcher core itself.
+The launcher core needs libsecret-1.so.0 (Debian/Ubuntu: libsecret-1-0); without it the bootstrap says "Couldn't load
+launcher core ... LoadErrorNotPresent" and exits. The first start downloads the core into <mcdir>/launcher/ and exits
+(self-update); run this twice on a fresh folder.
 The launcher runs under our own Xvfb with `--workDir <mcdir>` (default: stage 1's folder); screenshots at 20 s and at
 --wait seconds land in <work>/shots/. The launcher, like the game, holds /tmp/mc-client.lock.
 """
@@ -41,9 +45,9 @@ def fetch_launcher(dest, log):
     except OSError as e:
         log(f"   {TARBALL}: {e} -- using Mojang's launcher update channel")
     prod = json.loads(get(PRODUCT))
-    entry = prod["launcher-core-v2"][0]
+    entry = prod["launcher-bootstrap"][0]
     man = json.loads(get(entry["manifest"]["url"]))
-    core = dest / "launcher-core-v2"
+    core = dest / "launcher-bootstrap"
     n = 0
     for rel, f in sorted(man["files"].items()):
         p = core / rel
@@ -65,8 +69,8 @@ def fetch_launcher(dest, log):
     for rel, f in man["files"].items():
         if f["type"] == "link" and not (core / rel).exists():
             (core / rel).symlink_to(f["target"])
-    log(f"   launcher-core-v2 {entry['version']['name']}: {len(man['files'])} entries, {n} fetched")
-    return core / "minecraft-launcher", f"launcher-core-v2 {entry['version']['name']} (update channel)"
+    log(f"   launcher-bootstrap {entry['version']['name']}: {len(man['files'])} entries, {n} fetched")
+    return core / "minecraft-launcher", f"launcher-bootstrap {entry['version']['name']} (update channel)"
 
 
 def main():

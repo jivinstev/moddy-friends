@@ -13,7 +13,7 @@ installer itself never starts the game and never uses offline mode (`CLAUDE.md`)
 `/tmp/mc-client.lock` (`flock`), so tests sharing a machine never run two games at once.
 
 Needs: Python 3.9+, `Xvfb` and ImageMagick's `import` (screenshots), `libegl1 libegl-mesa0` for 26.3+ (SDL under
-Xvfb), Node with Playwright (stage 3), Docker (stage 4), PowerShell 7 (stage 4, optional).
+Xvfb), Node with Playwright (stage 3), Docker (stage 4), PowerShell 7 (stage 4, optional), `libsecret-1-0` (stage 5).
 
 | stage | command | proves |
 |---|---|---|
