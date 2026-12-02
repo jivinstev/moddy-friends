@@ -1,0 +1,294 @@
+{
+  "id": "2026-12-02.1",
+  "mods": {
+    "automodpack": {
+      "enabled": false,
+      "modrinth": "automodpack",
+      "name": "AutoModpack",
+      "why": "F3: not in V1; added (labelled beta) once the spike proves it works through Essential's relay"
+    },
+    "essential": {
+      "current_only": true,
+      "modrinth": "essential",
+      "name": "Essential"
+    },
+    "voicechat": {
+      "modrinth": "simple-voice-chat",
+      "name": "Simple Voice Chat"
+    }
+  },
+  "repositories": {
+    "moddy": "jivinstev/ModdyTheWishWatch",
+    "worlds": "jivinstev/Moddy-Worlds"
+  },
+  "schema": 1,
+  "versions": {
+    "1.21.1": {
+      "moddy": null,
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_1-21-1.jar",
+          "sha512": "db6e49b81d5a4ac204f90cb9937df69831ef02993cba5624e536d294325214ee2679a992bfec389cbc8d870469c118f115720ba5699d99d4ef2478541eea2a5f",
+          "size": 51488563,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/wWG9Ml7D/Essential_1-5-2_neoforge_1-21-1.jar",
+          "version_id": "wWG9Ml7D",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.1-2.6.22.jar",
+          "sha512": "309e3b18e299b2bccf9128dbb05c2603a9860f7cd68858d23f8fdb8265ea85ec7fb1655c95b87c0a9522ae1fd6380b26e4a4c31207f9c7af80870fcc6207abad",
+          "size": 4918442,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/2s7zUspF/voicechat-neoforge-1.21.1-2.6.22.jar",
+          "version_id": "2s7zUspF",
+          "version_number": "neoforge-1.21.1-2.6.22"
+        }
+      },
+      "neoforge": "21.1.268",
+      "neoforge_from": "maven.neoforged.net (newest of the line)",
+      "worlds": null
+    },
+    "1.21.11": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.13+mc1.21.11.jar",
+          "sha256": "692ea10cd27ae39796d851fe83fa2622af9292b0edee633c882fdc114273d32f",
+          "size": 133011092,
+          "tag": "moddingfromamod-1.0.13-mc1.21.11",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc1.21.11/moddingfromamod-1.0.13%2Bmc1.21.11.jar",
+          "version": "1.0.13"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc1.21.11.jar",
+          "sha256": "5c4cb135f43d78fc06e06fd7c870dc556abfb685970c6a0ef31cd4c801f5f8c6",
+          "size": 132496180,
+          "tag": "moddingfromamod-1.0.9-mc1.21.11",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.11/moddingfromamod-1.0.9%2Bmc1.21.11.jar",
+          "version": "1.0.9"
+        }
+      },
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_1-21-11.jar",
+          "sha512": "63595f2b2cfeb6aceafb8f0053cd7f93de82d4fec19fc30d570b8b6fd0b372fdc0f2de6227665f872eb15591c7509de95d974146acfb94493699d1c4761d149d",
+          "size": 51844133,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/EcfSjJ2r/Essential_1-5-2_neoforge_1-21-11.jar",
+          "version_id": "EcfSjJ2r",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.11-2.6.22.jar",
+          "sha512": "535ecad751baa2c7c2aad2d92cd58145c29107e9bb0309e00cd382970db889acb75ff7dd0eb7d9886625ea9c223b78b02e95a315e9517f8cab0a706d2954262e",
+          "size": 4918652,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/k7nBzwiA/voicechat-neoforge-1.21.11-2.6.22.jar",
+          "version_id": "k7nBzwiA",
+          "version_number": "neoforge-1.21.11-2.6.22"
+        }
+      },
+      "neoforge": "21.11.45",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.11",
+      "worlds": null
+    },
+    "1.21.4": {
+      "moddy": null,
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_1-21-4.jar",
+          "sha512": "4d938aba75015883a1d7061a622486c47babb20723629b66d4318aa806b2ae92afc6bb3b5aaf8e287466d12efe42695362889856ac33dfd154b94c97757d904b",
+          "size": 51488206,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/7L6KZs89/Essential_1-5-2_neoforge_1-21-4.jar",
+          "version_id": "7L6KZs89",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.4-2.6.22.jar",
+          "sha512": "24d6c6cb328cec12888eb47bcafd4f43d52cc474bbf015c006784e46895fe8d39ab23722f13ff1798e498a949534993fd15fd9f433975717b614ad04fca4c857",
+          "size": 4920154,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/7QFY0pjz/voicechat-neoforge-1.21.4-2.6.22.jar",
+          "version_id": "7QFY0pjz",
+          "version_number": "neoforge-1.21.4-2.6.22"
+        }
+      },
+      "neoforge": "21.4.161",
+      "neoforge_from": "maven.neoforged.net (newest of the line)",
+      "worlds": null
+    },
+    "1.21.8": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.16+mc1.21.8.jar",
+          "sha256": "ee92fff5831c7a5c222835c6ff5eaa862603ae8e70ddd3efa463da948e71e719",
+          "size": 133107700,
+          "tag": "moddingfromamod-1.0.16-mc1.21.8",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.16-mc1.21.8/moddingfromamod-1.0.16%2Bmc1.21.8.jar",
+          "version": "1.0.16"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc1.21.8.jar",
+          "sha256": "da58ef4ad90148b93db38d767262be28456374522e3d6fe68a9cb0a9e635f981",
+          "size": 132465215,
+          "tag": "moddingfromamod-1.0.9-mc1.21.8",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.8/moddingfromamod-1.0.9%2Bmc1.21.8.jar",
+          "version": "1.0.9"
+        }
+      },
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_1-21-8.jar",
+          "sha512": "738ceb53d057702eed720dd27c123f9cce9f5e239066f4fe7b7372fa57e9dfa90dbdb5c6d64fe9eae2b7028f48de25c0eb865d329e603c736d6e8d42ed30f2d4",
+          "size": 51520736,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/Lfioog2U/Essential_1-5-2_neoforge_1-21-8.jar",
+          "version_id": "Lfioog2U",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.8-2.6.22.jar",
+          "sha512": "b5322682403c270548dfe82d746f313c125c10e9fa5fa08c49ab03c058ed4b0627685926507b924bf710a86e32e479b5c26fb5925bb0632658e4289d15cef203",
+          "size": 4916273,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/mADzRVrP/voicechat-neoforge-1.21.8-2.6.22.jar",
+          "version_id": "mADzRVrP",
+          "version_number": "neoforge-1.21.8-2.6.22"
+        }
+      },
+      "neoforge": "21.8.57",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.8",
+      "worlds": null
+    },
+    "26.1.2": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.13+mc26.1.2.jar",
+          "sha256": "f640ca8dc4ed0fff3b9c876d7320dbb75762005412dd9f4b86b6fcd6b2853a2e",
+          "size": 133015707,
+          "tag": "moddingfromamod-1.0.13-mc26.1.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc26.1.2/moddingfromamod-1.0.13%2Bmc26.1.2.jar",
+          "version": "1.0.13"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.1.2.jar",
+          "sha256": "ca68a3b580a82d41973cb97bf98919df2f518fc458dbf395d0dd1c3fe12390e7",
+          "size": 132499305,
+          "tag": "moddingfromamod-1.0.9-mc26.1.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.1.2/moddingfromamod-1.0.9%2Bmc26.1.2.jar",
+          "version": "1.0.9"
+        }
+      },
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_26-1-2.jar",
+          "sha512": "9ccd5d5aa2ece2b5ec15528c1205b187e7d49159d9b6a78a6272e24b5168a4c453a312e2c4aa87e7338f968e8a4a19ca17039ae3f7055eb01be5023586976c08",
+          "size": 51784852,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/pQcX4bsw/Essential_1-5-2_neoforge_26-1-2.jar",
+          "version_id": "pQcX4bsw",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-2.6.22+26.1.2.jar",
+          "sha512": "3af26d798fe006353c5c701fbd0b4e8944cc32dc73fe6d0a2d40f656de688d5302ceaee3ab9de2cac35f5f64407ed309663554ba6fdec3b3962b66752df71cd1",
+          "size": 4919344,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/rVZ2FMgU/voicechat-neoforge-2.6.22%2B26.1.2.jar",
+          "version_id": "rVZ2FMgU",
+          "version_number": "neoforge-2.6.22+26.1.2"
+        }
+      },
+      "neoforge": "26.1.2.130",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.1.2",
+      "worlds": null
+    },
+    "26.2": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.13+mc26.2.jar",
+          "sha256": "934f5ebd03da4bb5ccc1fdff1e4e031168c59e36b881b47b4e6732e736f23327",
+          "size": 133018264,
+          "tag": "moddingfromamod-1.0.13-mc26.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc26.2/moddingfromamod-1.0.13%2Bmc26.2.jar",
+          "version": "1.0.13"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.2.jar",
+          "sha256": "651589ab6b89dd9eec9489f4154f98d39657049845c3cd053fa506efabc65333",
+          "size": 132501665,
+          "tag": "moddingfromamod-1.0.9-mc26.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.2/moddingfromamod-1.0.9%2Bmc26.2.jar",
+          "version": "1.0.9"
+        }
+      },
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_26-2.jar",
+          "sha512": "d73cb166391af1cfe3566ed2a9c3bfb1b5eb10feb4977b66c998ce3e18180c20166b7a40c38cfd4f7cb8edd81182e0778168a4af3d66dc27fe4b761be765caa0",
+          "size": 51760549,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/3Js7NDIa/Essential_1-5-2_neoforge_26-2.jar",
+          "version_id": "3Js7NDIa",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-2.6.22+26.2.jar",
+          "sha512": "b9bdd81784136743042343a480aa9fd70b936aefbc033039aa39f92b55f4215c9e04c8b74ffa0d556be4d2008179a8b87a53f5bcb8b87630cc3c8392e4b69395",
+          "size": 4921712,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/VzbpJP1i/voicechat-neoforge-2.6.22%2B26.2.jar",
+          "version_id": "VzbpJP1i",
+          "version_number": "neoforge-2.6.22+26.2"
+        }
+      },
+      "neoforge": "26.2.0.95",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.2",
+      "worlds": null
+    },
+    "26.3": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.10+mc26.3.jar",
+          "sha256": "c2f2ec0a0563a43871b3352568688be9b34d918107f903fa3dd10da250b109a1",
+          "size": 132628575,
+          "tag": "moddingfromamod-1.0.10-mc26.3",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.10-mc26.3/moddingfromamod-1.0.10%2Bmc26.3.jar",
+          "version": "1.0.10"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.3.jar",
+          "sha256": "73e66cd12344e7754470336972bc86486fc90721283dbe9f1e56ad4693a8be1a",
+          "size": 132526515,
+          "tag": "moddingfromamod-1.0.9-mc26.3",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.3/moddingfromamod-1.0.9%2Bmc26.3.jar",
+          "version": "1.0.9"
+        }
+      },
+      "mods": {
+        "essential": {
+          "channel": "release",
+          "filename": "Essential_1-5-2_neoforge_26-3.jar",
+          "sha512": "b2715f9f625d23b3194fc61b1fb14881eb662afd15c88479b8bae780d9a06d61e0a139f995d34763df86d1d6726de4bac4535d735be4333d3009e3f480fed68e",
+          "size": 51741431,
+          "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/XTE9pzQY/Essential_1-5-2_neoforge_26-3.jar",
+          "version_id": "XTE9pzQY",
+          "version_number": "1.5.2"
+        },
+        "voicechat": {
+          "channel": "beta",
+          "filename": "voicechat-neoforge-2.6.27+26.3.jar",
+          "sha512": "56ec2b31881836bb66fa7b0fe72df80dff65e95b0fc85f3e4c6fe0ab0aced9c5bc78c0b1192f050dd4f86b13940718f7a0ee63175a77a4e993f8e731cb951fb1",
+          "size": 4939338,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/qqFzNjgd/voicechat-neoforge-2.6.27%2B26.3.jar",
+          "version_id": "qqFzNjgd",
+          "version_number": "neoforge-2.6.27+26.3"
+        }
+      },
+      "neoforge": "26.3.0.117",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.3",
+      "worlds": null
+    }
+  }
+}

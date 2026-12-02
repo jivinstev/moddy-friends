@@ -1,0 +1,165 @@
+"""The invitation, format v1 (docs/DECISIONS.md, "Invitation format (v1)"): the contract with the website.
+
+    https://www.moddythewishwatch.com/friends/join#i=<code>
+
+<code> is the unpadded base64url encoding of a UTF-8 JSON object, at most 1024 characters. An invitation is untrusted
+input: every field is checked against a pattern, an enum or the bundle it names, and nothing in it is ever used as a
+URL, a path or a command.
+
+Checking happens in two steps: `decode` (the shape: everything that can be checked without the bundle) and
+`check_against_bundle` (mc, neo and moddy against the bundle the invitation names).
+"""
+import base64, json, re
+
+JOIN_URL = "https://www.moddythewishwatch.com/friends/join#i="
+MAX_CODE = 1024
+WORLDS = ("isle", "arena")
+
+NAME_RE = re.compile(r"[A-Za-z0-9_]{3,16}")
+UUID_RE = re.compile(r"[0-9a-f]{32}")
+# The v1 rule for `neo`, as written in docs/DECISIONS.md. It takes three numbers; NeoForge for Minecraft 26.x is
+# versioned with four (26.3.0.119), so those versions cannot be carried in a v1 invitation (see README, "Known gaps").
+NEO_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-beta)?")
+BUNDLE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+")
+MODDY_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+CODE_RE = re.compile(r"[A-Za-z0-9_-]+")
+
+
+class BadInvite(Exception):
+    """An invitation this installer refuses, with the reason in words a player can act on."""
+
+
+def _no_dupes(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen:
+            raise BadInvite(f"the invitation names {k!r} twice")
+        seen[k] = v
+    return seen
+
+
+def code_from(text):
+    """The code from what a player pasted: the code itself, or the whole invitation link (only the part after
+    `#i=` is read; the link is never opened)."""
+    t = (text or "").strip()
+    if "#i=" in t:
+        t = t.split("#i=", 1)[1]
+    return t
+
+
+def neo_fits(neo):
+    return isinstance(neo, str) and bool(NEO_RE.fullmatch(neo))
+
+
+def encode(inv):
+    """A checked invitation dict -> its code. Refuses anything `decode` would refuse."""
+    out = {"v": 1, "host": {"name": inv["host"]["name"], "uuid": inv["host"]["uuid"]}, "mc": inv["mc"],
+           "neo": inv["neo"], "bundle": inv["bundle"], "moddy": inv.get("moddy"), "worlds": list(inv.get("worlds") or [])}
+    raw = json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    code = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    decode(code)            # the same rules both ways: never hand out a code the installer itself would refuse
+    return code
+
+
+def link(code):
+    return JOIN_URL + code
+
+
+def decode(text):
+    """Code (or link) -> the invitation dict, checked for shape. Raises BadInvite."""
+    code = code_from(text)
+    if not code:
+        raise BadInvite("no invitation code given")
+    if len(code) > MAX_CODE:
+        raise BadInvite(f"the invitation code is {len(code)} characters long; an invitation is at most {MAX_CODE}")
+    if not CODE_RE.fullmatch(code):
+        raise BadInvite("the invitation code has characters an invitation never has (copy the whole code, or the whole link)")
+    if len(code) % 4 == 1:
+        raise BadInvite("the invitation code is cut short (copy the whole code, or the whole link)")
+    try:
+        raw = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4))
+        text_ = raw.decode("utf-8")
+        d = json.loads(text_, object_pairs_hook=_no_dupes)
+    except BadInvite:
+        raise
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        raise BadInvite("this is not an invitation code (it does not decode); copy the whole code, or the whole link")
+    if not isinstance(d, dict):
+        raise BadInvite("this is not an invitation")
+    if "v" not in d:
+        raise BadInvite("this is not an invitation (it has no format version)")
+    if type(d["v"]) is not int or d["v"] != 1:
+        raise BadInvite("this invitation needs a newer installer")
+    host = d.get("host")
+    if not isinstance(host, dict):
+        raise BadInvite("the invitation names no host")
+    name, uuid = host.get("name"), host.get("uuid")
+    if not (isinstance(name, str) and NAME_RE.fullmatch(name)):
+        raise BadInvite("the invitation's host name is not a Java Edition name (3-16 letters, digits or _)")
+    if not (isinstance(uuid, str) and UUID_RE.fullmatch(uuid)):
+        raise BadInvite("the invitation's host id is not a Java account id (32 lowercase hex digits)")
+    mc = d.get("mc")
+    if not (isinstance(mc, str) and 0 < len(mc) <= 16 and re.fullmatch(r"[0-9]+(\.[0-9]+)+", mc)):
+        raise BadInvite("the invitation names no Minecraft version")
+    neo = d.get("neo")
+    if not neo_fits(neo):
+        raise BadInvite("the invitation's NeoForge version is not one an invitation can name")
+    bundle = d.get("bundle")
+    if not (isinstance(bundle, str) and BUNDLE_RE.fullmatch(bundle)):
+        raise BadInvite("the invitation's bundle id is not a bundle id")
+    if "moddy" not in d:
+        raise BadInvite("the invitation does not say whether Moddy is in it")
+    moddy = d["moddy"]
+    if moddy is not None and not (isinstance(moddy, str) and MODDY_RE.fullmatch(moddy)):
+        raise BadInvite("the invitation's Moddy version is not a version")
+    worlds = d.get("worlds", [])
+    if not isinstance(worlds, list) or any(not isinstance(w, str) for w in worlds):
+        raise BadInvite("the invitation's worlds are not a list of world names")
+    if any(w not in WORLDS for w in worlds):
+        raise BadInvite(f"the invitation names a world this installer does not know (it knows {', '.join(WORLDS)})")
+    if len(set(worlds)) != len(worlds):
+        raise BadInvite("the invitation names a world twice")
+    if worlds and moddy is None:
+        raise BadInvite("the invitation names Moddy worlds without Moddy")
+    return {"v": 1, "host": {"name": name, "uuid": uuid}, "mc": mc, "neo": neo, "bundle": bundle, "moddy": moddy,
+            "worlds": [w for w in WORLDS if w in worlds]}
+
+
+def check_against_bundle(inv, bundle):
+    """The rules that need the bundle: mc is one it lists, neo is the one it lists for mc, moddy a release it pins for
+    mc, and each world one it pins. Raises BadInvite."""
+    vs = bundle["versions"]
+    if inv["mc"] not in vs:
+        raise BadInvite(f"bundle {bundle['id']} does not cover Minecraft {inv['mc']} (it covers {', '.join(sorted_mc(vs))})")
+    v = vs[inv["mc"]]
+    if inv["neo"] != v["neoforge"]:
+        raise BadInvite(f"bundle {bundle['id']} pins NeoForge {v['neoforge']} for Minecraft {inv['mc']}, "
+                        f"not {inv['neo']}")
+    if inv["moddy"] is not None:
+        if moddy_release(bundle, inv["mc"], inv["moddy"]) is None:
+            raise BadInvite(f"Moddy {inv['moddy']} is not a Moddy release bundle {bundle['id']} pins for Minecraft {inv['mc']}")
+        for w in inv["worlds"]:
+            if world_release(bundle, inv["mc"], w) is None:
+                raise BadInvite(f"bundle {bundle['id']} pins no Moddy Worlds {w} for Minecraft {inv['mc']}")
+
+
+def mc_key(mc):
+    return [int(x) for x in mc.split(".")]
+
+
+def sorted_mc(vs):
+    return sorted(vs, key=mc_key)
+
+
+def moddy_release(bundle, mc, version):
+    m = (bundle["versions"].get(mc) or {}).get("moddy") or {}
+    for kind in ("release", "prerelease"):
+        r = m.get(kind)
+        if r and r["version"] == version:
+            return r
+    return None
+
+
+def world_release(bundle, mc, world):
+    w = ((bundle["versions"].get(mc) or {}).get("worlds") or {}).get(world) or {}
+    return w.get("release")

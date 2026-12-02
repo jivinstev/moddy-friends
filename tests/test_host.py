@@ -1,0 +1,174 @@
+"""host: into fake CurseForge, Prism and Modrinth App instances (and an official-launcher profile)."""
+import json, unittest
+
+import helpers
+from helpers import UUID
+from moddy_friends import core, instances as I, invite as V, state as S
+
+
+class Host(helpers.Case):
+    def setUp(self):
+        super().setUp()
+        self.cf = self.tmp / "curseforge"
+        self.pr = self.tmp / "prism"
+        self.mr = self.tmp / "modrinth" / "profiles"
+        for d in (self.cf, self.pr, self.mr):
+            d.mkdir(parents=True)
+        self.roots = [("CurseForge", self.cf), ("Prism", self.pr), ("Modrinth App", self.mr)]
+
+    def host(self, inst, *extra):
+        return self.run_cli(["host", "--instance", str(inst), "--name", "exampleplayer", "--yes",
+                             "--minecraft-dir", str(self.mc)] + list(extra), roots=self.roots)
+
+    def invitation(self):
+        line = next(l for l in self.log if V.JOIN_URL in l)
+        return V.decode(line.strip())
+
+    def check_installed(self, game, expect_moddy="1.0.9"):
+        names = sorted(p.name for p in (game / "mods").glob("*.jar"))
+        want = ["essential-1.21.8.jar", "voicechat-1.21.8.jar"] + (
+            [f"moddingfromamod-{expect_moddy}+mc1.21.8.jar"] if expect_moddy else [])
+        for n in want:
+            self.assertIn(n, names)
+        st = S.read(game)
+        self.assertEqual((st["role"], st["bundle"], st["mc"], st["neoforge"]), ("host", "2026-12-02.1", "1.21.8", "21.8.57"))
+        self.assertEqual(st["host"], {"name": "ExamplePlayer", "uuid": UUID})
+        self.assertEqual(sorted(f["name"] for f in st["files"]), sorted(want))
+        inv = self.invitation()
+        self.assertEqual((inv["mc"], inv["neo"], inv["bundle"], inv["moddy"]), ("1.21.8", "21.8.57", "2026-12-02.1", expect_moddy))
+        self.assertEqual(inv["host"], {"name": "ExamplePlayer", "uuid": UUID})
+        return st
+
+    def test_curseforge(self):
+        d = helpers.curseforge(self.cf, "My Pack", "1.21.8", "21.8.57")
+        (d / "mods" / "their-mod.jar").write_bytes(helpers.jar("theirs"))
+        (d / "saves" / "World").mkdir(parents=True)
+        self.assertEqual(self.host(d), 0)
+        self.check_installed(d)
+        self.assertEqual((d / "mods" / "their-mod.jar").read_bytes(), helpers.jar("theirs"))
+        self.assertIn("Essential (its menu on the title screen), add each friend", self.out())
+
+    def test_prism_instance_folder_or_its_game_folder(self):
+        d = helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
+        self.assertEqual(self.host(d / ".minecraft", "--no-moddy"), 0)
+        self.check_installed(d / ".minecraft", expect_moddy=None)
+        self.log.clear()
+        self.assertEqual(self.host(d), 0)                # the instance folder works too; Moddy added now
+        self.check_installed(d / ".minecraft")
+
+    def test_modrinth_app_profile_json_and_database(self):
+        d = helpers.modrinth_json(self.mr, "old-style", "1.21.8", "21.8.57")
+        self.assertEqual(self.host(d), 0)
+        self.check_installed(d)
+        d2 = helpers.modrinth_db(self.mr.parent, "new-style", "1.21.8", "21.8.57")
+        found = {i["name"]: i for i in I.discover(self.mc, self.roots)}
+        self.assertEqual((found["new-style"]["mc"], found["new-style"]["neoforge"]), ("1.21.8", "21.8.57"))
+        self.log.clear()
+        self.assertEqual(self.host(d2), 0)
+        self.check_installed(d2)
+
+    def test_official_launcher_profile(self):
+        game = self.tmp / "official-game"
+        (game / "mods").mkdir(parents=True)
+        (self.mc / "launcher_profiles.json").write_text(json.dumps({"profiles": {"p1": {
+            "name": "NeoForge", "lastVersionId": "neoforge-21.8.57", "gameDir": str(game)}}}), encoding="utf-8")
+        found = I.discover(self.mc, [])
+        self.assertEqual([(i["mc"], i["neoforge"]) for i in found], [("1.21.8", "21.8.57")])
+        a = helpers.friends.make_parser().parse_args(["host", "--name", "exampleplayer", "--yes", "--minecraft-dir", str(self.mc)])
+        self.assertEqual(helpers.friends.run(a, net=self.w, ask=helpers.PI.Ask(True, out=self.log.append),
+                                             log=self.log.append, roots=[], bundle_dir=self.w.bundle_dir), 0)
+        self.check_installed(game)
+
+    def test_an_older_copy_of_our_mod_is_moved_aside_others_untouched(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        (d / "mods" / "other.jar").write_bytes(helpers.jar("other"))
+        self.host(d)
+        self.assertFalse((d / "mods" / "Essential-old.jar").exists())
+        self.assertTrue((d / "mods-replaced" / "Essential-old.jar").is_file())
+        self.assertTrue((d / "mods" / "other.jar").is_file())
+
+    def test_a_second_run_changes_nothing(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        self.host(d)
+        before = {p.name: p.stat().st_mtime_ns for p in (d / "mods").iterdir()}
+        downloads = len([c for c in self.w.calls if c.startswith("https://")])
+        self.log.clear()
+        self.host(d)
+        self.assertEqual({p.name: p.stat().st_mtime_ns for p in (d / "mods").iterdir()}, before)
+        self.assertEqual(len([c for c in self.w.calls if c.startswith("https://")]), downloads)
+        self.assertIn("already there", self.out())
+
+    def test_an_installed_pinned_moddy_is_kept_and_named_in_the_invitation(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        pre = self.w.bundle["versions"]["1.21.8"]["moddy"]["prerelease"]
+        (d / "mods" / pre["asset"]).write_bytes(self.w.blobs[pre["url"]])
+        self.host(d)
+        self.assertEqual(self.invitation()["moddy"], "1.0.16")
+        st = S.read(d)
+        self.assertEqual([f["ours"] for f in st["files"] if f["key"] == "moddy"], [False])
+
+    def test_worlds(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        self.host(d, "--worlds", "isle")
+        self.assertEqual(self.invitation()["worlds"], ["isle"])
+        self.assertTrue((d / "mods" / "isle-0.1.7+mc1.21.8.jar").is_file())
+        with self.assertRaisesRegex(core.Refuse, "no full release of Moddy Worlds arena"):
+            self.host(d, "--worlds", "arena")
+        with self.assertRaisesRegex(core.Refuse, "need Moddy"):
+            self.host(d, "--worlds", "isle", "--no-moddy")
+        with self.assertRaisesRegex(core.Refuse, "unknown moon"):
+            self.host(d, "--worlds", "moon")
+
+    def test_an_unsupported_version_is_refused_with_the_list(self):
+        d = helpers.curseforge(self.cf, "Old", "1.21.4", "21.4.161")
+        with self.assertRaises(core.Refuse) as c:
+            self.host(d)
+        self.assertIn("Minecraft 1.21.4", str(c.exception))
+        self.assertIn("1.21.1, 1.21.8, 26.3", str(c.exception))
+        self.assertFalse(list((d / "mods").iterdir()))
+        self.assertIsNone(S.read(d))
+
+    def test_a_neoforge_version_v1_cannot_carry_is_refused_before_writing(self):
+        d = helpers.curseforge(self.cf, "New", "26.3", "26.3.0.117")
+        with self.assertRaisesRegex(core.Refuse, "cannot name"):
+            self.host(d)
+        self.assertFalse(list((d / "mods").iterdir()))
+
+    def test_no_moddy_for_the_version_says_so(self):
+        d = helpers.curseforge(self.cf, "Old", "1.21.1", "21.1.268")
+        self.assertEqual(self.host(d), 0)
+        self.assertIn("Moddy is not available for Minecraft 1.21.1", self.out())
+        self.assertIsNone(self.invitation()["moddy"])
+
+    def test_name_lookup(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        with self.assertRaisesRegex(core.Refuse, "no Java Edition account named 'nobody_here'"):
+            self.run_cli(["host", "--instance", str(d), "--name", "nobody_here", "--yes"], roots=self.roots)
+        self.w.mojang_down = True
+        with self.assertRaisesRegex(core.Refuse, "could not be reached"):
+            self.host(d)
+        with self.assertRaisesRegex(core.Refuse, "not a Java Edition name"):
+            self.run_cli(["host", "--instance", str(d), "--name", "no", "--yes"], roots=self.roots)
+        self.assertFalse(list((d / "mods").iterdir()))
+
+    def test_dry_run_writes_nothing(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        self.host(d, "--dry-run")
+        self.assertFalse(list((d / "mods").iterdir()))
+        self.assertIsNone(S.read(d))
+
+    def test_several_instances_need_a_choice_with_yes(self):
+        helpers.curseforge(self.cf, "A", "1.21.8", "21.8.57")
+        helpers.prism(self.pr, "B", "1.21.8", "21.8.57")
+        with self.assertRaisesRegex(core.Refuse, "name one with --instance"):
+            self.run_cli(["host", "--name", "exampleplayer", "--yes", "--minecraft-dir", str(self.mc)], roots=self.roots)
+
+    def test_neo_to_mc(self):
+        for neo, mc in (("21.8.57", "1.21.8"), ("21.1.268", "1.21.1"), ("21.11.48", "1.21.11"),
+                        ("26.1.2.130", "26.1.2"), ("26.3.0.119", "26.3"), ("26.2.0.95-beta", "26.2")):
+            self.assertEqual(I.mc_of_neo(neo), mc)
+
+
+if __name__ == "__main__":
+    unittest.main()
