@@ -1,0 +1,25 @@
+# The host side of a LAN pair (run-pair.py) for the voice, AutoModpack and Essential tests: open a flat world to LAN
+# on 25565, wait for the guest, bring him next to the host and keep the world up for 150 s.
+@intent the host opens its world to LAN on 25565 and keeps it up while voice is measured
+@world flat seed=1
+
+@step open to LAN
+time set noon
+gamerule doDaylightCycle false
+gamerule doMobSpawning false
+# allowCommands true keeps the host's own commands working after publishing
+publish true survival 25565
+@wait 2s
+
+@step wait for the guest
+@repeat 300 until execute if entity @a[name=Guest]
+@wait 1s
+@end-repeat
+@assert execute if entity @a[name=Guest]
+@wait 8s
+
+@step keep the world up while the guest is looked at
+tp Guest @s
+@wait 150s
+@assert execute if entity @a[name=Guest]
+@shot host-end

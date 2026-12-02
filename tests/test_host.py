@@ -198,6 +198,119 @@ class Host(helpers.Case):
         with self.assertRaisesRegex(core.Refuse, "name one with --instance"):
             self.run_cli(["host", "--name", "exampleplayer", "--yes", "--minecraft-dir", str(self.mc)], roots=self.roots)
 
+    # ── unsupported versions in the picker ─────────────────────────────────────────────────────────────────────
+    def pick(self, answers, *extra):
+        it = iter(answers)
+        a = helpers.friends.make_parser().parse_args(["host", "--name", "exampleplayer", "--minecraft-dir", str(self.mc),
+                                                      "--dry-run"] + list(extra))
+        ask = helpers.PI.Ask(False, inp=lambda prompt: (self.log.append(prompt), next(it))[1], out=self.log.append)
+        return helpers.friends.run(a, net=self.w, ask=ask, log=self.log.append, roots=self.roots,
+                                   bundle_dir=self.w.bundle_dir)
+
+    def test_the_picker_marks_unsupported_instances_and_never_offers_them(self):
+        old = helpers.curseforge(self.cf, "Old Survival", "1.21.10", "21.10.64")      # found first
+        helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
+        helpers.modrinth_json(self.mr, "Newer", "26.3", "26.3.0.117")
+        self.assertEqual(self.pick(["9", ""]), 0)                 # 9 is not a choice; Enter takes the default
+        out = self.out()
+        self.assertIn(f"  - Old Survival  (CurseForge; Minecraft 1.21.10, NeoForge 21.10.64; {old}) -- not supported: "
+                      "no Essential build for NeoForge 1.21.10", out)
+        menu = [l for l in self.log if l.startswith("  1. ") or l.startswith("  2. ") or l.startswith("  3. ")]
+        self.assertEqual(len(menu), 2)
+        self.assertTrue(menu[0].startswith("  1. Friends") and menu[0].endswith("(default)"), menu)
+        self.assertNotIn("Old Survival", "\n".join(menu))
+        self.assertIn("Plan: Friends (Prism), Minecraft 1.21.8", out)
+
+    def test_one_supported_instance_is_taken_and_none_is_refused_with_reasons(self):
+        helpers.curseforge(self.cf, "Old Survival", "1.21.3", "21.3.95")
+        helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
+        self.assertEqual(self.run_cli(["host", "--name", "exampleplayer", "--yes", "--dry-run", "--minecraft-dir",
+                                       str(self.mc)], roots=self.roots), 0)
+        self.assertIn("not supported: only an older Essential version (1.4.1.1)", self.out())
+        self.assertIn("Plan: Friends (Prism)", self.out())
+        roots = [("CurseForge", self.cf)]
+        with self.assertRaises(core.Refuse) as c:
+            self.run_cli(["host", "--name", "exampleplayer", "--yes", "--minecraft-dir", str(self.mc)], roots=roots)
+        self.assertIn("no NeoForge instance of a supported Minecraft version", str(c.exception))
+        self.assertIn("Old Survival", str(c.exception))
+        self.assertIn("not supported: only an older Essential version (1.4.1.1)", str(c.exception))
+
+    def test_instance_of_an_unsupported_version_gives_the_reason(self):
+        d = helpers.curseforge(self.cf, "Old Survival", "1.21.10", "21.10.64")
+        with self.assertRaisesRegex(core.Refuse, r"Old Survival is Minecraft 1\.21\.10, which is not supported: no "
+                                                 r"Essential build for NeoForge 1\.21\.10\. This installer supports "
+                                                 r"1\.21\.1, 1\.21\.8, 26\.3"):
+            self.host(d)
+        self.assertEqual(self.w.calls, [])                       # refused before any lookup or download
+        self.assertIsNone(S.read(d))
+
+    # ── --dry-run prints the link ──────────────────────────────────────────────────────────────────────────────
+    def test_dry_run_prints_the_link_it_would_produce(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        self.host(d, "--dry-run", "--worlds", "isle")
+        i = next(n for n, l in enumerate(self.log) if l.startswith("Dry run: the invitation link"))
+        inv = V.decode(self.log[i + 1].strip())
+        self.assertEqual((inv["mc"], inv["moddy"], inv["worlds"], inv["bundle"]), ("1.21.8", "1.0.9", ["isle"], "2026-12-02.1"))
+        self.assertNotIn("Done. Your invitation link", self.out())
+        self.assertFalse(list((d / "mods").iterdir()))
+        self.log.clear()
+        self.host(d)                                             # the real run gives the same link
+        self.assertEqual(self.invitation()["worlds"], [])
+
+    # ── uninstall puts back what host replaced ─────────────────────────────────────────────────────────────────
+    def test_uninstall_puts_back_the_jars_host_replaced(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        svc = helpers.jar("voicechat", "# 2.6.27")
+        (d / "mods" / "voicechat-neoforge-2.6.27.jar").write_bytes(svc)
+        (d / "mods" / "other.jar").write_bytes(helpers.jar("other"))
+        self.host(d)
+        self.assertTrue((d / "mods-replaced" / "voicechat-neoforge-2.6.27.jar").is_file())
+        self.assertEqual([r["name"] for r in S.read(d)["replaced"]], ["voicechat-neoforge-2.6.27.jar"])
+        self.host(d)                                             # a second run keeps the record
+        self.assertEqual([r["name"] for r in S.read(d)["replaced"]], ["voicechat-neoforge-2.6.27.jar"])
+        self.log.clear()
+        self.assertEqual(self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots), 0)
+        self.assertEqual(sorted(p.name for p in (d / "mods").iterdir()), ["other.jar", "voicechat-neoforge-2.6.27.jar"])
+        self.assertEqual((d / "mods" / "voicechat-neoforge-2.6.27.jar").read_bytes(), svc)
+        self.assertIn("put back voicechat-neoforge-2.6.27.jar (from mods-replaced/)", self.out())
+        self.assertFalse((d / "mods-replaced" / "voicechat-neoforge-2.6.27.jar").exists())
+
+    def test_uninstall_without_a_record_of_replaced_jars_says_so(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        self.host(d)
+        st = json.loads(S.path(d).read_text(encoding="utf-8"))
+        del st["replaced"]                                      # as an older installer wrote it
+        S.path(d).write_text(json.dumps(st), encoding="utf-8")
+        self.log.clear()
+        self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots)
+        self.assertIn("holds no list of the jars it moved to mods-replaced/", self.out())
+        self.assertTrue((d / "mods-replaced" / "Essential-old.jar").is_file())
+        self.assertFalse((d / "mods" / "Essential-old.jar").exists())
+
+    def test_uninstall_leaves_a_replaced_jar_that_changed_or_whose_name_is_taken(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        (d / "mods" / "voicechat-old.jar").write_bytes(helpers.jar("voicechat", "# old"))
+        self.host(d)
+        (d / "mods-replaced" / "Essential-old.jar").write_bytes(b"changed")
+        (d / "mods" / "voicechat-old.jar").write_bytes(b"someone else's")
+        self.log.clear()
+        self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots)
+        self.assertIn("mods-replaced/Essential-old.jar has changed", self.out())
+        self.assertIn("mods/voicechat-old.jar already exists", self.out())
+        self.assertEqual((d / "mods" / "voicechat-old.jar").read_bytes(), b"someone else's")
+        self.assertEqual((d / "mods-replaced" / "Essential-old.jar").read_bytes(), b"changed")
+
+    def test_a_tampered_replaced_record_is_refused(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        self.host(d)
+        st = json.loads(S.path(d).read_text(encoding="utf-8"))
+        st["replaced"] = [{"name": "../../evil.jar", "sha256": "0" * 64, "modids": []}]
+        S.path(d).write_text(json.dumps(st), encoding="utf-8")
+        with self.assertRaisesRegex(core.Refuse, "replaced-jar entry"):
+            self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots)
+
     def test_neo_to_mc(self):
         for neo, mc in (("21.8.57", "1.21.8"), ("21.1.268", "1.21.1"), ("21.11.48", "1.21.11"),
                         ("26.1.2.130", "26.1.2"), ("26.3.0.119", "26.3"), ("26.2.0.95-beta", "26.2")):

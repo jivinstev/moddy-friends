@@ -129,7 +129,8 @@ def check_against_bundle(inv, bundle):
     mc, and each world one it pins. Raises BadInvite."""
     vs = bundle["versions"]
     if inv["mc"] not in vs:
-        raise BadInvite(f"bundle {bundle['id']} does not cover Minecraft {inv['mc']} (it covers {', '.join(sorted_mc(vs))})")
+        raise BadInvite(f"Minecraft {inv['mc']} is not supported: {why_unsupported(bundle, inv['mc'])}. "
+                        f"Bundle {bundle['id']} covers {', '.join(sorted_mc(vs))}")
     v = vs[inv["mc"]]
     if inv["neo"] != v["neoforge"]:
         raise BadInvite(f"bundle {bundle['id']} pins NeoForge {v['neoforge']} for Minecraft {inv['mc']}, "
@@ -144,6 +145,21 @@ def check_against_bundle(inv, bundle):
             if need:
                 raise BadInvite(f"Moddy Worlds {w} {world_release(bundle, inv['mc'], w)['version']} needs Moddy {need} "
                                 f"or newer, and this invitation has Moddy {inv['moddy']}: the game would refuse to start")
+
+
+FLOOR = "1.21.1"            # the oldest Minecraft any bundle considers (tools/pin-bundle.py)
+
+
+def why_unsupported(bundle, mc):
+    """Why bundle `bundle` does not cover Minecraft `mc`, in words for a player: the bundle's own recorded reason
+    (`unsupported`, written by the pin run), with the version added where the reason names NeoForge ("no Essential
+    build for NeoForge 1.21.10"); else older than every candidate, or not in this bundle at all."""
+    r = (bundle.get("unsupported") or {}).get(mc)
+    if r:
+        return f"{r} {mc}" if r.endswith("for NeoForge") else r
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)+", mc or "") and mc_key(mc) < mc_key(FLOOR):
+        return f"Minecraft before {FLOOR} is not supported"
+    return "not in this bundle (a newer installer may support it)"
 
 
 def mc_key(mc):

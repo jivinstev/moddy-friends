@@ -1,0 +1,24 @@
+# The host side of the AutoModpack test (cases-automodpack.sh): open to LAN on 25565, publish the pack and start
+# AutoModpack's host, then keep the world up for 25 minutes while the guest joins, restarts and rejoins. Later
+# `/automodpack generate` runs are typed into the host's chat by the driver (run-pair.py --timeline host-type).
+@intent the host opens to LAN, publishes its AutoModpack pack and hosts it while the guest syncs
+@world flat seed=1
+# a refused `automodpack` command (the host already running, nothing to publish) must not end the world
+@continue-on-fail
+
+@step open to LAN
+time set noon
+gamerule doDaylightCycle false
+gamerule doMobSpawning false
+publish true survival 25565
+@wait 2s
+
+@step publish and host the pack
+automodpack generate
+@wait 5s
+automodpack host start
+@wait 5s
+@shot pack-hosted
+
+@step keep the world up
+@wait 1500s

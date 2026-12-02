@@ -1,0 +1,27 @@
+# The host's side of a LAN pair (run-pair.py): open a flat world to LAN on a fixed port, wait for the guest, hand him
+# stay up while the guest is screenshotted. Moddy puts its wish watch in every player's first hotbar slot by itself, so the
+# script gives nothing: `item replace ... moddingfromamod:wish_watch` sends the REGISTERED item, which a vanilla guest
+# cannot decode (it is disconnected: "Failed to decode packet 'clientbound/minecraft:container_set_slot'").
+@intent the host opens its world to LAN on 25565 and keeps it up while the guest holds Moddy's own wish watch
+@world flat seed=1
+
+@step open to LAN
+time set noon
+gamerule doDaylightCycle false
+gamerule doMobSpawning false
+# allowCommands true keeps the host's own commands working after publishing
+publish true survival 25565
+@wait 2s
+
+@step wait for the guest
+@repeat 300 until execute if entity @a[name=Guest]
+@wait 1s
+@end-repeat
+@assert execute if entity @a[name=Guest]
+@wait 8s
+
+@step keep the world up while the guest is looked at
+tp Guest @s
+@wait 60s
+@assert execute if entity @a[name=Guest]
+@shot host-end

@@ -33,6 +33,27 @@ class Committed(unittest.TestCase):
                 self.assertNotIn("automodpack", v["mods"])
 
 
+    def test_the_newest_bundle_says_why_each_version_is_unsupported(self):
+        b = B.newest_local()
+        self.assertIn("summary", b)
+        self.assertEqual(b["summary"], B.summarize(b))
+        un = b["unsupported"]
+        self.assertFalse(set(un) & set(b["versions"]))
+        for mc in list(b["versions"]) + list(un):
+            self.assertGreaterEqual(helpers.V.mc_key(mc), [1, 21, 1])
+
+    def test_old_bundles_stay(self):
+        self.assertIn("2026-12-02.1", B.local_ids())          # invitations naming it must keep working
+        self.assertNotIn("unsupported", B.load_local("2026-12-02.1"))
+
+    def test_the_readme_section_matches_the_newest_bundle(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## Supported versions", text)
+        self.assertIn(B.summary_markdown(B.newest_local()), text,
+                      "README's Supported versions section is not the newest bundle's summary: paste "
+                      "moddy_friends.bundle.summary_markdown(newest_local()) into it")
+
+
 class Schema(helpers.Case):
     def bad(self, change, words):
         b = copy.deepcopy(self.w.bundle)
@@ -64,6 +85,22 @@ class Schema(helpers.Case):
         self.bad(lambda b: v(b)["moddy"]["release"].update(sha256_source="guessed"), "sha256_source")
         self.bad(lambda b: v(b)["worlds"].update(moon={"release": None, "prerelease": None, "unknown": None}), "unknown world")
         self.bad(lambda b: v(b).update(neoforge="latest"), "NeoForge")
+
+    def test_unsupported_and_summary(self):
+        b = copy.deepcopy(self.w.bundle)
+        b["summary"] = B.summarize(b)
+        B.validate(b)
+        self.assertEqual(b["summary"], {"supported": "1.21.1, 1.21.8, 26.3",
+                                        "unsupported": {"no Essential build for NeoForge": ["1.21.10"],
+                                                        "only an older Essential version (1.4.1.1)": ["1.21.3"]},
+                                        "without_moddy": ["1.21.1"]})
+        self.bad(lambda b: b.update(summary={**B.summarize(b), "supported": "1.21.1"}), "summary: does not match")
+        self.bad(lambda b: b["unsupported"].update({"1.21.8": "no Essential build for NeoForge"}), "one the bundle supports")
+        self.bad(lambda b: b["unsupported"].update({"1.21.9": "see https://example.invalid/"}), "short plain sentence")
+        self.bad(lambda b: b.update(unsupported=["1.21.9"]), "unsupported: not an object")
+        md = B.summary_markdown(b)
+        self.assertIn("- **Not supported, no Essential build for NeoForge:** 1.21.10.", md)
+        self.assertIn("Supported without Moddy** (Moddy has no full release there yet): 1.21.1.", md)
 
     def test_dumps_is_deterministic(self):
         self.assertEqual(B.dumps(self.w.bundle), B.dumps(json.loads(B.dumps(self.w.bundle))))
@@ -149,6 +186,7 @@ class FakeWeb:
         if url.endswith("/tag/game_version"):
             return json.dumps([{"version": v, "version_type": t} for v, t in (
                 ("1.20.6", "release"), ("1.21", "release"), ("1.21.1", "release"), ("1.21.5", "release"),
+                ("1.21.6", "release"),
                 ("1.21.8", "release"), ("1.21.9-rc1", "release"), ("26.3", "release"), ("26.4-snapshot-1", "snapshot"))]).encode()
         if "api.modrinth.com" in url:
             pool = self.ess if "/essential/" in url else self.svc
@@ -213,6 +251,26 @@ class Pin(unittest.TestCase):
     def test_essential_is_current_line_only(self):
         b, _ = self.build()
         self.assertNotIn("1.21.5", b["versions"])        # only Essential 1.4.1 there, its newest is 1.5.2
+
+    def test_every_left_out_version_carries_its_reason(self):
+        b, _ = self.build()
+        self.assertEqual(b["unsupported"], {
+            "1.21.5": "only an older Essential version (1.4.1)",
+            "1.21.6": "no Essential build for NeoForge; no Simple Voice Chat build for NeoForge"})
+        self.assertEqual(b["summary"]["supported"], "1.21.1, 1.21.8, 26.3")
+        self.assertEqual(b["summary"]["without_moddy"], ["1.21.1"])
+        self.assertEqual(b["summary"]["unsupported"]["only an older Essential version (1.4.1)"], ["1.21.5"])
+        self.assertNotIn("1.20.6", b["unsupported"])              # below the floor: never a candidate
+        self.assertNotIn("1.21.9-rc1", b["unsupported"])
+
+    def test_why_left_out(self):
+        pin = {"version_number": "1.5.2"}
+        self.assertEqual(PIN.why_left_out({"essential": pin, "voicechat": pin}, {"essential": "1.5.2"}), "")
+        self.assertEqual(PIN.why_left_out({"essential": None, "voicechat": pin}, {"essential": "1.5.2"}),
+                         "no Essential build for NeoForge")
+        self.assertEqual(PIN.why_left_out({"essential": {"version_number": "1.4.1.1"}, "voicechat": None},
+                                          {"essential": "1.5.2"}),
+                         "only an older Essential version (1.4.1.1); no Simple Voice Chat build for NeoForge")
 
     def test_moddy_full_and_pre_and_null(self):
         b, _ = self.build()

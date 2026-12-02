@@ -42,7 +42,9 @@ class Guest(helpers.Case):
         out = self.out()
         self.assertIn("pick the profile \"Play with ExamplePlayer\"", out)
         self.assertIn("accept ExamplePlayer's friend request", out)
-        self.assertIn("a parent must allow multiplayer", out)
+        self.assertIn("a guardian must allow multiplayer", out)
+        self.assertIn("On a player's Microsoft account", out)
+        self.assertNotRegex(out, r"\b(child|parent)")
 
     def test_rerun_with_the_same_code_is_a_repair_and_changes_nothing(self):
         code = self.code()
@@ -68,7 +70,7 @@ class Guest(helpers.Case):
     def test_bad_invitations_download_nothing(self):
         for code, words in ((self.code()[:-3], "invitation refused"),
                             (self.code(neo="21.8.50"), "pins NeoForge 21.8.57"),
-                            (self.code(mc="1.21.4", neo="21.4.161"), "does not cover"),
+                            (self.code(mc="1.21.4", neo="21.4.161"), "is not supported: not in this bundle"),
                             (self.code(moddy="1.0.12"), "Moddy 1.0.12"),
                             (self.code(bundle="2026-12-09.1"), "not published")):
             with self.assertRaises(core.Refuse) as c:
@@ -159,6 +161,13 @@ class Guest(helpers.Case):
             self.join(self.code())
         self.assertFalse(list((self.dir() / "mods").glob("*.jar")) if (self.dir() / "mods").exists() else [])
         self.assertIsNone(S.read(self.dir()))
+
+    def test_a_join_for_an_unsupported_version_gives_the_reason(self):
+        with self.assertRaisesRegex(core.Refuse, "invitation refused: Minecraft 1.21.10 is not supported: "
+                                                 "no Essential build for NeoForge 1.21.10"):
+            self.join(self.code(mc="1.21.10", neo="21.10.64", moddy=None))
+        self.assertEqual(self.game_calls, [])
+        self.assertFalse(self.dir("1.21.10").exists())
 
     def test_invite_decode_prints_it(self):
         self.assertEqual(self.run_cli(["invite", "--decode", self.code()]), 0)

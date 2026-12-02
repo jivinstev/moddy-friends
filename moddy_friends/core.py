@@ -13,8 +13,9 @@ from .mmvu import FM, IP, PI, RI
 Refuse = PI.Refuse
 MODDY_JAR = re.compile(r"moddingfromamod-([0-9]+\.[0-9]+\.[0-9]+)\+mc([0-9.]+)\.jar")
 REMOVED = "mods-removed-moddy-friends"
-FAMILY = ("On a child's Microsoft account, a parent must allow multiplayer once, in Microsoft Family Safety "
-          "(family.microsoft.com: the child's Xbox settings, \"You can join multiplayer games\").")
+REPLACED = "mods-replaced"         # where the vendored place() moves a jar of the same mod id (install-port's name)
+FAMILY = ("On a player's Microsoft account in a family group, a guardian must allow multiplayer once, in Microsoft "
+          "Family Safety (family.microsoft.com: the player's Xbox settings, \"You can join multiplayer games\").")
 
 
 def no_moddy_line(mc):
@@ -62,7 +63,7 @@ def fetch_checked(net, spec):
 def install_files(game_dir, specs, net, log=print, prev=None):
     """Every jar of `specs` into <game_dir>/mods: all downloaded and checked first, then placed by the vendored
     player-install `place` (a jar already there byte for byte is left alone; a jar with one of the same mod ids is
-    moved to mods-replaced/). -> the state file's `files`."""
+    moved to mods-replaced/). -> (the state file's `files`, the jars moved to mods-replaced/: `replaced`)."""
     mods = pathlib.Path(game_dir) / "mods"
     was_ours = {f["name"] for f in (prev or {}).get("files", []) if f.get("ours", True)}
     data, jars, files = {}, [], []
@@ -87,8 +88,35 @@ def install_files(game_dir, specs, net, log=print, prev=None):
         if s["algo"] == "sha512":
             e["sha512"] = s["hash"]
         files.append(e)
+    replaced = [r for r in replaced_by(mods, jars) if r["name"] not in was_ours]   # our own older jar is not theirs
     PI.place(mods, jars, data, log)
-    return files
+    return files, replaced
+
+
+def replaced_by(mods_dir, jars):
+    """The jars in `mods_dir` that the vendored place() will move to mods-replaced/ for `jars` (its rule, read before
+    anything moves: another jar with one of the same mod ids), as state entries {"name", "sha256", "modids"}."""
+    mods_dir = pathlib.Path(mods_dir)
+    want = {m for j in jars for m in j["modids"]}
+    names = {j["name"] for j in jars}
+    out = []
+    for p in sorted(mods_dir.glob("*.jar")) if mods_dir.is_dir() else []:
+        if p.name in names:
+            continue
+        try:
+            ids = sorted(IP.jar_modids(p.read_bytes()))
+        except Exception:
+            continue
+        if set(ids) & want:
+            out.append({"name": p.name, "sha256": RI.sha_file(p, "sha256"), "modids": ids})
+    return out
+
+
+def merge_replaced(prev, new):
+    """Every jar this installer has moved aside in this instance, across runs (the newest record of a name wins)."""
+    by = {r["name"]: r for r in ((prev or {}).get("replaced") or [])}
+    by.update({r["name"]: r for r in new})
+    return [by[k] for k in sorted(by)]
 
 
 # ── host ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -103,21 +131,48 @@ def supported_line(b):
     return ", ".join(V.sorted_mc(b["versions"]))
 
 
-def pick_instance(a, ask, log, roots=None):
+def unsupported_refusal(b, name, mc):
+    return Refuse(f"{name} is Minecraft {mc}, which is not supported: {V.why_unsupported(b, mc)}. This installer "
+                  f"supports {supported_line(b)} (bundle {b['id']}). Make a NeoForge instance of one of those.")
+
+
+def describe(b, i):
+    """An instance as the picker shows it; an unsupported one says why it is not offered."""
+    d = I.describe(i)
+    return d if i["mc"] in b["versions"] else f"{d} -- not supported: {V.why_unsupported(b, i['mc'])}"
+
+
+def pick_instance(a, ask, log, roots=None, b=None):
+    """The instance to host from. Only instances of a Minecraft version the bundle supports can be chosen; the others
+    are listed with the reason, and the default is the first supported one."""
     if a.instance:
         i = I.identify(a.instance, a.minecraft_dir, roots)
         if not i:
             raise Refuse(f"--instance {a.instance}: not a NeoForge instance this installer can read (it reads the "
                          "official launcher's profiles, Prism/MultiMC, the Modrinth App and CurseForge)")
+        if b is not None and i["mc"] not in b["versions"]:
+            raise unsupported_refusal(b, i["name"], i["mc"])
         return i
     found = I.discover(a.minecraft_dir, roots)
     if not found:
         raise Refuse("no NeoForge instance found: make one in your launcher (a NeoForge profile or instance), "
                      "or name its folder with --instance")
-    if len(found) > 1 and ask.yes:
+    ok = [i for i in found if b is None or i["mc"] in b["versions"]]
+    if not ok:
+        raise Refuse(f"no NeoForge instance of a supported Minecraft version (this installer supports "
+                     f"{supported_line(b)}, bundle {b['id']}):\n  " + "\n  ".join(describe(b, i) for i in found)
+                     + "\nMake a NeoForge instance of one of those versions in your launcher.")
+    if len(ok) > 1 and ask.yes:
         raise Refuse("several NeoForge instances found; name one with --instance:\n  " +
-                     "\n  ".join(I.describe(i) for i in found))
-    return ask.choose("Which instance do you play in?", [(i, I.describe(i)) for i in found], 0)
+                     "\n  ".join(describe(b, i) if b else I.describe(i) for i in found))
+    skipped = [i for i in found if i not in ok]
+    if skipped:
+        log("Not offered (its Minecraft version is not supported):")
+        for i in skipped:
+            log(f"  - {describe(b, i)}")
+    if len(ok) == 1:
+        log(f"Using {I.describe(ok[0])}")
+    return ask.choose("Which instance do you play in?", [(i, I.describe(i)) for i in ok], 0)
 
 
 def host_moddy(b, mc, mods_dir, want, log):
@@ -165,11 +220,10 @@ def host_name(net, name, ask):
 
 def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     b = load_bundle(net, a.bundle, bundle_dir)
-    inst = pick_instance(a, ask, log, roots)
+    inst = pick_instance(a, ask, log, roots, b)
     mc = inst["mc"]
     if mc not in b["versions"]:
-        raise Refuse(f"{inst['name']} is Minecraft {mc}; this installer supports {supported_line(b)} "
-                     f"(bundle {b['id']}). Make a NeoForge instance of one of those.")
+        raise unsupported_refusal(b, inst["name"], mc)
     v = b["versions"][mc]
     game = inst["game_dir"]
     prev = S.read(game)
@@ -207,17 +261,21 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     if inst["neoforge"] != v["neoforge"]:
         log(f"  your instance runs NeoForge {inst['neoforge']}; your friends get {v['neoforge']} (the bundle's). If the "
             "game refuses to start, update NeoForge in your launcher to that version.")
+    code = V.encode({"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds})
     if a.dry_run:
+        log("")
+        log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):")
+        log(f"  {V.link(code)}")
         log("--dry-run: nothing was written.")
         return 0
     if not ask.confirm("Install it?"):
         raise Refuse("stopped: nothing was written")
-    files = install_files(game, specs, net, log, prev)
+    files, replaced = install_files(game, specs, net, log, prev)
     stale = [f for f in (prev or {}).get("files", []) if f.get("ours", True) and f["name"] not in {x["name"] for x in files}]
     move_out(game, stale, log)
     S.write(game, {"role": "host", "bundle": b["id"], "mc": mc, "neoforge": v["neoforge"], "host": who,
-                   "moddy": moddy, "worlds": worlds, "profile": inst.get("profile"), "files": files})
-    code = V.encode({"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds})
+                   "moddy": moddy, "worlds": worlds, "profile": inst.get("profile"), "files": files,
+                   "replaced": merge_replaced(prev, replaced)})
     log("")
     log("Done. Your invitation link:")
     log(f"  {V.link(code)}")
@@ -278,12 +336,13 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
     if not ask.confirm("Install it?"):
         raise Refuse("stopped: nothing was written")
     vid = game(net, plat, mcdir, inv["mc"], inv["neo"], False, log)
-    files = install_files(d, specs, net, log, prev)
+    files, replaced = install_files(d, specs, net, log, prev)
     stale = [f for f in (prev or {}).get("files", []) if f.get("ours", True) and f["name"] not in {x["name"] for x in files}]
     move_out(d, stale, log)
     PI.add_profile(mcdir, target, vid, inv["mc"], False, log)
     S.write(d, {"role": "guest", "bundle": b["id"], "mc": inv["mc"], "neoforge": inv["neo"], "host": inv["host"],
-                "moddy": inv["moddy"], "worlds": inv["worlds"], "profile": target["profile"], "files": files})
+                "moddy": inv["moddy"], "worlds": inv["worlds"], "profile": target["profile"], "files": files,
+                "replaced": merge_replaced(prev, replaced)})
     log("")
     log("Done. Next:")
     log(f"  1. Open the Minecraft Launcher, pick the profile \"{target['name']}\" and press Play (sign in if asked).")
@@ -333,7 +392,9 @@ def repair(a, net, ask, log=print, roots=None):
     if a.dry_run:
         log("--dry-run: nothing was written.")
         return 0
-    install_files(d, todo, net, log, st)
+    _files, replaced = install_files(d, todo, net, log, st)
+    if replaced:
+        S.write(d, {**st, "replaced": merge_replaced(st, replaced)})
     log("Repaired.")
     return 0
 
@@ -352,6 +413,24 @@ def move_out(game_dir, files, log=print):
         log(f"  moved {f['name']} to {REMOVED}/")
 
 
+def restore_replaced(game_dir, rec, log=print):
+    """Each jar the state file says this installer moved to mods-replaced/ goes back into mods/ -- only when it is
+    still there byte for byte and nothing of that name is in mods/ (otherwise it stays, and the player is told)."""
+    game_dir = pathlib.Path(game_dir)
+    for r in rec:
+        src, dest = game_dir / REPLACED / r["name"], game_dir / "mods" / r["name"]
+        if not src.is_file():
+            log(f"  {r['name']} is no longer in {REPLACED}/: not put back")
+        elif RI.sha_file(src, "sha256") != r["sha256"]:
+            log(f"  {REPLACED}/{r['name']} has changed since it was moved there: left where it is")
+        elif dest.exists():
+            log(f"  mods/{r['name']} already exists: {REPLACED}/{r['name']} left where it is")
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(src, dest)
+            log(f"  put back {r['name']} (from {REPLACED}/)")
+
+
 def uninstall(a, net, ask, log=print, roots=None):
     d = find_state_dir(a, ask, roots)
     try:
@@ -360,12 +439,19 @@ def uninstall(a, net, ask, log=print, roots=None):
         raise Refuse(str(e))
     ours = [f for f in st["files"] if f.get("ours", True)]
     log(f"{d}: moving {len(ours)} file(s) this installer put there to {REMOVED}/; nothing else is touched.")
+    rec = st.get("replaced")
+    if rec is None:
+        log(f"This install's record holds no list of the jars it moved to {REPLACED}/ (an older installer wrote it), "
+            f"so none is put back: if you want one back, move it from {d / REPLACED} into mods/ yourself.")
+    elif rec:
+        log(f"Then it puts back the {len(rec)} jar(s) it moved to {REPLACED}/: {', '.join(r['name'] for r in rec)}.")
     if a.dry_run:
         log("--dry-run: nothing was written.")
         return 0
     if not ask.confirm("Uninstall?"):
         raise Refuse("stopped: nothing was changed")
     move_out(d, ours, log)
+    restore_replaced(d, rec or [], log)
     S.path(d).unlink()
     if st.get("role") == "guest" and st.get("profile"):
         log(f"The launcher profile stays: delete \"Play with {(st.get('host') or {}).get('name')}\" in the Minecraft Launcher if you no longer want it "

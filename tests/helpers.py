@@ -58,7 +58,9 @@ class World:
                 "voicechat": {"name": "Simple Voice Chat", "modrinth": "simple-voice-chat"},
                 "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "enabled": False, "why": "F3"}}
         self.bundle = {"schema": 1, "id": "2026-12-02.1", "repositories": {"moddy": B.TRUSTED_REPOS[0],
-                       "worlds": B.TRUSTED_REPOS[1]}, "mods": mods, "versions": versions}
+                       "worlds": B.TRUSTED_REPOS[1]}, "mods": mods, "versions": versions,
+                       "unsupported": {"1.21.10": "no Essential build for NeoForge",
+                                       "1.21.3": "only an older Essential version (1.4.1.1)"}}
         B.validate(self.bundle)
         self.bundle_dir = self.tmp / "bundles"
         self.bundle_dir.mkdir()

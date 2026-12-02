@@ -20,6 +20,16 @@ Shape (schema 1):
     page both unreachable); the installer never offers it as Moddy by default, and uses it for a world only when the
     world has no known full release (saying so).
 
+Since 2026-12-02.2 two more top-level keys (an older bundle has neither, and is still read):
+
+    "unsupported": {"<mc>": "<reason>"}   every candidate release version (1.21.1 and up, Modrinth's list) the pin run
+                                          left out, with why: "no Essential build for NeoForge", "only an older
+                                          Essential (1.4.1.1)", ... (a reason ending "for NeoForge" reads with the
+                                          version after it)
+    "summary": {"supported": "1.21.1, 1.21.4, ...",            for the website and the README: derived from the
+                "unsupported": {"<reason>": ["<mc>", ...]},    rest of the file by summarize(), and refused when it
+                "without_moddy": ["<mc>", ...]}                 says anything else
+
 `moddy: null` means Moddy has no release for that Minecraft version; `worlds: null` that the run did not pin them.
 A mod with `"enabled": false` is a reserved slot (AutoModpack, F3) that nothing installs.
 Every URL is checked against the providers this installer trusts, whatever the file says.
@@ -121,7 +131,42 @@ def validate(b):
                 for kind in SLOTS:
                     if e[kind] is not None:
                         _check_github_pin(e[kind], f"{w}.worlds.{name}.{kind}", repos["worlds"])
+    un = b.get("unsupported")
+    if un is not None:
+        _need(isinstance(un, dict), "unsupported", "not an object")
+        for mc, why in un.items():
+            _need(re.fullmatch(r"[0-9]+(\.[0-9]+)+", mc) and mc not in vs, f"unsupported.{mc}",
+                  "not a Minecraft version, or one the bundle supports")
+            _need(isinstance(why, str) and re.fullmatch(r"[A-Za-z0-9 .,;:()'+-]{3,120}", why), f"unsupported.{mc}",
+                  "the reason is not a short plain sentence")
+    if "summary" in b:
+        _need(b["summary"] == summarize(b), "summary", "does not match the bundle (regenerate it with summarize())")
     return b
+
+
+def summarize(b):
+    """The website's (and the README's) view of a bundle: the supported versions on one line, the unsupported ones
+    grouped by reason, and the supported versions with no full Moddy release (the installer installs no Moddy there)."""
+    vs = b["versions"]
+    groups = {}
+    for mc in invite.sorted_mc(b.get("unsupported") or {}):
+        groups.setdefault(b["unsupported"][mc], []).append(mc)
+    return {"supported": ", ".join(invite.sorted_mc(vs)),
+            "unsupported": groups,
+            "without_moddy": [mc for mc in invite.sorted_mc(vs) if not (vs[mc].get("moddy") or {}).get("release")]}
+
+
+def summary_markdown(b):
+    """The README's "Supported versions" section body for bundle `b` (tests/test_bundle.py keeps the README in step
+    with the newest bundle)."""
+    sm = b.get("summary") or summarize(b)
+    out = [f"From bundle `{b['id']}`:", "",
+           f"- **Supported:** {sm['supported']}."]
+    for why, mcs in sorted(sm["unsupported"].items(), key=lambda kv: invite.mc_key(kv[1][0])):
+        out.append(f"- **Not supported, {why}:** {', '.join(mcs)}.")
+    if sm["without_moddy"]:
+        out.append(f"- **Supported without Moddy** (Moddy has no full release there yet): {', '.join(sm['without_moddy'])}.")
+    return "\n".join(out) + "\n"
 
 
 def dumps(b):

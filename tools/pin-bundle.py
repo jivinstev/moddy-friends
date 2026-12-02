@@ -18,6 +18,8 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     newest tag whose jar downloads is recorded under `unknown` (next to `release` and `prerelease`).
   * NeoForge: the version Moddy's full release was built on (neo_version in its gradle.properties at the tag), else
     the newest NeoForge release of that line on maven.neoforged.net (a beta only when the line has no release).
+  * Every candidate version left out is recorded with its reason (`unsupported`: "no Essential build for NeoForge",
+    "only an older Essential version (1.4.1.1)", ...), and `summary` says the same for the website (bundle.summarize()).
   * AutoModpack: a disabled slot, not pinned (F3: not in V1).
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
@@ -84,9 +86,8 @@ def modrinth_current(get, slug):
     return vs[0]["version_number"] if vs else None
 
 
-def modrinth_pin(get, slug, mc, current=None):
-    """The newest NeoForge build of `slug` for `mc`: a release, else a beta; None when there is neither, or when
-    `current` is given and that build is not of version `current`."""
+def modrinth_pin(get, slug, mc):
+    """The newest NeoForge build of `slug` for `mc`: a release, else a beta; None when there is neither."""
     q = urllib.parse.urlencode({"loaders": json.dumps(["neoforge"]), "game_versions": json.dumps([mc])})
     vs = [v for v in jget(get, f"{MODRINTH}/project/{slug}/version?{q}")
           if mc in v.get("game_versions", []) and "neoforge" in v.get("loaders", [])]
@@ -103,8 +104,21 @@ def modrinth_pin(get, slug, mc, current=None):
                    "filename": f["filename"], "size": f["size"], "sha512": f["hashes"]["sha512"], "url": f["url"]}
             if not B.MODRINTH_URL.fullmatch(pin["url"]):
                 raise Fail(f"{slug} {v['id']}: file url {pin['url']} is not on cdn.modrinth.com")
-            return pin if current is None or pin["version_number"] == current else None
+            return pin
     return None
+
+
+def why_left_out(pins, current):
+    """The reason a Minecraft version is not supported, from its pins ({key: pin or None}) and the current-only mods'
+    newest versions: "no Essential build for NeoForge", "only an older Essential version (1.4.1.1)", joined by "; "."""
+    out = []
+    for k, p in sorted(pins.items(), key=lambda kv: list(MODS).index(kv[0])):
+        name = MODS[k]["name"]
+        if p is None:
+            out.append(f"no {name} build for NeoForge")
+        elif k in current and p["version_number"] != current[k]:
+            out.append(f"only an older {name} version ({p['version_number']})")
+    return "; ".join(out)
 
 
 # ── NeoForge ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -299,16 +313,16 @@ def build(get, bid, worlds=True, log=print, git=run_git):
     mcs = game_versions(get)
     neos = re.findall(r"<version>([^<]+)</version>", get(NEO_META).decode("utf-8", "replace"))
     current = {k: modrinth_current(get, m["modrinth"]) for k, m in MODS.items() if m.get("current_only")}
-    versions = {}
+    versions, unsupported = {}, {}
     for mc in mcs:
         mods = {}
         for k, m in MODS.items():
             if m.get("enabled", True):
-                mods[k] = modrinth_pin(get, m["modrinth"], mc, current.get(k))
-        missing = [k for k, p in mods.items() if p is None]
-        if missing:
-            log(f"  {mc}: left out (no NeoForge build of " + ", ".join(
-                MODS[k]["name"] + (f" {current[k]}" if k in current else "") for k in missing) + ")")
+                mods[k] = modrinth_pin(get, m["modrinth"], mc)
+        why = why_left_out(mods, current)
+        if why:
+            log(f"  {mc}: left out ({why})")
+            unsupported[mc] = why
             continue
         md = pins_for(gh, MODDY_REPO, "moddingfromamod", mc, "moddingfromamod-{ver}+mc{mc}.jar")
         neo, src = None, None
@@ -320,6 +334,7 @@ def build(get, bid, worlds=True, log=print, git=run_git):
             neo, src = neo_newest(neos, mc), "maven.neoforged.net (newest of the line)"
         if not neo:
             log(f"  {mc}: left out (no NeoForge for it on maven.neoforged.net)")
+            unsupported[mc] = "no NeoForge release on maven.neoforged.net"
             continue
         wd = None
         if worlds:
@@ -332,7 +347,8 @@ def build(get, bid, worlds=True, log=print, git=run_git):
                                                      for k, p in sorted(mods.items()))
             + f"; Moddy {pin_word(md)}" + ("; Worlds " + ", ".join(f"{w} {pin_word(e)}" for w, e in wd.items()) if wd else ""))
     b = {"schema": B.SCHEMA, "id": bid, "repositories": {"moddy": MODDY_REPO, "worlds": WORLDS_REPO},
-         "mods": MODS, "versions": versions}
+         "mods": MODS, "versions": versions, "unsupported": unsupported}
+    b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 
 
