@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   scans:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +38,7 @@ jobs:
           python tools/bundle-check.py --tree
           python tools/bundle-check.py --history
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build
     strategy:
       matrix:
         python: ["3.9", "3.13"]
