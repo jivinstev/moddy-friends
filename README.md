@@ -32,14 +32,16 @@ python3 friends.py uninstall [--instance DIR] [--yes] [--dry-run]
 python3 friends.py invite --decode <code or link>
 ```
 
-- `host`: asks which instance (or `--instance`), refuses a Minecraft version the bundle does not cover (naming the
-  ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs and prints the link.
+- `host`: asks which instance (or `--instance`), refuses a Minecraft version the bundle does not cover (with the
+  reason, naming the ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs and
+  prints the link. `--dry-run` prints the link it would produce, labelled as a dry run, and writes nothing.
   `--worlds` adds Moddy Worlds (they need Moddy); `--no-moddy` leaves Moddy out.
 - `join`: checks the invitation strictly (format v1, `docs/DECISIONS.md`) and against its bundle before downloading
   anything, installs Minecraft's files, the Launcher's Java and NeoForge (headless, with NeoForge's own installer),
   the mods, and the profile. Close the Minecraft Launcher first: it rewrites its profiles file.
 - `repair` puts back any file this installer installed that is missing or changed; `uninstall` moves them to
-  `mods-removed-moddy-friends/`. Both read `.moddy-friends.json`, the record this installer keeps in each instance, and
+  `mods-removed-moddy-friends/`, and moves back into `mods/` any jar `host` or `join` had moved to `mods-replaced/`
+  (recorded in the state file; an install recorded before that was kept says it has no record and puts nothing back). Both read `.moddy-friends.json`, the record this installer keeps in each instance, and
   touch nothing else: not worlds, not settings, not other mods. `uninstall` leaves a guest's launcher profile (delete
   it in the Launcher if you want).
 
@@ -55,15 +57,32 @@ No release has been published yet. `python3 tools/release-bundle.py --out DIR --
 `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json` and
 `SHA256SUMS`.
 
+## Supported versions
+
+<!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
+     fails when this section and the bundle disagree -->
+From bundle `2026-12-02.2`:
+
+- **Supported:** 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3.
+- **Not supported, no Essential build for NeoForge:** 1.21.2, 1.21.6, 1.21.9, 1.21.10, 26.1, 26.1.1.
+- **Not supported, only an older Essential version (1.4.1.1):** 1.21.3, 1.21.5, 1.21.7.
+- **Supported without Moddy** (Moddy has no full release there yet): 1.21.1, 1.21.4.
+
+The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
+instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
+reason.
+
 ## The bundle
 
 `bundles/<date>.<n>.json` pins, for every supported Minecraft version, the exact Essential and Simple Voice Chat files
 (Modrinth version id, file, size, sha512), the NeoForge version, Moddy's newest full release and newest pre-release
 (sha256), and Moddy Worlds. `python3 tools/pin-bundle.py` writes a new one, resolving the supported versions from
 Modrinth (F9); it writes nothing when nothing changed. An invitation names its bundle, so a friend installs exactly
-what the host has. AutoModpack has a reserved, disabled slot (F3: not in V1).
+what the host has. Every candidate version it leaves out is recorded with its reason (`unsupported`), and `summary`
+groups them for the website. AutoModpack has a reserved, disabled slot (F3: not in V1).
 
-Supported versions in `bundles/2026-12-02.1.json`:
+The pins in `bundles/2026-12-02.2.json` (the `2026-12-02.1` file stays, so invitations naming it still work; `.2`
+adds `unsupported` and `summary`, and Moddy's newest pre-release for 1.21.8 moved to 1.0.17):
 
 | Minecraft | NeoForge | Essential | Simple Voice Chat | Moddy (full release) | Moddy Worlds |
 |---|---|---|---|---|---|
@@ -82,7 +101,7 @@ guessed.
 
 ## Known gaps
 
-- **Moddy Worlds' full/pre-release status is `unknown` in `2026-12-02.1`**: the session that pinned it could reach
+- **Moddy Worlds' full/pre-release status is `unknown` in `2026-12-02.1` and `2026-12-02.2`**: the session that pinned it could reach
   neither GitHub's API nor the release pages for Moddy-Worlds, so their sha256s were computed from the downloaded jars
   and their status left unknown. `host --worlds` still installs them (they are asked for by name) and says so; Moddy
   itself is never installed from an `unknown` pin. A pin run where the API or the release pages answer fills the flag.

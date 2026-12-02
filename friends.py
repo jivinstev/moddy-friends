@@ -13,9 +13,11 @@ host       adds the pinned multiplayer mods (Essential, Simple Voice Chat) and M
 join       makes a new, separate Minecraft Launcher profile "Play with <host>" with the host's Minecraft, NeoForge and
            mods. Running it again with the same code repairs that install.
 repair     puts back any file this installer installed that is missing or changed.
-uninstall  moves the files this installer installed to mods-removed-moddy-friends/ (worlds and other mods stay).
+uninstall  moves the files this installer installed to mods-removed-moddy-friends/ and puts back any jar it had moved
+           to mods-replaced/ (worlds and other mods stay).
 invite     prints what an invitation says.
 
+host --dry-run prints the invitation link it would produce, labelled as a dry run.
 Exit 0 = done (or, with --dry-run, planned); 1 = refused or failed, with the reason; 2 = usage.
 Python 3.9+, standard library only. It never starts the game.
 """

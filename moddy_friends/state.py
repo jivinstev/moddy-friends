@@ -3,7 +3,12 @@ and uninstall touch only that.
 
     {"schema": 1, "tool": "moddy-friends", "role": "host" | "guest", "bundle": id, "mc", "neoforge",
      "host": {"name", "uuid"}, "moddy": version | null, "worlds": [...], "profile": launcher profile id | null,
-     "files": [{"key", "name", "path": "mods/<name>", "url", "size", "sha256", "sha512"?, "ours": bool}]}
+     "files": [{"key", "name", "path": "mods/<name>", "url", "size", "sha256", "sha512"?, "ours": bool}],
+     "replaced": [{"name", "sha256", "modids"}]}
+
+`replaced` lists the jars this installer moved from mods/ to mods-replaced/ (another copy of a mod it installs), so
+that uninstall can put them back. A state file written before it existed has no `replaced` key: uninstall then says it
+has no record, and puts nothing back.
 
 `ours: false` marks a file that was already there, byte for byte, before this installer ran (the host's own copy of
 a pinned jar): repair keeps it in place, uninstall leaves it.
@@ -38,6 +43,15 @@ def read(game_dir):
         raise BadState(f"{p} is schema {s.get('schema')!r}; this installer reads {SCHEMA} (a newer installer wrote it?)")
     for f in s.get("files") or []:
         check_file(f, p)
+    rep = s.get("replaced")
+    if rep is not None:
+        if not isinstance(rep, list):
+            raise BadState(f"{p}: `replaced` is not a list")
+        for r in rep:
+            if not (isinstance(r, dict) and isinstance(r.get("name"), str) and re.fullmatch(r"[^/\\:]+\.jar", r["name"])
+                    and r["name"] not in (".jar",) and isinstance(r.get("sha256"), str)
+                    and B.HEX["sha256"].fullmatch(r["sha256"])):
+                raise BadState(f"{p}: a replaced-jar entry is not one this installer writes ({str(r)[:120]})")
     return s
 
 

@@ -170,8 +170,23 @@ class AgainstBundle(helpers.Case):
         V.check_against_bundle(self.inv(mc="26.3", neo="26.3.0.117"), self.w.bundle)
 
     def test_mc_must_be_in_the_bundle(self):
-        with self.assertRaisesRegex(V.BadInvite, "does not cover Minecraft 1.21.4"):
+        with self.assertRaisesRegex(V.BadInvite, "Minecraft 1.21.4 is not supported: not in this bundle"):
             V.check_against_bundle(self.inv(mc="1.21.4", neo="21.4.161"), self.w.bundle)
+
+    def test_an_unsupported_version_gives_the_bundles_reason(self):
+        with self.assertRaisesRegex(V.BadInvite, r"Minecraft 1\.21\.10 is not supported: no Essential build for NeoForge "
+                                                 r"1\.21\.10\. Bundle 2026-12-02\.1 covers 1\.21\.1, 1\.21\.8, 26\.3"):
+            V.check_against_bundle(self.inv(mc="1.21.10", neo="21.10.64"), self.w.bundle)
+        with self.assertRaisesRegex(V.BadInvite, r"1\.21\.3 is not supported: only an older Essential version \(1\.4\.1\.1\)\."):
+            V.check_against_bundle(self.inv(mc="1.21.3", neo="21.3.95"), self.w.bundle)
+
+    def test_why_unsupported(self):
+        b = self.w.bundle
+        self.assertEqual(V.why_unsupported(b, "1.21.10"), "no Essential build for NeoForge 1.21.10")
+        self.assertEqual(V.why_unsupported(b, "1.21.3"), "only an older Essential version (1.4.1.1)")
+        self.assertEqual(V.why_unsupported(b, "1.20.1"), "Minecraft before 1.21.1 is not supported")
+        self.assertIn("not in this bundle", V.why_unsupported(b, "27.1"))
+        self.assertIn("not in this bundle", V.why_unsupported({**b, "unsupported": None}, "1.21.10"))   # an older bundle
 
     def test_neo_must_be_the_bundles(self):
         with self.assertRaisesRegex(V.BadInvite, "pins NeoForge 21.8.57"):
