@@ -9,7 +9,7 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   its environment variable.
 - **Never bundle or copy another project's files** unless its licence is on this allow-list: MIT, BSD-2/3-Clause,
   Apache-2.0, MPL-2.0, ISC, Zlib, Unlicense, CC0. Essential (all rights reserved), Simple Voice Chat (all rights
-  reserved), AutoModpack (LGPL-3.0) and Prism Launcher (GPL-3.0) are DOWNLOADED at install time from their official
+  reserved), AutoModpack (LGPL-3.0) and Prism Launcher (GPL-3.0) are DOWNLOADED at install time from their official <!-- licence-scan: allow names the licences of projects we download, never copy -->
   channels, pinned by version and hash, never copied in. Code reused from mc-mod-version-upgrade (MIT) keeps its
   copyright notice and gets a row in `THIRD_PARTY.md`.
 - **Never handle Microsoft or Minecraft account tokens**, never launch the game in offline mode for a player, never
@@ -21,4 +21,17 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - **Portable Python**: Python 3.9, standard library only, runs on macOS, Windows and Linux (the same rules as
   mc-mod-version-upgrade's CLAUDE.md "Portability" section: `encoding="utf-8"` on every text open, paths compared as
   resolved `Path`s, no GNU-only tools, sorted directory listings).
+- **Run `./tools/install-hooks.sh` once per clone.** It points git at `tools/git-hooks/`: before every commit and
+  push they run the secret scan (`tools/secret-scan.py`: token shapes, and the live values of your environment's
+  API keys, never printed), the leak scan (`tools/leak-scan.py`: emails, routable IPs, keys, forbidden names), the
+  licence scan (`tools/licence-scan.py`, rules in `tools/licence-rules.json`) and `tools/bundle-check.py` (no jar,
+  zip, archive or executable binary). CI runs them all over the tree, and the secret and bundle checks over the
+  whole history. **Never bypass a refusal with `--no-verify`.** A line that only names a licence carries
+  `licence-scan: allow <reason>`; a documented fake token goes on a line marked `secret-scan: allow`, and a test's fake
+  token is built by concatenation.
+- **The forbidden-names list lives OUTSIDE this repository** (`FORBIDDEN_NAMES_FILE`, `--forbidden PATH`, or
+  `./tools/install-hooks.sh --forbidden PATH`) and is never committed: the list itself would leak. Without one the scans
+  use their built-in rules only, as CI does.
+- **If a real secret ever lands in a commit, rotate it first**, then tell the maintainer; a later commit that deletes
+  it does not take it out of the history.
 - Workers on this repository run Opus 5.5 at medium effort (decided 2026-12-02).

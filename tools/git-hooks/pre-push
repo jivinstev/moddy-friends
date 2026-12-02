@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL
+# was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/ (and tools/MPL-2.0.LICENSE.txt).
+# Copyright (c) 2026 Moddy LLC. From Moddy the Wish Watch (github.com/jivinstev/ModdyTheWishWatch), tools/public-hooks/pre-push
+# at ed73fcdae778, adapted; THIRD_PARTY.md has its row.
+#
+# PRE-PUSH: refuse a push whose commits ADD something private, a credential, third-party code or text under a licence
+# off the allow-list, or a jar, zip or executable binary.
+#
+# Installed by tools/install-hooks.sh. For every ref being pushed it scans what each new commit adds (its added lines,
+# new file names, message, author and committer) with tools/leak-scan.py --commits (built-in rules, which include every
+# credential shape and the live secret values of this environment; plus the forbidden list at $FORBIDDEN_NAMES_FILE
+# or git config friends.forbidden, kept OUTSIDE this repository), tools/licence-scan.py --range and
+# tools/bundle-check.py --range. A named list that is missing refuses the push rather than scanning with fewer rules.
+#
+# Every commit is scanned on its own, so a leak added and deleted again in a later commit is still refused: the
+# history would carry it. A finding never prints what it matched. Never bypass it with --no-verify.
+set -uo pipefail
+
+remote="${1:-origin}"
+top="$(git rev-parse --show-toplevel)" || exit 1
+for f in secret_patterns.py leak-scan.py licence-scan.py licence-rules.json bundle-check.py; do
+    if [ ! -f "$top/tools/$f" ]; then
+        echo "pre-push: tools/$f is missing, so nothing can be checked; refusing the push" >&2
+        exit 1
+    fi
+done
+py="$(command -v python3 || command -v python)" || { echo "pre-push: no python3; refusing the push" >&2; exit 1; }
+args=()
+listed="$(git config --get friends.forbidden || true)"
+[ -n "$listed" ] && args=(--forbidden "$listed")
+
+zero="$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')"
+rc=0
+while read -r _lref lsha _rref rsha; do
+    [ -z "${lsha:-}" ] && continue
+    [ "$lsha" = "$zero" ] && continue                       # deleting a ref adds nothing
+    if [ "$rsha" = "$zero" ]; then
+        revs=("$lsha" --not "--remotes=$remote")             # a new ref: every commit the remote does not have
+    else
+        revs=("$lsha" --not "$rsha" "--remotes=$remote")     # an update: the same, past the ref's old head
+    fi
+    "$py" "$top/tools/leak-scan.py" ${args[@]+"${args[@]}"} --repo "$top" --commits -- "${revs[@]}" || rc=1
+    "$py" "$top/tools/licence-scan.py" --repo "$top" --range -- "${revs[@]}" >&2 || rc=1
+    "$py" "$top/tools/bundle-check.py" --repo "$top" --range -- "${revs[@]}" || rc=1
+done
+if [ "$rc" -ne 0 ]; then
+    echo "pre-push: REFUSED. A commit above adds something private, a credential, code under a licence off the" >&2
+    echo "pre-push: allow-list or a binary (or a scan could not run). Fix the commit itself: a later commit that" >&2
+    echo "pre-push: deletes it still leaves it in the history. A real secret is ROTATED first." >&2
+fi
+exit "$rc"

@@ -98,5 +98,10 @@ guessed.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken.
 - Tests: `python3 -m unittest` (fixtures only, no network).
+- `tools/install-hooks.sh`: **run once per clone.** It turns on the commit and push checks in `tools/git-hooks/`: the
+  secret scan (`tools/secret-scan.py`, `tools/secret_patterns.py`), the leak scan (`tools/leak-scan.py`, plus an
+  optional forbidden-names list kept outside the repository, `FORBIDDEN_NAMES_FILE`), the licence scan
+  (`tools/licence-scan.py`, `tools/licence-rules.json`) and `tools/bundle-check.py` (no jar, zip or binary is ever
+  committed). CI runs the same scans over the tree and the history. Never bypass them with `--no-verify`.
 
 Licence: MIT (`LICENSE`).
