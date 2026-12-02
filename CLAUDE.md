@@ -21,4 +21,4 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - **Portable Python**: Python 3.9, standard library only, runs on macOS, Windows and Linux (the same rules as
   mc-mod-version-upgrade's CLAUDE.md "Portability" section: `encoding="utf-8"` on every text open, paths compared as
   resolved `Path`s, no GNU-only tools, sorted directory listings).
-- Workers on this repository run Opus 5.5 at medium effort (owner, 2026-12-02).
+- Workers on this repository run Opus 5.5 at medium effort (decided 2026-12-02).

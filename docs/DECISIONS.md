@@ -4,15 +4,15 @@ Each row: the question, the current recommendation, and its state (OPEN = waitin
 
 | # | Question | Recommendation | State |
 |---|---|---|---|
-| F1 | Who is it for? | Anyone. For a young child, the parent decides and runs the installer. No age gate; the pages link to each third-party mod's terms and privacy policy, and the setup guide says how a parent allows multiplayer for a child Microsoft account. | TAKEN (owner, 2026-12-02) |
-| F2 | Transport | Essential (friends, invites and relayed voice in one mod); e4mc only as the fallback if Essential fails the spike. | TAKEN (owner, 2026-12-02) |
-| F3 | Mod sync in V1 | The invitation pins the shared set (a bundle id plus the host's Moddy version) and the guest installer installs exactly that. AutoModpack is added once the spike proves it works through Essential's relay, labelled beta. | TAKEN (owner, 2026-12-02) |
-| F4 | Guest launcher | The official Minecraft Launcher: a new isolated profile per host, as mc-mod-version-upgrade's player installer already makes. | TAKEN (owner, 2026-12-02) |
-| F5 | Moddy's resource pack is pushed to guests from 127.0.0.1 and is required | Fix in Moddy itself: a guest that has the mod is not pushed the pack; a world opened to LAN advertises a reachable address. | TAKEN (owner, 2026-12-02), in progress |
-| F6 | Moddy by default | On by default for the host; guests follow the host's exact version; Moddy Worlds opt-in. Moddy is installed from its **GitHub releases** (Modrinth approval may take months): the newest full release for the Minecraft version, so a current release is promoted on GitHub after this week's version round succeeds. | TAKEN (owner, 2026-12-02) |
+| F1 | Who is it for? | Anyone. For a young child, the parent decides and runs the installer. No age gate; the pages link to each third-party mod's terms and privacy policy, and the setup guide says how a parent allows multiplayer for a child Microsoft account. | TAKEN (decided 2026-12-02) |
+| F2 | Transport | Essential (friends, invites and relayed voice in one mod); e4mc only as the fallback if Essential fails the spike. | TAKEN (decided 2026-12-02) |
+| F3 | Mod sync in V1 | The invitation pins the shared set (a bundle id plus the host's Moddy version) and the guest installer installs exactly that. AutoModpack is added once the spike proves it works through Essential's relay, labelled beta. | TAKEN (decided 2026-12-02) |
+| F4 | Guest launcher | The official Minecraft Launcher: a new isolated profile per host, as mc-mod-version-upgrade's player installer already makes. | TAKEN (decided 2026-12-02) |
+| F5 | Moddy's resource pack is pushed to guests from 127.0.0.1 and is required | Fix in Moddy itself: a guest that has the mod is not pushed the pack; a world opened to LAN advertises a reachable address. | TAKEN (decided 2026-12-02), in progress |
+| F6 | Moddy by default | On by default for the host; guests follow the host's exact version; Moddy Worlds opt-in. Moddy is installed from its **GitHub releases** (Modrinth approval may take months): the newest full release for the Minecraft version, so a current release is promoted on GitHub after this week's version round succeeds. | TAKEN (decided 2026-12-02) |
 | F7 | Where the code lives | This repository: bundle pins, invitation format, host/join/repair. mc-mod-version-upgrade: only generic improvements, if any (it names no mod). Moddy: the F5 fix. The website: the landing pages. | TAKEN (owner, 2026-12-02: a separate repository) |
-| F8 | Licence of this repository | MIT, matching mc-mod-version-upgrade whose installer code it reuses. | TAKEN (owner, 2026-12-02) |
-| F9 | Minecraft versions | **Every version where the multiplayer mods all have NeoForge builds**, resolved from Modrinth, not a fixed list. On 2026-12-02: 1.21.1, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 (1.21.10, 26.1 and 26.1.1 have no Essential build). Moddy is offered where it has a release for that version; on a version without one (1.21.1) the installer says plainly that Moddy is not available there and friend play still works. | TAKEN (owner, 2026-12-02) |
+| F8 | Licence of this repository | MIT, matching mc-mod-version-upgrade whose installer code it reuses. | TAKEN (decided 2026-12-02) |
+| F9 | Minecraft versions | **Every version where the multiplayer mods all have NeoForge builds**, resolved from Modrinth, not a fixed list. On 2026-12-02: 1.21.1, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 (1.21.10, 26.1 and 26.1.1 have no Essential build). Moddy is offered where it has a release for that version; on a version without one (1.21.1) the installer says plainly that Moddy is not available there and friend play still works. | TAKEN (decided 2026-12-02) |
 
 ## Invitation format (v1)
 
