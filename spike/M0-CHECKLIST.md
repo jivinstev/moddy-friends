@@ -16,7 +16,7 @@ Essential 1.5.2 (release), Simple Voice Chat 2.6.27 (beta), AutoModpack 5.0.0-rc
 | 5 | Host removes that mod. Guest reconnects: removed? | | |
 | 6 | Host adds a jar NOT on Modrinth/CurseForge (any GitHub-only release). What does the guest's "unverified" prompt say? | | |
 | 7 | Repeat 1-4 with e4mc instead of Essential (only the host needs it; note what voice does). | | |
-| 8 | Host adds Moddy 1.0.16; guest has Moddy too. Does the guest get "failed to download resource pack" / get disconnected? | | |
+| 8 | Host and guest both have Moddy. Before the fix (Moddy 1.0.16): does the guest see a "downloading resource pack" failure, and do wished items/creatures look wrong? With a Moddy release that includes the fix (core PR #281): no pack prompt, art correct. | | |
 | 9 | (Optional) A child account in the family: which Microsoft Family setting lets it join? (for the setup guide) | | |
 | 10 | Host closes the world: what does the guest see? | | |
 
