@@ -187,6 +187,17 @@ class AgainstBundle(helpers.Case):
         with self.assertRaisesRegex(V.BadInvite, "arena"):
             V.check_against_bundle(self.inv(worlds=["arena"]), self.w.bundle)
 
+    def test_a_world_needing_a_newer_moddy_is_refused(self):
+        # bundle 2026-12-02.1 pins, for 1.21.8, Moddy 1.0.9 (full release) and Moddy Worlds built against 1.0.12, whose
+        # jars declare moddingfromamod [1.0.12,): NeoForge refuses to start the game with Moddy 1.0.9 (e2e stage 1)
+        self.w.bundle["versions"]["1.21.8"]["worlds"]["isle"]["release"]["requires_core"] = "1.0.12"
+        with self.assertRaisesRegex(V.BadInvite, "needs Moddy 1.0.12 or newer, and this invitation has Moddy 1.0.9"):
+            V.check_against_bundle(self.inv(worlds=["isle"]), self.w.bundle)
+        V.check_against_bundle(self.inv(moddy="1.0.16", worlds=["isle"]), self.w.bundle)   # newer is fine
+        V.check_against_bundle(self.inv(), self.w.bundle)                                   # no world: no rule
+        self.w.bundle["versions"]["1.21.8"]["worlds"]["isle"]["release"]["requires_core"] = "1.0.9"
+        V.check_against_bundle(self.inv(worlds=["isle"]), self.w.bundle)                    # equal is fine
+
 
 if __name__ == "__main__":
     unittest.main()

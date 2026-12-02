@@ -140,6 +140,10 @@ def check_against_bundle(inv, bundle):
         for w in inv["worlds"]:
             if world_release(bundle, inv["mc"], w) is None:
                 raise BadInvite(f"bundle {bundle['id']} pins no Moddy Worlds {w} for Minecraft {inv['mc']}")
+            need = world_needs_newer(bundle, inv["mc"], w, inv["moddy"])
+            if need:
+                raise BadInvite(f"Moddy Worlds {w} {world_release(bundle, inv['mc'], w)['version']} needs Moddy {need} "
+                                f"or newer, and this invitation has Moddy {inv['moddy']}: the game would refuse to start")
 
 
 def mc_key(mc):
@@ -157,6 +161,18 @@ def moddy_release(bundle, mc, version):
         if r and r["version"] == version:
             return r
     return None
+
+
+def version_key(v):
+    return tuple(int(x) for x in v.split("."))
+
+
+def world_needs_newer(bundle, mc, world, moddy):
+    """The Moddy version world `world` needs when `moddy` is older than it, else None. A world's `requires_core` is the
+    Moddy its build pinned, and a Moddy Worlds jar declares that version as its lowest (`[1.0.12,)` in its
+    neoforge.mods.toml): NeoForge refuses to load the world, and so the game, with an older Moddy."""
+    need = (world_release(bundle, mc, world) or {}).get("requires_core")
+    return need if need and moddy and version_key(moddy) < version_key(need) else None
 
 
 def world_release(bundle, mc, world):

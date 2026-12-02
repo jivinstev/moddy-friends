@@ -187,6 +187,10 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
                          + (" (Moddy Worlds were not pinned in this bundle)" if v.get("worlds") is None else ""))
     for w in worlds:
         core_pin = V.world_release(b, mc, w).get("requires_core")
+        if V.world_needs_newer(b, mc, w, moddy):
+            raise Refuse(f"Moddy Worlds {w} {V.world_release(b, mc, w)['version']} needs Moddy {core_pin} or newer, and "
+                         f"this install has Moddy {moddy} (bundle {b['id']}'s newest full release for Minecraft {mc}): "
+                         "the game would refuse to start. Host without --worlds for now.")
         if core_pin and core_pin != moddy:
             log(f"NOTE: Moddy Worlds {w} {V.world_release(b, mc, w)['version']} was built against Moddy {core_pin}; "
                 f"this install has Moddy {moddy}.")

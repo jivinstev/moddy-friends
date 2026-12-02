@@ -120,6 +120,20 @@ class Host(helpers.Case):
         with self.assertRaisesRegex(core.Refuse, "unknown moon"):
             self.host(d, "--worlds", "moon")
 
+    def test_a_world_needing_a_newer_moddy_is_refused_before_anything_is_written(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        b = self.w.bundle
+        b["versions"]["1.21.8"]["worlds"]["isle"]["release"]["requires_core"] = "1.0.12"
+        (self.w.bundle_dir / "2026-12-02.1.json").write_text(helpers.B.dumps(b), encoding="utf-8")
+        with self.assertRaisesRegex(core.Refuse, "isle 0.1.7 needs Moddy 1.0.12 or newer, and this install has Moddy 1.0.9"):
+            self.host(d, "--worlds", "isle")
+        self.assertFalse(list((d / "mods").iterdir()))
+        self.assertIsNone(S.read(d))
+        pre = b["versions"]["1.21.8"]["moddy"]["prerelease"]           # a host already on the 1.0.16 pre-release
+        (d / "mods" / pre["asset"]).write_bytes(self.w.blobs[pre["url"]])
+        self.host(d, "--worlds", "isle")
+        self.assertEqual((self.invitation()["moddy"], self.invitation()["worlds"]), ("1.0.16", ["isle"]))
+
     def test_an_unsupported_version_is_refused_with_the_list(self):
         d = helpers.curseforge(self.cf, "Old", "1.21.4", "21.4.161")
         with self.assertRaises(core.Refuse) as c:
