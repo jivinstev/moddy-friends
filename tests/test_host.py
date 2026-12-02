@@ -112,7 +112,7 @@ class Host(helpers.Case):
         d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
         self.host(d, "--worlds", "isle")
         self.assertEqual(self.invitation()["worlds"], ["isle"])
-        self.assertTrue((d / "mods" / "isle-0.1.7+mc1.21.8.jar").is_file())
+        self.assertTrue((d / "mods" / "moddyisle-0.1.7+mc1.21.8.jar").is_file())
         with self.assertRaisesRegex(core.Refuse, "no full release of Moddy Worlds arena"):
             self.host(d, "--worlds", "arena")
         with self.assertRaisesRegex(core.Refuse, "need Moddy"):
@@ -129,11 +129,31 @@ class Host(helpers.Case):
         self.assertFalse(list((d / "mods").iterdir()))
         self.assertIsNone(S.read(d))
 
-    def test_a_neoforge_version_v1_cannot_carry_is_refused_before_writing(self):
+    def test_minecraft_26_with_a_four_number_neoforge(self):
         d = helpers.curseforge(self.cf, "New", "26.3", "26.3.0.117")
-        with self.assertRaisesRegex(core.Refuse, "cannot name"):
-            self.host(d)
-        self.assertFalse(list((d / "mods").iterdir()))
+        self.assertEqual(self.host(d), 0)
+        inv = self.invitation()
+        self.assertEqual((inv["mc"], inv["neo"], inv["moddy"]), ("26.3", "26.3.0.117", "1.0.9"))
+        self.assertTrue((d / "mods" / "moddingfromamod-1.0.9+mc26.3.jar").is_file())
+
+    def test_unknown_release_status(self):
+        d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
+        b = self.w.bundle
+        md = b["versions"]["1.21.8"]["moddy"]
+        md["unknown"], md["release"], md["prerelease"] = md["release"], None, None
+        iw = b["versions"]["1.21.8"]["worlds"]["isle"]
+        iw["unknown"], iw["release"] = iw["release"], None
+        (self.w.bundle_dir / "2026-12-02.1.json").write_text(helpers.B.dumps(b), encoding="utf-8")
+        self.host(d)
+        self.assertIsNone(self.invitation()["moddy"])          # never a Moddy whose status is unknown by default
+        self.assertIn("could not be checked", self.out())
+        pre = md["unknown"]
+        (d / "mods" / pre["asset"]).write_bytes(self.w.blobs[pre["url"]])   # but the host's own copy is kept
+        self.log.clear()
+        self.host(d, "--worlds", "isle")
+        inv = self.invitation()
+        self.assertEqual((inv["moddy"], inv["worlds"]), ("1.0.9", ["isle"]))
+        self.assertIn("Moddy Worlds isle: whether 0.1.7 is a full release could not be checked", self.out())
 
     def test_no_moddy_for_the_version_says_so(self):
         d = helpers.curseforge(self.cf, "Old", "1.21.1", "21.1.268")

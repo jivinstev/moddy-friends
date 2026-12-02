@@ -126,7 +126,7 @@ def host_moddy(b, mc, mods_dir, want, log):
     if not want:
         return None
     m = b["versions"][mc].get("moddy")
-    if not m or not (m.get("release") or m.get("prerelease")):
+    if not m or not any(m.get(k) for k in B.SLOTS):
         log("NOTE: " + no_moddy_line(mc))
         return None
     for p in sorted(pathlib.Path(mods_dir).glob("moddingfromamod-*.jar")) if pathlib.Path(mods_dir).is_dir() else []:
@@ -135,8 +135,11 @@ def host_moddy(b, mc, mods_dir, want, log):
         if r and r["asset"] == p.name and RI.sha_file(p, "sha256") == r["sha256"]:
             return r["version"]
     if not m.get("release"):
-        log(f"NOTE: Moddy has only a pre-release for Minecraft {mc} ({m['prerelease']['version']}), and this installer "
-            "installs full releases: no Moddy this time.")
+        other = m.get("unknown") or m.get("prerelease")
+        why = ("whether it is a full release could not be checked when the bundle was pinned" if m.get("unknown")
+               else "it is a pre-release")
+        log(f"NOTE: the bundle's Moddy for Minecraft {mc} is {other['version']}, and {why}; this installer installs "
+            "full releases: no Moddy this time.")
         return None
     return m["release"]["version"]
 
@@ -168,10 +171,6 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
         raise Refuse(f"{inst['name']} is Minecraft {mc}; this installer supports {supported_line(b)} "
                      f"(bundle {b['id']}). Make a NeoForge instance of one of those.")
     v = b["versions"][mc]
-    if not V.neo_fits(v["neoforge"]):
-        raise Refuse(f"Minecraft {mc} needs NeoForge {v['neoforge']}, which an invitation (format v1) cannot name: "
-                     "its `neo` rule takes three numbers. Waiting on a decision; meanwhile invitations work for "
-                     + ", ".join(m for m in V.sorted_mc(b["versions"]) if V.neo_fits(b["versions"][m]["neoforge"])))
     game = inst["game_dir"]
     prev = S.read(game)
     worlds = [w for w in (a.worlds or "").split(",") if w]
@@ -184,7 +183,16 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
         raise Refuse("Moddy Worlds need Moddy, and Moddy is not part of this install")
     for w in worlds:
         if V.world_release(b, mc, w) is None:
-            raise Refuse(f"bundle {b['id']} pins no full release of Moddy Worlds {w} for Minecraft {mc}")
+            raise Refuse(f"bundle {b['id']} pins no full release of Moddy Worlds {w} for Minecraft {mc}"
+                         + (" (Moddy Worlds were not pinned in this bundle)" if v.get("worlds") is None else ""))
+    for w in worlds:
+        core_pin = V.world_release(b, mc, w).get("requires_core")
+        if core_pin and core_pin != moddy:
+            log(f"NOTE: Moddy Worlds {w} {V.world_release(b, mc, w)['version']} was built against Moddy {core_pin}; "
+                f"this install has Moddy {moddy}.")
+        if V.world_release(b, mc, w) is not (b["versions"][mc]["worlds"][w] or {}).get("release"):
+            log(f"NOTE: Moddy Worlds {w}: whether {V.world_release(b, mc, w)['version']} is a full release could not "
+                "be checked when the bundle was pinned.")
     who = host_name(net, a.name, ask)
     specs = file_specs(b, mc, moddy, worlds)
     log("")

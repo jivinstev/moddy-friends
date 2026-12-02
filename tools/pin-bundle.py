@@ -7,21 +7,26 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
   * Essential (Modrinth `essential`) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
     version, a release when there is one, else a beta (the channel is recorded). A version without both is left out.
   * Moddy (jivinstev/ModdyTheWishWatch): the newest FULL release tagged moddingfromamod-<ver>-mc<mc>, and the newest
-    pre-release, each with its jar's sha256 (GitHub's asset digest, else the release's SHA256SUMS); `null` when Moddy
-    has no release for that version.
-  * Moddy Worlds (jivinstev/Moddy-Worlds, isle-<ver>-mc<mc> and arena-<ver>-mc<mc>) the same way, with the Moddy
-    version each one's core.lock pins (`requires_core`). --no-worlds records `worlds: null` (not pinned).
+    pre-release, each with its jar's sha256 and where that came from (`sha256_source`: GitHub's asset digest, the
+    release's SHA256SUMS, or computed here from the downloaded jar); `null` when Moddy has no release for the version.
+  * Moddy Worlds (jivinstev/Moddy-Worlds, isle-<ver>-mc<mc> and arena-<ver>-mc<mc>, jars moddy<world>-<ver>+mc<mc>.jar)
+    the same way, with the Moddy version each one's core.lock pins (`requires_core`). --no-worlds records
+    `worlds: null` (not pinned).
+  * Without GitHub's REST API (refused, rate limited) nothing stops: tags come from `git ls-remote`, files at a tag from
+    a shallow git fetch, whether a release is full or a pre-release from its release page, and the jar is downloaded
+    from its release URL and hashed here. When the release page cannot be read either, the flag is not guessed: the
+    newest tag whose jar downloads is recorded under `unknown` (next to `release` and `prerelease`).
   * NeoForge: the version Moddy's full release was built on (neo_version in its gradle.properties at the tag), else
     the newest NeoForge release of that line on maven.neoforged.net (a beta only when the line has no release).
   * AutoModpack: a disabled slot, not pinned (F3: not in V1).
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
 same (then nothing is written; --force writes anyway). The same inputs give the same bytes (sorted keys, no
-timestamps). Hosts contacted: api.modrinth.com, maven.neoforged.net, api.github.com and github.com. GITHUB_TOKEN, when
-set, is sent to api.github.com only. Exit 0 written or unchanged; 1 failed; 2 usage.
+timestamps). Hosts contacted: api.modrinth.com, maven.neoforged.net, api.github.com and github.com (git too).
+GITHUB_TOKEN, when set, is sent to api.github.com only. Exit 0 written or unchanged; 1 failed; 2 usage.
 """
 import argparse, base64, datetime, hashlib, json, pathlib, re, sys, urllib.error, urllib.parse, urllib.request
-import os
+import os, subprocess, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -118,24 +123,84 @@ def neo_newest(versions, mc):
 
 
 # ── GitHub ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-def releases(get, repo):
-    out, page = [], 1
-    while True:
-        got = jget(get, f"https://api.github.com/repos/{repo}/releases?per_page=100&page={page}")
-        out += got
-        if len(got) < 100:
-            return out
-        page += 1
+def run_git(args, cwd=None):
+    r = subprocess.run(["git"] + args, cwd=cwd, capture_output=True, timeout=600,
+                       env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    if r.returncode:
+        raise OSError(f"git {args[0]}: {r.stderr.decode('utf-8', 'replace').strip()[-200:]}")
+    return r.stdout
 
 
-def file_at(get, repo, ref, path):
-    try:
-        d = jget(get, f"https://api.github.com/repos/{repo}/contents/{path}?ref={urllib.parse.quote(ref)}")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
+class GitHub:
+    """GitHub reads. The REST API when it answers (release list, pre-release flag, asset digest, files at a tag); when
+    it does not, nothing needs it: tags come from `git ls-remote`, files at a tag from a shallow blob-less git fetch,
+    the full/pre-release flag from the release page (else it is recorded as unknown, never guessed), and the asset is
+    downloaded from its release URL and hashed here (`sha256_source: computed`)."""
+
+    def __init__(self, get, git=run_git, log=print):
+        self.get, self.git, self.log = get, git, log
+        self._rels, self._tags, self._dirs = {}, {}, {}
+
+    def releases(self, repo):
+        """The API's release list, or None when the API cannot be read."""
+        if repo not in self._rels:
+            out, page = [], 1
+            try:
+                while True:
+                    got = jget(self.get, f"https://api.github.com/repos/{repo}/releases?per_page=100&page={page}")
+                    out += got
+                    if len(got) < 100:
+                        break
+                    page += 1
+                self._rels[repo] = out
+            except (OSError, ValueError) as e:
+                self.log(f"  {repo}: GitHub's API did not answer ({e}); reading tags with git and assets by download")
+                self._rels[repo] = None
+        return self._rels[repo]
+
+    def tags(self, repo):
+        if repo not in self._tags:
+            out = self.git(["ls-remote", "--tags", "--refs", f"https://github.com/{repo}.git"]).decode("utf-8", "replace")
+            self._tags[repo] = [l.split("refs/tags/", 1)[1] for l in out.splitlines() if "refs/tags/" in l]
+        return self._tags[repo]
+
+    def file_at(self, repo, tag, path):
+        try:
+            d = jget(self.get, f"https://api.github.com/repos/{repo}/contents/{path}?ref={urllib.parse.quote(tag)}")
+            return base64.b64decode(d.get("content", "")).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+        except (OSError, ValueError):
+            pass
+        if repo not in self._dirs:
+            self._dirs[repo] = tempfile.mkdtemp(prefix="pin-bundle-git-")
+            self.git(["init", "-q", "--bare", self._dirs[repo]])
+        d = self._dirs[repo]
+        self.git(["fetch", "-q", "--depth", "1", "--filter=blob:none", f"https://github.com/{repo}.git",
+                  f"refs/tags/{tag}:refs/tags/{tag}"], cwd=d)
+        try:
+            return self.git(["show", f"refs/tags/{tag}:{path}"], cwd=d).decode("utf-8", "replace")
+        except OSError:
             return None
-        raise
-    return base64.b64decode(d.get("content", "")).decode("utf-8", "replace")
+
+    def page_status(self, repo, tag):
+        """'full', 'pre', 'none' (a tag with no release) or None (the page could not be read: unknown)."""
+        try:
+            html = self.get(f"https://github.com/{repo}/releases/tag/{urllib.parse.quote(tag)}").decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return "none" if e.code == 404 else None
+        except OSError:
+            return None
+        return "pre" if re.search(r">\s*Pre-release\s*<", html) else "full"
+
+    def download(self, url):
+        try:
+            return self.get(url)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
 
 
 def props(text):
@@ -147,77 +212,92 @@ def props(text):
     return out
 
 
-def asset_pin(get, repo, rel, want):
+def asset_pin(gh, repo, rel, want):
     a = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
     if not a:
         raise Fail(f"{repo} {rel['tag_name']}: no asset {want}")
     d = a.get("digest") or ""
-    sha = d.split(":", 1)[1] if d.startswith("sha256:") else None
+    sha, src = (d.split(":", 1)[1], "github-digest") if d.startswith("sha256:") else (None, None)
     if not sha:
         sums = next((x for x in rel.get("assets", []) if x["name"] in ("SHA256SUMS", "SHA256SUMS.txt")), None)
-        for line in (get(sums["browser_download_url"]).decode("utf-8", "replace").splitlines() if sums else []):
+        for line in (gh.get(sums["browser_download_url"]).decode("utf-8", "replace").splitlines() if sums else []):
             p = line.split()
             if len(p) == 2 and p[1].lstrip("*") == want:
-                sha = p[0].lower()
+                sha, src = p[0].lower(), "sha256sums"
     if not sha:
-        raise Fail(f"{repo} {rel['tag_name']} {want}: no sha256 (no GitHub digest, no SHA256SUMS)")
+        data = gh.download(a["browser_download_url"])
+        if data is None:
+            raise Fail(f"{repo} {rel['tag_name']} {want}: no sha256 and the asset cannot be downloaded")
+        sha, src = hashlib.sha256(data).hexdigest(), "computed"
     return {"tag": rel["tag_name"], "asset": want, "url": a["browser_download_url"], "sha256": sha.lower(),
-            "size": a["size"]}
+            "size": a["size"], "sha256_source": src}
 
 
-def series(rels, name, asset_fmt):
-    """{mc: {"release": (version, rel) | None, "prerelease": (version, rel) | None}} for one tag series."""
-    out = {}
-    for r in rels:
-        m = TAG.match(r.get("tag_name", ""))
-        if not m or r.get("draft") or m["series"] != name:
-            continue
-        e = out.setdefault(m["mc"], {"release": None, "prerelease": None})
-        kind = "prerelease" if r.get("prerelease") else "release"
-        if e[kind] is None or vkey(m["ver"]) > vkey(e[kind][0]):
-            e[kind] = (m["ver"], r)
-    return out
+def empty_entry():
+    return {"release": None, "prerelease": None, "unknown": None}
 
 
-def pins_for(get, repo, s, mc, asset_fmt, extra=None):
-    e = s.get(mc)
-    if not e:
+def pins_for(gh, repo, name, mc, asset_fmt, extra=None):
+    """{"release", "prerelease", "unknown"} for series `name` on Minecraft `mc`, or None when it has no tag for it.
+    With the API: the newest full release and the newest pre-release (`unknown` null). Without: the newest tag whose
+    asset downloads, filed by its release page's flag, or as `unknown` when that page cannot be read."""
+    rels = gh.releases(repo)
+    e = empty_entry()
+    if rels is not None:
+        best = {}
+        for r in rels:
+            m = TAG.match(r.get("tag_name", ""))
+            if not m or r.get("draft") or m["series"] != name or m["mc"] != mc:
+                continue
+            kind = "prerelease" if r.get("prerelease") else "release"
+            if kind not in best or vkey(m["ver"]) > vkey(best[kind][0]):
+                best[kind] = (m["ver"], r)
+        if not best:
+            return None
+        for kind, (ver, rel) in best.items():
+            e[kind] = {"version": ver, **asset_pin(gh, repo, rel, asset_fmt.format(ver=ver, mc=mc))}
+            if extra:
+                e[kind].update(extra(rel["tag_name"]))
+        return e
+    found = sorted((m["ver"] for m in (TAG.match(t) for t in gh.tags(repo)) if m and m["series"] == name and m["mc"] == mc),
+                   key=vkey, reverse=True)
+    if not found:
         return None
-    out = {}
-    for kind in ("release", "prerelease"):
-        if e[kind] is None:
-            out[kind] = None
+    for ver in found:
+        tag = f"{name}-{ver}-mc{mc}"
+        status = gh.page_status(repo, tag)
+        if status == "none":
             continue
-        ver, rel = e[kind]
-        p = {"version": ver, **asset_pin(get, repo, rel, asset_fmt.format(ver=ver, mc=mc))}
+        slot = {"full": "release", "pre": "prerelease", None: "unknown"}[status]
+        if e[slot] is not None:
+            continue
+        asset = asset_fmt.format(ver=ver, mc=mc)
+        url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(asset)}"
+        data = gh.download(url)
+        if data is None:
+            continue
+        e[slot] = {"version": ver, "tag": tag, "asset": asset, "url": url, "sha256": hashlib.sha256(data).hexdigest(),
+                   "size": len(data), "sha256_source": "computed"}
         if extra:
-            p.update(extra(rel))
-        out[kind] = p
-    return out
+            e[slot].update(extra(tag))
+        if slot in ("release", "unknown"):
+            break
+    return e if any(e.values()) else None
 
 
-def core_of(get, world):
-    def f(rel):
-        t = props(file_at(get, WORLDS_REPO, rel["tag_name"], f"{world}/core.lock"))
+def core_of(gh, world):
+    def f(tag):
+        t = props(gh.file_at(WORLDS_REPO, tag, f"{world}/core.lock"))
         m = TAG.match(t.get("core_tag", ""))
         return {"requires_core": m["ver"] if m else None}
     return f
 
 
 # ── the bundle ─────────────────────────────────────────────────────────────────────────────────────────────────────
-def build(get, bid, worlds=True, log=print):
+def build(get, bid, worlds=True, log=print, git=run_git):
+    gh = GitHub(get, git, log)
     mcs = game_versions(get)
     neos = re.findall(r"<version>([^<]+)</version>", get(NEO_META).decode("utf-8", "replace"))
-    try:
-        moddy = series(releases(get, MODDY_REPO), "moddingfromamod", None)
-    except (OSError, ValueError) as e:
-        raise Fail(f"{MODDY_REPO}: releases could not be read ({e})")
-    wrels = None
-    if worlds:
-        try:
-            wrels = releases(get, WORLDS_REPO)
-        except (OSError, ValueError) as e:
-            raise Fail(f"{WORLDS_REPO}: releases could not be read ({e}); --no-worlds pins without Moddy Worlds")
     current = {k: modrinth_current(get, m["modrinth"]) for k, m in MODS.items() if m.get("current_only")}
     versions = {}
     for mc in mcs:
@@ -230,11 +310,12 @@ def build(get, bid, worlds=True, log=print):
             log(f"  {mc}: left out (no NeoForge build of " + ", ".join(
                 MODS[k]["name"] + (f" {current[k]}" if k in current else "") for k in missing) + ")")
             continue
-        md = pins_for(get, MODDY_REPO, moddy, mc, "moddingfromamod-{ver}+mc{mc}.jar")
+        md = pins_for(gh, MODDY_REPO, "moddingfromamod", mc, "moddingfromamod-{ver}+mc{mc}.jar")
         neo, src = None, None
-        if md and md["release"]:
-            neo = props(file_at(get, MODDY_REPO, md["release"]["tag"], "gradle.properties")).get("neo_version")
-            src = f"Moddy {md['release']['tag']}" if neo else None
+        built = md and (md["release"] or md["unknown"])
+        if built:
+            neo = props(gh.file_at(MODDY_REPO, built["tag"], "gradle.properties")).get("neo_version")
+            src = f"Moddy {built['tag']}" if neo else None
         if not neo:
             neo, src = neo_newest(neos, mc), "maven.neoforged.net (newest of the line)"
         if not neo:
@@ -244,15 +325,24 @@ def build(get, bid, worlds=True, log=print):
         if worlds:
             wd = {}
             for w in ("isle", "arena"):
-                p = pins_for(get, WORLDS_REPO, series(wrels, w, None), mc, w + "-{ver}+mc{mc}.jar", core_of(get, w))
-                wd[w] = p or {"release": None, "prerelease": None}
+                p = pins_for(gh, WORLDS_REPO, w, mc, "moddy" + w + "-{ver}+mc{mc}.jar", core_of(gh, w))
+                wd[w] = p or empty_entry()
         versions[mc] = {"neoforge": neo, "neoforge_from": src, "mods": mods, "moddy": md, "worlds": wd}
         log(f"  {mc}: NeoForge {neo}; " + "; ".join(f"{MODS[k]['name']} {p['version_number']} ({p['channel']})"
                                                      for k, p in sorted(mods.items()))
-            + f"; Moddy {md['release']['version'] if md and md['release'] else 'none'}")
+            + f"; Moddy {pin_word(md)}" + ("; Worlds " + ", ".join(f"{w} {pin_word(e)}" for w, e in wd.items()) if wd else ""))
     b = {"schema": B.SCHEMA, "id": bid, "repositories": {"moddy": MODDY_REPO, "worlds": WORLDS_REPO},
          "mods": MODS, "versions": versions}
     return B.validate(json.loads(json.dumps(b)))
+
+
+def pin_word(e):
+    if not e:
+        return "none"
+    for slot, word in (("release", ""), ("unknown", " (full/pre-release unknown)"), ("prerelease", " (pre-release only)")):
+        if e.get(slot):
+            return e[slot]["version"] + word
+    return "none"
 
 
 def next_id(out_dir, date):

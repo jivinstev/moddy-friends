@@ -47,13 +47,25 @@
       },
       "neoforge": "21.1.268",
       "neoforge_from": "maven.neoforged.net (newest of the line)",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
     },
     "1.21.11": {
       "moddy": {
         "prerelease": {
           "asset": "moddingfromamod-1.0.13+mc1.21.11.jar",
           "sha256": "692ea10cd27ae39796d851fe83fa2622af9292b0edee633c882fdc114273d32f",
+          "sha256_source": "github-digest",
           "size": 133011092,
           "tag": "moddingfromamod-1.0.13-mc1.21.11",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc1.21.11/moddingfromamod-1.0.13%2Bmc1.21.11.jar",
@@ -62,11 +74,13 @@
         "release": {
           "asset": "moddingfromamod-1.0.9+mc1.21.11.jar",
           "sha256": "5c4cb135f43d78fc06e06fd7c870dc556abfb685970c6a0ef31cd4c801f5f8c6",
+          "sha256_source": "github-digest",
           "size": 132496180,
           "tag": "moddingfromamod-1.0.9-mc1.21.11",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.11/moddingfromamod-1.0.9%2Bmc1.21.11.jar",
           "version": "1.0.9"
-        }
+        },
+        "unknown": null
       },
       "mods": {
         "essential": {
@@ -90,7 +104,36 @@
       },
       "neoforge": "21.11.45",
       "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.11",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyarena-0.1.6+mc1.21.11.jar",
+            "requires_core": "1.0.9",
+            "sha256": "871c1191c270342009ae0bf0fd50845f54a42a996f04fd90491964262f838b61",
+            "sha256_source": "computed",
+            "size": 260375,
+            "tag": "arena-0.1.6-mc1.21.11",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc1.21.11/moddyarena-0.1.6%2Bmc1.21.11.jar",
+            "version": "0.1.6"
+          }
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyisle-0.1.6+mc1.21.11.jar",
+            "requires_core": "1.0.9",
+            "sha256": "cb5cfa6ba822f9f7b12c44fe32bafa4e9dc009cef416a4afd310187b7d8ebd91",
+            "sha256_source": "computed",
+            "size": 2307732,
+            "tag": "isle-0.1.6-mc1.21.11",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc1.21.11/moddyisle-0.1.6%2Bmc1.21.11.jar",
+            "version": "0.1.6"
+          }
+        }
+      }
     },
     "1.21.4": {
       "moddy": null,
@@ -116,13 +159,25 @@
       },
       "neoforge": "21.4.161",
       "neoforge_from": "maven.neoforged.net (newest of the line)",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
     },
     "1.21.8": {
       "moddy": {
         "prerelease": {
           "asset": "moddingfromamod-1.0.16+mc1.21.8.jar",
           "sha256": "ee92fff5831c7a5c222835c6ff5eaa862603ae8e70ddd3efa463da948e71e719",
+          "sha256_source": "github-digest",
           "size": 133107700,
           "tag": "moddingfromamod-1.0.16-mc1.21.8",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.16-mc1.21.8/moddingfromamod-1.0.16%2Bmc1.21.8.jar",
@@ -131,11 +186,13 @@
         "release": {
           "asset": "moddingfromamod-1.0.9+mc1.21.8.jar",
           "sha256": "da58ef4ad90148b93db38d767262be28456374522e3d6fe68a9cb0a9e635f981",
+          "sha256_source": "github-digest",
           "size": 132465215,
           "tag": "moddingfromamod-1.0.9-mc1.21.8",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.8/moddingfromamod-1.0.9%2Bmc1.21.8.jar",
           "version": "1.0.9"
-        }
+        },
+        "unknown": null
       },
       "mods": {
         "essential": {
@@ -159,13 +216,43 @@
       },
       "neoforge": "21.8.57",
       "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.8",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyarena-0.1.8+mc1.21.8.jar",
+            "requires_core": "1.0.12",
+            "sha256": "ae22c93fddc7e4b3d0b8ce6e8771b4f03c8ff58eb90578006ca13bb890202555",
+            "sha256_source": "computed",
+            "size": 415011,
+            "tag": "arena-0.1.8-mc1.21.8",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.8-mc1.21.8/moddyarena-0.1.8%2Bmc1.21.8.jar",
+            "version": "0.1.8"
+          }
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyisle-0.1.7+mc1.21.8.jar",
+            "requires_core": "1.0.12",
+            "sha256": "c31db79de38478f6b9fbda391eaea38712a3d9dc47ee1063c9e09f3e3c5cf5ce",
+            "sha256_source": "computed",
+            "size": 2306093,
+            "tag": "isle-0.1.7-mc1.21.8",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.7-mc1.21.8/moddyisle-0.1.7%2Bmc1.21.8.jar",
+            "version": "0.1.7"
+          }
+        }
+      }
     },
     "26.1.2": {
       "moddy": {
         "prerelease": {
           "asset": "moddingfromamod-1.0.13+mc26.1.2.jar",
           "sha256": "f640ca8dc4ed0fff3b9c876d7320dbb75762005412dd9f4b86b6fcd6b2853a2e",
+          "sha256_source": "github-digest",
           "size": 133015707,
           "tag": "moddingfromamod-1.0.13-mc26.1.2",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc26.1.2/moddingfromamod-1.0.13%2Bmc26.1.2.jar",
@@ -174,11 +261,13 @@
         "release": {
           "asset": "moddingfromamod-1.0.9+mc26.1.2.jar",
           "sha256": "ca68a3b580a82d41973cb97bf98919df2f518fc458dbf395d0dd1c3fe12390e7",
+          "sha256_source": "github-digest",
           "size": 132499305,
           "tag": "moddingfromamod-1.0.9-mc26.1.2",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.1.2/moddingfromamod-1.0.9%2Bmc26.1.2.jar",
           "version": "1.0.9"
-        }
+        },
+        "unknown": null
       },
       "mods": {
         "essential": {
@@ -202,13 +291,43 @@
       },
       "neoforge": "26.1.2.130",
       "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.1.2",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyarena-0.1.6+mc26.1.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "25f0674342f11e9642aa48fd0bc72224d17a50aacfa478f3c137feefb8a8165e",
+            "sha256_source": "computed",
+            "size": 260881,
+            "tag": "arena-0.1.6-mc26.1.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.1.2/moddyarena-0.1.6%2Bmc26.1.2.jar",
+            "version": "0.1.6"
+          }
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyisle-0.1.6+mc26.1.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "2797b5af7855b7b1bcf6dded7b50153fdd9ca3e338f9f9a3c495eb1c0572a618",
+            "sha256_source": "computed",
+            "size": 2309858,
+            "tag": "isle-0.1.6-mc26.1.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc26.1.2/moddyisle-0.1.6%2Bmc26.1.2.jar",
+            "version": "0.1.6"
+          }
+        }
+      }
     },
     "26.2": {
       "moddy": {
         "prerelease": {
           "asset": "moddingfromamod-1.0.13+mc26.2.jar",
           "sha256": "934f5ebd03da4bb5ccc1fdff1e4e031168c59e36b881b47b4e6732e736f23327",
+          "sha256_source": "github-digest",
           "size": 133018264,
           "tag": "moddingfromamod-1.0.13-mc26.2",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.13-mc26.2/moddingfromamod-1.0.13%2Bmc26.2.jar",
@@ -217,11 +336,13 @@
         "release": {
           "asset": "moddingfromamod-1.0.9+mc26.2.jar",
           "sha256": "651589ab6b89dd9eec9489f4154f98d39657049845c3cd053fa506efabc65333",
+          "sha256_source": "github-digest",
           "size": 132501665,
           "tag": "moddingfromamod-1.0.9-mc26.2",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.2/moddingfromamod-1.0.9%2Bmc26.2.jar",
           "version": "1.0.9"
-        }
+        },
+        "unknown": null
       },
       "mods": {
         "essential": {
@@ -245,13 +366,43 @@
       },
       "neoforge": "26.2.0.95",
       "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.2",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyarena-0.1.6+mc26.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "9530e91a082d9ff9f638fae1d2714c513e39abe4ba3875ca71823b63c336ae32",
+            "sha256_source": "computed",
+            "size": 261122,
+            "tag": "arena-0.1.6-mc26.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.2/moddyarena-0.1.6%2Bmc26.2.jar",
+            "version": "0.1.6"
+          }
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyisle-0.1.6+mc26.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "d94f949920eb8daf1ee4490e4f8d7bf2781527065084a9e7940eea2f449446ee",
+            "sha256_source": "computed",
+            "size": 2293796,
+            "tag": "isle-0.1.6-mc26.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc26.2/moddyisle-0.1.6%2Bmc26.2.jar",
+            "version": "0.1.6"
+          }
+        }
+      }
     },
     "26.3": {
       "moddy": {
         "prerelease": {
           "asset": "moddingfromamod-1.0.10+mc26.3.jar",
           "sha256": "c2f2ec0a0563a43871b3352568688be9b34d918107f903fa3dd10da250b109a1",
+          "sha256_source": "github-digest",
           "size": 132628575,
           "tag": "moddingfromamod-1.0.10-mc26.3",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.10-mc26.3/moddingfromamod-1.0.10%2Bmc26.3.jar",
@@ -260,11 +411,13 @@
         "release": {
           "asset": "moddingfromamod-1.0.9+mc26.3.jar",
           "sha256": "73e66cd12344e7754470336972bc86486fc90721283dbe9f1e56ad4693a8be1a",
+          "sha256_source": "github-digest",
           "size": 132526515,
           "tag": "moddingfromamod-1.0.9-mc26.3",
           "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.3/moddingfromamod-1.0.9%2Bmc26.3.jar",
           "version": "1.0.9"
-        }
+        },
+        "unknown": null
       },
       "mods": {
         "essential": {
@@ -288,7 +441,27 @@
       },
       "neoforge": "26.3.0.117",
       "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.3",
-      "worlds": null
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": {
+            "asset": "moddyarena-0.1.6+mc26.3.jar",
+            "requires_core": "1.0.9",
+            "sha256": "43a7a50b3497a2250a14577f117bddf7136b49d92dc8ece2b47916714f16a39f",
+            "sha256_source": "computed",
+            "size": 261210,
+            "tag": "arena-0.1.6-mc26.3",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.3/moddyarena-0.1.6%2Bmc26.3.jar",
+            "version": "0.1.6"
+          }
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
     }
   }
 }

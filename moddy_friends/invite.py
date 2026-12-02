@@ -17,9 +17,8 @@ WORLDS = ("isle", "arena")
 
 NAME_RE = re.compile(r"[A-Za-z0-9_]{3,16}")
 UUID_RE = re.compile(r"[0-9a-f]{32}")
-# The v1 rule for `neo`, as written in docs/DECISIONS.md. It takes three numbers; NeoForge for Minecraft 26.x is
-# versioned with four (26.3.0.119), so those versions cannot be carried in a v1 invitation (see README, "Known gaps").
-NEO_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-beta)?")
+# The v1 rule for `neo` (docs/DECISIONS.md): three numbers (21.8.57) or four (NeoForge for Minecraft 26.x: 26.3.0.117).
+NEO_RE = re.compile(r"[0-9]+(\.[0-9]+){2,3}(-beta)?")
 BUNDLE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+")
 MODDY_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 CODE_RE = re.compile(r"[A-Za-z0-9_-]+")
@@ -153,7 +152,7 @@ def sorted_mc(vs):
 
 def moddy_release(bundle, mc, version):
     m = (bundle["versions"].get(mc) or {}).get("moddy") or {}
-    for kind in ("release", "prerelease"):
+    for kind in ("release", "prerelease", "unknown"):
         r = m.get(kind)
         if r and r["version"] == version:
             return r
@@ -161,5 +160,6 @@ def moddy_release(bundle, mc, version):
 
 
 def world_release(bundle, mc, world):
+    """The world's full release; else the pin whose full/pre-release flag the pin run could not read ("unknown")."""
     w = ((bundle["versions"].get(mc) or {}).get("worlds") or {}).get(world) or {}
-    return w.get("release")
+    return w.get("release") or w.get("unknown")

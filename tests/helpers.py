@@ -46,11 +46,13 @@ class World:
             md = None
             if moddy:
                 md = {"release": self.gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", moddy[0], mc),
-                      "prerelease": self.gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", moddy[1], mc) if moddy[1] else None}
+                      "prerelease": self.gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", moddy[1], mc) if moddy[1] else None,
+                      "unknown": None}
             wd = None
             if mc == "1.21.8":
-                wd = {"isle": {"release": self.gh("jivinstev/Moddy-Worlds", "isle", "0.1.7", mc), "prerelease": None},
-                      "arena": {"release": None, "prerelease": None}}
+                wd = {"isle": {"release": self.gh("jivinstev/Moddy-Worlds", "isle", "0.1.7", mc), "prerelease": None,
+                               "unknown": None},
+                      "arena": {"release": None, "prerelease": None, "unknown": None}}
             versions[mc] = {"neoforge": neo, "neoforge_from": "test", "mods": vm, "moddy": md, "worlds": wd}
         mods = {"essential": {"name": "Essential", "modrinth": "essential"},
                 "voicechat": {"name": "Simple Voice Chat", "modrinth": "simple-voice-chat"},
@@ -63,13 +65,13 @@ class World:
         (self.bundle_dir / "2026-12-02.1.json").write_text(B.dumps(self.bundle), encoding="utf-8")
 
     def gh(self, repo, series, ver, mc):
-        asset = f"{series}-{ver}+mc{mc}.jar"
+        asset = f"{series if series == 'moddingfromamod' else 'moddy' + series}-{ver}+mc{mc}.jar"
         tag = f"{series}-{ver}-mc{mc}"
         data = jar("moddingfromamod" if series == "moddingfromamod" else series, f"# {ver}")
         url = f"https://github.com/{repo}/releases/download/{tag}/{asset.replace('+', '%2B')}"
         self.blobs[url] = data
         return {"version": ver, "tag": tag, "asset": asset, "url": url, "sha256": hashlib.sha256(data).hexdigest(),
-                "size": len(data)}
+                "size": len(data), "sha256_source": "github-digest"}
 
     # the Net interface
     def get(self, url, headers=None):

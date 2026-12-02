@@ -13,7 +13,6 @@ Each row: the question, the current recommendation, and its state (OPEN = waitin
 | F7 | Where the code lives | This repository: bundle pins, invitation format, host/join/repair. mc-mod-version-upgrade: only generic improvements, if any (it names no mod). Moddy: the F5 fix. The website: the landing pages. | TAKEN (owner, 2026-12-02: a separate repository) |
 | F8 | Licence of this repository | MIT, matching mc-mod-version-upgrade whose installer code it reuses. | TAKEN (owner, 2026-12-02) |
 | F9 | Minecraft versions | **Every version where the multiplayer mods all have NeoForge builds**, resolved from Modrinth, not a fixed list. On 2026-12-02: 1.21.1, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 (1.21.10, 26.1 and 26.1.1 have no Essential build). Moddy is offered where it has a release for that version; on a version without one (1.21.1) the installer says plainly that Moddy is not available there and friend play still works. | TAKEN (owner, 2026-12-02) |
-| F10 | The invitation's `neo` rule (`^[0-9]+\.[0-9]+\.[0-9]+(-beta)?$`) cannot name NeoForge for Minecraft 26.x, which has four numbers (26.1.2.130, 26.2.0.95, 26.3.0.117). | Widen the rule to `^[0-9]+(\.[0-9]+){2,3}(-beta)?$` in a format v1 amendment (the website's check too), or define v2. Until then the installer applies the v1 rule as written: `host` refuses 26.x before writing anything, and says so. | OPEN (found while building the installer, 2026-12-02) |
 
 ## Invitation format (v1)
 
@@ -36,7 +35,7 @@ JSON object, at most 1024 characters. The installer takes the same code: `join <
 | `host.name` | `^[A-Za-z0-9_]{3,16}$` (a Java Edition name) |
 | `host.uuid` | `^[0-9a-f]{32}$` |
 | `mc` | one of the Minecraft versions the bundle `bundle` lists |
-| `neo` | `^[0-9]+\.[0-9]+\.[0-9]+(-beta)?$`, and the bundle must list it for `mc` |
+| `neo` | `^[0-9]+(\.[0-9]+){2,3}(-beta)?$` (three numbers, or four as NeoForge for Minecraft 26.x has: `26.3.0.117`), and the bundle must list it for `mc` |
 | `bundle` | `^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$`; a bundle published in this repository's releases |
 | `moddy` | `null` or `^[0-9]+\.[0-9]+\.[0-9]+$`; a Moddy release that exists for `mc` |
 | `worlds` | a subset of `["isle", "arena"]`; empty unless `moddy` is set |
@@ -59,6 +58,12 @@ Details the installer had to fix that the decisions above leave open; each can b
 - **F6, which Moddy.** The host gets the bundle's newest full Moddy release for the version. A Moddy jar already in the
   host's instance is kept when it is byte for byte a release the bundle pins (its newest full release or its newest
   pre-release), and the invitation names that version; guests install exactly it.
-- **`neo`.** The bundle pins one NeoForge per Minecraft version (Moddy's own pin at its release's tag, else the newest
+- **Release flags without GitHub's API.** The pin tool reads Moddy's and Moddy Worlds' releases through GitHub's API
+  when it answers, else from git tags, the release page and the jar itself (hashed by the pin tool,
+  `sha256_source: computed`). When the full/pre-release flag cannot be read, it is recorded as `unknown`, never
+  guessed. The installer never installs an `unknown` Moddy by default (F6 says full release); for a Moddy World, which
+  the host asks for by name, it uses the `unknown` pin when no full release is known, and says so.
+- **`neo` (corrected 2026-12-02).** The rule first written here took three numbers only, which cannot name NeoForge
+  for Minecraft 26.x; that was a mistake in the spec, corrected in place (still `v: 1`). The bundle pins one NeoForge per Minecraft version (Moddy's own pin at its release's tag, else the newest
   NeoForge of the line) and the invitation carries that one. A host whose instance runs another NeoForge of the same
   line is told which version the friends get.

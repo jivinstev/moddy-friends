@@ -67,9 +67,9 @@ class Decode(unittest.TestCase):
             self.refused(raw(mod(host={"name": "abc", "uuid": u})), "Java account id")
 
     def test_neo(self):
-        for n in ("21.8.57", "21.8.57-beta", "0.0.0"):
+        for n in ("21.8.57", "21.8.57-beta", "0.0.0", "26.3.0.117", "26.3.0.61-beta", "26.1.2.130"):
             self.assertEqual(V.decode(raw(mod(neo=n)))["neo"], n)
-        for n in ("21.8", "21.8.57-alpha", "21.8.57beta", "v21.8.57", "21.8.57\n", "26.3.0.119", None, 21):
+        for n in ("21.8", "21.8.57-alpha", "21.8.57beta", "v21.8.57", "21.8.57\n", "26.3.0.1.2", "26.3.0.", None, 21):
             self.refused(raw(mod(neo=n)), "NeoForge")
 
     def test_bundle_id(self):
@@ -117,7 +117,7 @@ class Decode(unittest.TestCase):
 
     def test_encode_refuses_what_decode_refuses(self):
         with self.assertRaises(V.BadInvite):
-            V.encode(mod(neo="26.3.0.117"))
+            V.encode(mod(neo="26.3.0.117.1"))
 
     def test_fuzz_never_crashes(self):
         rnd = random.Random(1234)
@@ -167,6 +167,7 @@ class AgainstBundle(helpers.Case):
         V.check_against_bundle(self.inv(moddy="1.0.16"), self.w.bundle)       # the pinned pre-release
         V.check_against_bundle(self.inv(worlds=["isle"]), self.w.bundle)
         V.check_against_bundle(self.inv(mc="1.21.1", neo="21.1.268", moddy=None), self.w.bundle)
+        V.check_against_bundle(self.inv(mc="26.3", neo="26.3.0.117"), self.w.bundle)
 
     def test_mc_must_be_in_the_bundle(self):
         with self.assertRaisesRegex(V.BadInvite, "does not cover Minecraft 1.21.4"):

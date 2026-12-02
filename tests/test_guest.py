@@ -28,7 +28,7 @@ class Guest(helpers.Case):
         self.assertEqual(self.join(self.code(worlds=["isle"])), 0)
         d = self.dir()
         names = sorted(p.name for p in (d / "mods").iterdir())
-        self.assertEqual(names, ["essential-1.21.8.jar", "isle-0.1.7+mc1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar",
+        self.assertEqual(names, ["essential-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "moddyisle-0.1.7+mc1.21.8.jar",
                                  "voicechat-1.21.8.jar"])
         self.assertEqual(self.game_calls, [(str(self.mc), "1.21.8", "21.8.57", False)])
         lp = json.loads(self.lp.read_text(encoding="utf-8"))

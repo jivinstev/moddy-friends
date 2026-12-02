@@ -60,8 +60,9 @@ class Schema(helpers.Case):
             "jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds")), "release asset")
         self.bad(lambda b: v(b)["moddy"]["release"].update(asset="other.jar"), "tag and asset")
         self.bad(lambda b: v(b)["moddy"]["release"].update(sha256="0" * 63), "sha256")
-        self.bad(lambda b: v(b)["moddy"].pop("prerelease"), "release and prerelease")
-        self.bad(lambda b: v(b)["worlds"].update(moon={"release": None, "prerelease": None}), "unknown world")
+        self.bad(lambda b: v(b)["moddy"].pop("unknown"), "release, prerelease and unknown")
+        self.bad(lambda b: v(b)["moddy"]["release"].update(sha256_source="guessed"), "sha256_source")
+        self.bad(lambda b: v(b)["worlds"].update(moon={"release": None, "prerelease": None, "unknown": None}), "unknown world")
         self.bad(lambda b: v(b).update(neoforge="latest"), "NeoForge")
 
     def test_dumps_is_deterministic(self):
@@ -101,7 +102,7 @@ def mr_version(slug, vid, num, mc_list, channel, date):
 
 def gh_release(series, ver, mc, pre=False):
     tag = f"{series}-{ver}-mc{mc}"
-    asset = f"{series}-{ver}+mc{mc}.jar"
+    asset = f"{series if series == 'moddingfromamod' else 'moddy' + series}-{ver}+mc{mc}.jar"
     repo = B.TRUSTED_REPOS[0] if series == "moddingfromamod" else B.TRUSTED_REPOS[1]
     return {"tag_name": tag, "prerelease": pre, "draft": False, "assets": [
         {"name": asset, "size": 5, "digest": "sha256:" + hashlib.sha256(tag.encode()).hexdigest(),
@@ -123,9 +124,28 @@ class FakeWeb:
                       gh_release("moddingfromamod", "1.0.9", "26.3"), gh_release("moddingfromamod", "1.0.10", "1.21.10")]
         self.worlds = [gh_release("isle", "0.1.7", "1.21.8"), gh_release("isle", "0.1.8", "1.21.8", True)]
         self.urls = []
+        self.api_down = False
+        self.pages = None             # None: release pages refused (403); else {tag: "full" | "pre"}
+
+    def jar_bytes(self, tag):
+        return ("jar of " + tag).encode()
 
     def __call__(self, url):
         self.urls.append(url)
+        if self.api_down and url.startswith("https://api.github.com/"):
+            raise urllib.error.HTTPError(url, 403, "refused", None, None)
+        if url.startswith("https://github.com/") and "/releases/tag/" in url:
+            tag = urllib.parse.unquote(url.rsplit("/", 1)[1])
+            if self.pages is None:
+                raise urllib.error.HTTPError(url, 403, "refused", None, None)
+            if tag not in self.pages:
+                raise urllib.error.HTTPError(url, 404, "nf", None, None)
+            return ('<span class="Label">Pre-release</span>' if self.pages[tag] == "pre" else "<h1>Release</h1>").encode()
+        if url.startswith("https://github.com/") and "/releases/download/" in url:
+            tag = url.split("/releases/download/")[1].split("/")[0]
+            if tag in {r["tag_name"] for r in self.moddy + self.worlds}:
+                return self.jar_bytes(tag)
+            raise urllib.error.HTTPError(url, 404, "nf", None, None)
         if url.endswith("/tag/game_version"):
             return json.dumps([{"version": v, "version_type": t} for v, t in (
                 ("1.20.6", "release"), ("1.21", "release"), ("1.21.1", "release"), ("1.21.5", "release"),
@@ -153,10 +173,31 @@ class FakeWeb:
         raise OSError(f"unexpected {url}")
 
 
+class FakeGit:
+    """git ls-remote and a file at a tag, from the fake web's releases (a tag with no release too)."""
+    def __init__(self, web):
+        self.web, self.calls = web, []
+
+    def __call__(self, args, cwd=None):
+        self.calls.append(args)
+        if args[0] == "ls-remote":
+            rels = self.web.moddy if "ModdyTheWishWatch" in args[-1] else self.web.worlds
+            tags = [r["tag_name"] for r in rels] + (["isle-0.1.9-mc1.21.8"] if "Moddy-Worlds" in args[-1] else [])
+            return "".join(f"0000\trefs/tags/{t}\n" for t in tags).encode()
+        if args[0] == "show":
+            ref, path = args[1].split(":", 1)
+            if path.endswith("core.lock"):
+                return b"core_tag=moddingfromamod-1.0.12-mc1.21.8\n"
+            if path == "gradle.properties" and ref.endswith("moddingfromamod-1.0.9-mc1.21.8"):
+                return b"neo_version=21.8.57\n"
+            raise OSError("no such path")
+        return b""
+
+
 class Pin(unittest.TestCase):
     def build(self, web=None, worlds=True):
         web = web or FakeWeb()
-        b = PIN.build(web, "2026-12-02.1", worlds, log=lambda *_: None)
+        b = PIN.build(web, "2026-12-02.1", worlds, log=lambda *_: None, git=FakeGit(web))
         return b, web
 
     def test_versions_come_from_modrinth_and_need_both_mods(self):
@@ -223,14 +264,40 @@ class Pin(unittest.TestCase):
             PIN.main(["--out-dir", d, "--date", "2026-12-02"], get=web, log=lambda *_: None)
             self.assertEqual(sorted(p.name for p in pathlib.Path(d).iterdir()), ["2026-12-02.1.json", "2026-12-02.2.json"])
 
-    def test_a_worlds_repo_that_cannot_be_read_fails_loudly(self):
+    def test_with_the_api_every_flag_and_digest_comes_from_it(self):
+        b, _ = self.build()
+        for e in (b["versions"]["1.21.8"]["moddy"], b["versions"]["1.21.8"]["worlds"]["isle"]):
+            self.assertIsNone(e["unknown"])
+            self.assertEqual(e["release"]["sha256_source"], "github-digest")
+
+    def test_without_the_api_release_pages_give_the_flag(self):
         web = FakeWeb()
-        def broken(url):
-            if "Moddy-Worlds" in url:
-                raise urllib.error.HTTPError(url, 403, "no", None, None)
-            return FakeWeb.__call__(web, url)
-        with self.assertRaisesRegex(PIN.Fail, "--no-worlds"):
-            PIN.build(broken, "2026-12-02.1", True, log=lambda *_: None)
+        web.api_down = True
+        web.pages = {r["tag_name"]: ("pre" if r["prerelease"] else "full") for r in web.moddy + web.worlds}
+        b, _ = self.build(web)
+        m = b["versions"]["1.21.8"]["moddy"]
+        self.assertEqual((m["release"]["version"], m["prerelease"]["version"], m["unknown"]), ("1.0.9", "1.0.16", None))
+        self.assertEqual(m["release"]["sha256_source"], "computed")
+        self.assertEqual(m["release"]["sha256"], hashlib.sha256(web.jar_bytes("moddingfromamod-1.0.9-mc1.21.8")).hexdigest())
+        self.assertEqual(b["versions"]["1.21.8"]["neoforge"], "21.8.57")       # read with git at the tag
+        isle = b["versions"]["1.21.8"]["worlds"]["isle"]
+        # isle-0.1.9 is a tag with no release (its page is a 404): skipped
+        self.assertEqual((isle["release"]["version"], isle["prerelease"]["version"]), ("0.1.7", "0.1.8"))
+        self.assertEqual(isle["release"]["requires_core"], "1.0.12")
+        self.assertEqual(isle["release"]["asset"], "moddyisle-0.1.7+mc1.21.8.jar")
+        self.assertFalse([u for u in web.urls if u.startswith("https://api.github.com/") and "contents" not in u
+                          and "releases?" not in u])
+
+    def test_without_api_or_pages_the_flag_is_unknown_never_guessed(self):
+        web = FakeWeb()
+        web.api_down = True
+        b, _ = self.build(web)
+        m = b["versions"]["1.21.8"]["moddy"]
+        self.assertEqual((m["release"], m["prerelease"], m["unknown"]["version"]), (None, None, "1.0.16"))
+        isle = b["versions"]["1.21.8"]["worlds"]["isle"]
+        self.assertEqual((isle["release"], isle["unknown"]["version"]), (None, "0.1.8"))   # 0.1.9's jar 404s
+        self.assertEqual(isle["unknown"]["sha256_source"], "computed")
+        self.assertEqual(B.dumps(b), B.dumps(self.build(web)[0]))
 
 
 if __name__ == "__main__":

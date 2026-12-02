@@ -12,9 +12,13 @@ Shape (schema 1):
      "versions": {"<mc>": {"neoforge": "<version>", "neoforge_from": "<where it came from>",
                            "mods": {"<key>": {"channel", "version_id", "version_number", "filename", "size",
                                               "sha512", "url"}},
-                           "moddy": null | {"release": PIN | null, "prerelease": PIN | null},
-                           "worlds": null | {"isle": {"release", "prerelease"}, "arena": {...}}}}}
-    PIN = {"version", "tag", "asset", "url", "sha256", "size"} (+ "requires_core" for a world, when its release pins one)
+                           "moddy": null | {"release": PIN | null, "prerelease": PIN | null, "unknown": PIN | null},
+                           "worlds": null | {"isle": {"release", "prerelease", "unknown"}, "arena": {...}}}}}
+    PIN = {"version", "tag", "asset", "url", "sha256", "size", "sha256_source"} (+ "requires_core" for a world)
+    sha256_source: "github-digest", "sha256sums" or "computed" (the pin run downloaded the jar and hashed it).
+    unknown: the newest release whose full/pre-release flag the pin run could not read (GitHub's API and the release
+    page both unreachable); the installer never offers it as Moddy by default, and uses it for a world only when the
+    world has no known full release (saying so).
 
 `moddy: null` means Moddy has no release for that Minecraft version; `worlds: null` that the run did not pin them.
 A mod with `"enabled": false` is a reserved slot (AutoModpack, F3) that nothing installs.
@@ -31,6 +35,8 @@ MODRINTH_URL = re.compile(r"https://cdn\.modrinth\.com/data/[A-Za-z0-9]{8}/versi
 GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/releases/download/([\w.+-]+)/([\w.%+-]+)")
 HEX = {"sha256": re.compile(r"[0-9a-f]{64}"), "sha512": re.compile(r"[0-9a-f]{128}")}
 CHANNELS = ("release", "beta")
+SLOTS = ("release", "prerelease", "unknown")      # unknown: the pin run could not tell full from pre-release
+SHA_SOURCES = ("github-digest", "sha256sums", "computed")
 REQUIRED_MODS = ("essential", "voicechat")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCAL_DIR = ROOT / "bundles"
@@ -56,6 +62,7 @@ def _check_github_pin(p, where, repo):
     _need(m.group(2) == p["tag"] and urllib.parse.unquote(m.group(3)) == p["asset"], where,
           "url does not match tag and asset")
     _need(invite.MODDY_RE.fullmatch(p["version"]), where, "version is not X.Y.Z")
+    _need(p.get("sha256_source", "github-digest") in SHA_SOURCES, where, "sha256_source is not one this installer knows")
     if "requires_core" in p:
         _need(p["requires_core"] is None or invite.MODDY_RE.fullmatch(str(p["requires_core"])), where, "bad requires_core")
 
@@ -102,16 +109,16 @@ def validate(b):
             _need(re.fullmatch(r"[\w.+-]+\.jar", p["filename"]), pw, "filename is not a jar name")
         md = v.get("moddy")
         if md is not None:
-            _need(isinstance(md, dict) and set(md) == {"release", "prerelease"}, f"{w}.moddy", "want release and prerelease")
-            for kind in ("release", "prerelease"):
+            _need(isinstance(md, dict) and set(md) == set(SLOTS), f"{w}.moddy", "want release, prerelease and unknown")
+            for kind in SLOTS:
                 if md[kind] is not None:
                     _check_github_pin(md[kind], f"{w}.moddy.{kind}", repos["moddy"])
         wd = v.get("worlds")
         if wd is not None:
             _need(isinstance(wd, dict) and set(wd) <= set(invite.WORLDS), f"{w}.worlds", "unknown world")
             for name, e in wd.items():
-                _need(isinstance(e, dict) and set(e) == {"release", "prerelease"}, f"{w}.worlds.{name}", "bad entry")
-                for kind in ("release", "prerelease"):
+                _need(isinstance(e, dict) and set(e) == set(SLOTS), f"{w}.worlds.{name}", "bad entry")
+                for kind in SLOTS:
                     if e[kind] is not None:
                         _check_github_pin(e[kind], f"{w}.worlds.{name}.{kind}", repos["worlds"])
     return b

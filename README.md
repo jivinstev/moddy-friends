@@ -65,23 +65,27 @@ what the host has. AutoModpack has a reserved, disabled slot (F3: not in V1).
 
 Supported versions in `bundles/2026-12-02.1.json`:
 
-| Minecraft | NeoForge | Essential | Simple Voice Chat | Moddy (full release) |
-|---|---|---|---|---|
-| 1.21.1 | 21.1.268 | 1.5.2 (release) | 2.6.22 (release) | none: the installer says Moddy is not available |
-| 1.21.4 | 21.4.161 | 1.5.2 (release) | 2.6.22 (release) | none |
-| 1.21.8 | 21.8.57 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 |
-| 1.21.11 | 21.11.45 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 |
-| 26.1.2 | 26.1.2.130 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 |
-| 26.2 | 26.2.0.95 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 |
-| 26.3 | 26.3.0.117 | 1.5.2 (release) | 2.6.27 (beta) | 1.0.9 |
+| Minecraft | NeoForge | Essential | Simple Voice Chat | Moddy (full release) | Moddy Worlds |
+|---|---|---|---|---|---|
+| 1.21.1 | 21.1.268 | 1.5.2 (release) | 2.6.22 (release) | none: the installer says Moddy is not available | none |
+| 1.21.4 | 21.4.161 | 1.5.2 (release) | 2.6.22 (release) | none | none |
+| 1.21.8 | 21.8.57 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.7, arena 0.1.8 |
+| 1.21.11 | 21.11.45 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
+| 26.1.2 | 26.1.2.130 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
+| 26.2 | 26.2.0.95 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
+| 26.3 | 26.3.0.117 | 1.5.2 (release) | 2.6.27 (beta) | 1.0.9 | arena 0.1.6 |
+
+The pin tool needs no GitHub API: when the API does not answer, it lists tags with `git ls-remote`, reads files at a
+tag with a shallow git fetch, reads full/pre-release from the release page, and hashes the downloaded jar itself
+(`sha256_source: computed`). When even the release page cannot be read, the flag is recorded as `unknown`, never
+guessed.
 
 ## Known gaps
 
-- **Minecraft 26.x cannot be hosted yet**: its NeoForge versions have four numbers, and the invitation's v1 `neo` rule
-  takes three (`docs/DECISIONS.md` F10, OPEN). `host` refuses those versions before writing anything.
-- **Moddy Worlds are not pinned in `2026-12-02.1`** (`worlds: null`): the session that made it could not read
-  Moddy-Worlds' releases through GitHub's API, so it ran `pin-bundle.py --no-worlds`. `host --worlds` refuses with that
-  bundle; the next pin run where the API answers pins them.
+- **Moddy Worlds' full/pre-release status is `unknown` in `2026-12-02.1`**: the session that pinned it could reach
+  neither GitHub's API nor the release pages for Moddy-Worlds, so their sha256s were computed from the downloaded jars
+  and their status left unknown. `host --worlds` still installs them (they are asked for by name) and says so; Moddy
+  itself is never installed from an `unknown` pin. A pin run where the API or the release pages answer fills the flag.
 - Tested on Linux (Python 3.9 and 3.13), including a real `join` into a scratch Minecraft folder. macOS and Windows
   run in CI only once the repository is public; nobody has yet run it against a real Prism, Modrinth App or CurseForge
   install, or opened the profile it makes in the real Minecraft Launcher.
