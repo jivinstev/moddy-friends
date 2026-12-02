@@ -7,6 +7,11 @@ set -eu
 cd "$(dirname "$0")"
 AMP=${AUTOMODPACK_JAR:-automodpack-5.0.0-rc.7.jar}
 EXTRA=${EXTRA_MOD_JAR:-MouseTweaks-neoforge-mc1.21.6-2.28.jar}
+# Each client gets its own AutoModpack data root: by default both would share ~/.local/share/automodpack (one machine,
+# one user), and the guest would find the host's objects there instead of downloading them.
+XDG=${LAN_E2E_HOME:-$HOME/lan-e2e}/xdg
+rm -rf "$XDG"; mkdir -p "$XDG/host" "$XDG/guest"
 TIMELINE=${AMP_TIMELINE:-"0:guest-launch"}
 flock /tmp/mc-client.lock python3 run-pair.py --case automodpack --host-script playtests/host-lan-automodpack.playtest \
-  --host-mods "$AMP,$EXTRA" --guest-mods "$AMP" --guest-egress --timeline "$TIMELINE" --shot-every 10 --hold 1500
+  --host-mods "$AMP,$EXTRA" --guest-mods "$AMP" --guest-egress \
+  --host-env "XDG_DATA_HOME=$XDG/host" --guest-env "XDG_DATA_HOME=$XDG/guest" --timeline "$TIMELINE" --shot-every 10 --hold ${AMP_HOLD:-1500}

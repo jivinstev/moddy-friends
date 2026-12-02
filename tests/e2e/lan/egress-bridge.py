@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Give the guest's network namespace the machine's HTTPS proxy, for tests whose mods need the internet (Essential's
-own download and services, AutoModpack's Modrinth lookups). It forwards TCP from LISTEN_HOST:PORT (the host's LAN
+own download and services, AutoModpack's Modrinth lookups), and logs each CONNECT line (the host:port the guest asked for). It forwards TCP from LISTEN_HOST:PORT (the host's LAN
 address, which the guest can reach) to 127.0.0.1:PORT (the proxy, which listens on loopback only). It adds no
 policy and removes none: every request still goes through the same proxy. Run it only for the length of a test.
 
@@ -47,6 +47,16 @@ def main():
         except OSError:
             c.close()
             continue
+        try:   # log where the guest goes (the CONNECT line names the host; nothing else is read or kept)
+            c.settimeout(10)
+            first = c.recv(65536)
+            c.settimeout(None)
+        except OSError:
+            first = b""
+        line = first.split(b"\r\n", 1)[0].decode("latin-1", "replace")
+        print(f"egress-bridge: {line[:200] if line.startswith('CONNECT ') else '(not a CONNECT)'}", flush=True)
+        if first:
+            u.sendall(first)
         threading.Thread(target=pipe, args=(c, u), daemon=True).start()
         threading.Thread(target=pipe, args=(u, c), daemon=True).start()
 

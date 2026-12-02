@@ -260,6 +260,7 @@ def main():
         for p in (hx, gx, sess, bridge):
             stop(p)
         for inst, role in ((host_inst, "host"), (guest_inst, "guest")):
+            (out / role).mkdir(parents=True, exist_ok=True)      # timeline mode has guest-N folders, not guest/
             if (inst / "logs" / "latest.log").is_file():
                 shutil.copyfile(inst / "logs" / "latest.log", out / role / "latest.log")
             for c in (inst / "crash-reports").glob("*") if (inst / "crash-reports").is_dir() else ():

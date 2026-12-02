@@ -9,6 +9,8 @@ HOST_IP=${LAN_HOST_IP:-10.99.0.1}
 GUEST_IP=${LAN_GUEST_IP:-10.99.0.2}
 case "${1:-status}" in
   up)
+    # a namespace left listed by a reboot or container restart is a stale file that cannot be entered: recreate it
+    if ip netns list | grep -qw "$NS" && ! ip netns exec "$NS" true 2>/dev/null; then ip netns del "$NS" 2>/dev/null || true; fi
     ip netns list | grep -qw "$NS" || ip netns add "$NS"
     if ! ip link show mclanh0 >/dev/null 2>&1; then
       ip link add mclanh0 type veth peer name mclang0
