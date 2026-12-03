@@ -193,6 +193,19 @@ jobs:
           echo "$result"
           case "$result" in PASS*) ;; *) exit 1 ;; esac
           ls "$out"/0*.png
+      - name: The photographs in the log too (base64, between markers), for a reader who cannot fetch artifacts
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          python - "$RUNNER_TEMP/desktop-shots" <<'PY'
+          import base64, pathlib, sys
+          for p in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+              print(f"=== desktop-shot {p.name} begin")
+              b = base64.b64encode(p.read_bytes()).decode("ascii")
+              for i in range(0, len(b), 4000):
+                  print(b[i:i + 4000])
+              print(f"=== desktop-shot {p.name} end")
+          PY
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
