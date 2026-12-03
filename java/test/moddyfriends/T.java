@@ -116,7 +116,9 @@ public final class T {
     public static Object[] py(String stdin, String... args) throws IOException, InterruptedException {
         List<String> cmd = new ArrayList<>();
         cmd.add(python());
-        cmd.add("-I");
+        cmd.add("-I");                    // -I ignores PYTHONIOENCODING: -X utf8 makes stdin and stdout UTF-8 everywhere
+        cmd.add("-X");
+        cmd.add("utf8");
         List<String> rest = new ArrayList<>(List.of(args));
         Path script = null;
         if (!rest.isEmpty() && rest.get(0).equals("-c")) {
