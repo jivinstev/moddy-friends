@@ -13,28 +13,22 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
   - the official launcher keeping the "Play with" profiles.
 - Moddy itself: a friend who has Moddy is no longer pushed the resource pack, and a world opened to LAN serves it at a reachable address.
 
-## In progress
-- Follow-ups:
-  - each unsupported version shown with its reason;
-  - the instance picker marks unsupported instances;
-  - `host --dry-run` shows the link;
-  - `uninstall` restores the jars it replaced;
-  - matching wording.
-- Two-client LAN tests (`tests/e2e/lan/`):
-  - Moddy's pack before and after the fix;
-  - voice chat both ways, by tone detection;
-  - AutoModpack's sync, and the network connections it uses;
-  - a read of Essential's source on whether its tunnel would carry those connections.
-- The website: show only the visitor's OS command; a terse version line, with "Why not my version?".
+## Also done
+- Follow-ups (#4): each unsupported version listed with its reason and unselectable, the dry-run invitation link, `uninstall` restoring what it replaced, matching wording.
+- Two-client LAN tests (`tests/e2e/lan/`): Moddy's pack before and after the fix; voice chat both ways by tone detection; AutoModpack's sync on LAN and the connections it opens; and a reading of Essential's source, which predicts AutoModpack fails through Essential (#3).
+- The website pages: only the visitor's own command, the versions as two short lists, "Why not my version?" (live behind "Coming soon").
 
-## In progress: the Java installer (#2)
+## The Java installer (#2)
 - PR A: the core in Java (`java/`), at parity with `friends.py`: the same commands, rules and state file, tested
   against the Python tool on Linux, macOS and Windows, and run for real on Linux (`host` into a CurseForge layout,
   `join` into a fresh `.minecraft` with NeoForge's own installer, `repair`, `uninstall`).
 - PR B: the window (Swing, the ten screens of the approved design, plus a "setting up" screen for a friend's join),
   the launch scripts that find an installed Java, and screenshots for the owner to grade.
-- Left for #2: the jar and the launch scripts in a release (and the website's download buttons per OS); code signing
-  (SmartScreen, Gatekeeper) is a decision for the owner; a macOS `.app` wrapper if the `.command` is not enough.
+- Left for #2:
+  - the jar and the launch scripts in a release, and the website's download buttons for each OS;
+  - code signing for SmartScreen and Gatekeeper (the owner's decision), and a macOS `.app` wrapper if the `.command` is not enough;
+  - showing the window on a real macOS and Windows desktop (CI only paints it off-screen there): part of the two-machine test;
+  - polish: no focus outline drawn around the selected instance row, and the mnemonic letters underlined.
 
 ## Next
 1. A Moddy release with the pack fix, promoted on GitHub. Until a full release newer than 1.0.9 exists:
