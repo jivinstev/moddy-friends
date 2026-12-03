@@ -35,3 +35,14 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - **If a real secret ever lands in a commit, rotate it first**, then tell the maintainer; a later commit that deletes
   it does not take it out of the history.
 - Workers on this repository run Opus 5.5 at medium effort (decided 2026-12-02).
+
+## The Java installer (`java/`)
+- **Java 21 bytecode** (`--release 21`), so one jar runs on Java 21 (Minecraft 1.21.x) and Java 25 (26.x). **JDK only,
+  Swing/AWT for the window: no runtime dependency**, and no test library either (`java/test/.../TestMain.java` runs
+  the tests). Build with `java java/Build.java` from the root: no Gradle wrapper (this repository keeps no jar).
+- **It stays interchangeable with the Python tool**: the same commands, flags, rules and words, and the same state
+  file bytes. A behaviour change lands in both, with tests in both; `InteropTest` runs `friends.py` against the jar's
+  installs (and the other way round), and `InviteTest` and `JsonTest` hold the two to the same answers.
+- Every network read goes through `Net`; `HttpNet` reaches only its listed hosts. A new host is a deliberate edit there,
+  with its reason.
+

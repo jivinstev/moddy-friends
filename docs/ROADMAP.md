@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIONS.md`. Updated 2026-12-02.
+Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIONS.md`. Updated 2026-12-03.
 
 ## Done
 - The installer: `host`, `join`, `repair`, `uninstall`, invitation v1, and pinned versions for Minecraft 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3. CI is green on Linux, macOS and Windows (#1).
@@ -27,6 +27,13 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
   - a read of Essential's source on whether its tunnel would carry those connections.
 - The website: show only the visitor's OS command; a terse version line, with "Why not my version?".
 
+## In progress: the Java installer (#2)
+- PR A: the core in Java (`java/`), at parity with `friends.py`: the same commands, rules and state file, tested
+  against the Python tool on Linux, macOS and Windows, and run for real on Linux (`host` into a CurseForge layout,
+  `join` into a fresh `.minecraft` with NeoForge's own installer, `repair`, `uninstall`).
+- PR B: the window (Swing, the ten screens of the approved design), the launch scripts that find an installed Java,
+  and screenshots.
+
 ## Next
 1. A Moddy release with the pack fix, promoted on GitHub. Until a full release newer than 1.0.9 exists:
    - hosts get Moddy 1.0.9;
@@ -34,7 +41,7 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
 2. Re-pin the bundle after that promotion.
 3. The two-machine test through Essential: hosting, invites and voice across two networks; AutoModpack if #3 goes ahead. It needs two signed-in Microsoft accounts, so it cannot run in a VM.
 4. The first release of this repository (`tools/release-bundle.py`). Then the website pages go live.
-5. #2: a windowed Java installer that runs on the Java the player's Minecraft already has.
+5. #2: the windowed Java installer (in progress, above); then code signing for Windows and macOS (a decision).
 6. #3: AutoModpack, to keep any modpack in sync, decided on the LAN and source-reading evidence.
 
 ## Known limits

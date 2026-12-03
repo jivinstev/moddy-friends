@@ -1,0 +1,365 @@
+package moddyfriends;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The pinned multiplayer bundle (moddy_friends/bundle.py): one file per pin run, covering every supported Minecraft
+ * version. The same schema, the same checks, the same canonical form. Every URL is checked against the providers this
+ * installer trusts, whatever the file says.
+ */
+public final class Bundle {
+    public static final long SCHEMA = 1;
+    public static final String FRIENDS_REPO = "jivinstev/moddy-friends";
+    public static final List<String> TRUSTED_REPOS = List.of("jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds");
+    public static final Pattern MODRINTH_URL = Pattern.compile(
+            "https://cdn\\.modrinth\\.com/data/[A-Za-z0-9]{8}/versions/[A-Za-z0-9]{8}/[A-Za-z0-9._+%-]+");
+    public static final Pattern GITHUB_URL = Pattern.compile(
+            "https://github\\.com/([\\w.-]+/[\\w.-]+)/releases/download/([\\w.+-]+)/([\\w.%+-]+)",
+            Pattern.UNICODE_CHARACTER_CLASS);
+    public static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    public static final Pattern SHA512 = Pattern.compile("[0-9a-f]{128}");
+    public static final List<String> CHANNELS = List.of("release", "beta");
+    public static final List<String> SLOTS = List.of("release", "prerelease", "unknown");
+    public static final List<String> SHA_SOURCES = List.of("github-digest", "sha256sums", "computed");
+    public static final List<String> REQUIRED_MODS = List.of("essential", "voicechat");
+    static final Pattern JAR_NAME = Pattern.compile("[\\w.+-]+\\.jar", Pattern.UNICODE_CHARACTER_CLASS);
+    static final Pattern REASON = Pattern.compile("[A-Za-z0-9 .,;:()'+-]{3,120}");
+
+    private Bundle() {}
+
+    public static Pattern hex(String algo) {
+        return "sha512".equals(algo) ? SHA512 : SHA256;
+    }
+
+    private static void need(boolean cond, String where, String what) {
+        if (!cond) throw new Refuse.BadBundle("bundle " + where + ": " + what);
+    }
+
+    private static boolean full(Pattern p, Object s) {
+        return s instanceof String && p.matcher((String) s).matches();
+    }
+
+    private static boolean positiveInt(Object o) {
+        return o instanceof Long && (Long) o > 0;
+    }
+
+    private static void checkGithubPin(Object o, String where, String repo) {
+        Map<String, Object> p = Json.map(o);
+        need(p != null, where, "not an object");
+        for (String k : List.of("version", "tag", "asset", "url", "sha256"))
+            need(p.get(k) instanceof String, where, "no " + k);
+        need(positiveInt(p.get("size")), where, "no size");
+        need(full(SHA256, p.get("sha256")), where, "sha256 is not 64 hex digits");
+        Matcher m = GITHUB_URL.matcher((String) p.get("url"));
+        boolean ok = m.matches();
+        need(ok && m.group(1).equals(repo) && TRUSTED_REPOS.contains(repo), where, "url is not a release asset of " + repo);
+        need(m.group(2).equals(p.get("tag")) && unquote(m.group(3)).equals(p.get("asset")), where,
+                "url does not match tag and asset");
+        need(full(Invite.MODDY_RE, p.get("version")), where, "version is not X.Y.Z");
+        Object src = p.containsKey("sha256_source") ? p.get("sha256_source") : "github-digest";
+        need(SHA_SOURCES.contains(src), where, "sha256_source is not one this installer knows");
+        if (p.containsKey("requires_core")) {
+            Object rc = p.get("requires_core");
+            need(rc == null || full(Invite.MODDY_RE, rc instanceof String ? rc : String.valueOf(rc)), where, "bad requires_core");
+        }
+    }
+
+    /** Python's urllib.parse.unquote: %XX decoded as UTF-8, a '+' left alone. */
+    static String unquote(String s) {
+        return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
+    }
+
+    /** Refuses anything off the schema. -> b. */
+    public static Map<String, Object> validate(Object o) {
+        Map<String, Object> b = Json.map(o);
+        need(b != null, "", "not an object");
+        need(Long.valueOf(SCHEMA).equals(b.get("schema")), "", "schema " + pyRepr(b.get("schema")) + ", this installer reads " + SCHEMA);
+        need(full(Invite.BUNDLE_RE, b.get("id")), "", "id is not YYYY-MM-DD.N");
+        Map<String, Object> repos = Json.map(b.get("repositories"));
+        need(repos != null && TRUSTED_REPOS.contains(repos.get("moddy")) && TRUSTED_REPOS.contains(repos.get("worlds")),
+                "repositories", "not the repositories this installer trusts");
+        Map<String, Object> mods = Json.map(b.get("mods"));
+        need(mods != null, "mods", "not an object");
+        for (String k : REQUIRED_MODS) {
+            Map<String, Object> m = Json.map(mods.get(k));
+            need(mods.containsKey(k) && m != null && Boolean.TRUE.equals(m.getOrDefault("enabled", true)), "mods." + k,
+                    "missing or disabled");
+        }
+        for (Map.Entry<String, Object> e : mods.entrySet()) {
+            String k = e.getKey();
+            Map<String, Object> m = Json.map(e.getValue());
+            need(k.matches("[a-z0-9_]+") && m != null, "mods." + k, "bad entry");
+            need(m.get("modrinth") instanceof String && m.get("name") instanceof String, "mods." + k, "no name or slug");
+            Object en = m.getOrDefault("enabled", true);
+            need(Boolean.TRUE.equals(en) || Boolean.FALSE.equals(en), "mods." + k, "enabled is not true/false");
+        }
+        Map<String, Object> vs = Json.map(b.get("versions"));
+        need(vs != null && !vs.isEmpty(), "versions", "empty");
+        for (Map.Entry<String, Object> ve : vs.entrySet()) {
+            String mc = ve.getKey(), w = "versions." + mc;
+            Map<String, Object> v = Json.map(ve.getValue());
+            need(Invite.MC_RE.matcher(mc).matches() && v != null, w, "bad entry");
+            need(full(Pattern.compile("[0-9]+(\\.[0-9]+){2,3}(-beta)?"), v.get("neoforge")), w, "no NeoForge version");
+            Map<String, Object> vm = Json.map(v.get("mods"));
+            need(vm != null, w, "no mods");
+            for (Map.Entry<String, Object> me : mods.entrySet()) {
+                if (enabled(Json.map(me.getValue()))) need(vm.containsKey(me.getKey()), w, "no pin for " + me.getKey());
+                else need(!vm.containsKey(me.getKey()), w, me.getKey() + " is a disabled slot but has a pin");
+            }
+            for (Map.Entry<String, Object> pe : vm.entrySet()) {
+                String pw = w + ".mods." + pe.getKey();
+                Map<String, Object> p = Json.map(pe.getValue());
+                need(mods.containsKey(pe.getKey()) && p != null, pw, "not a mod of this bundle");
+                need(CHANNELS.contains(p.get("channel")), pw, "channel is not release or beta");
+                for (String f : List.of("version_id", "version_number", "filename", "url", "sha512"))
+                    need(p.get(f) instanceof String && !((String) p.get(f)).isEmpty(), pw, "no " + f);
+                need(positiveInt(p.get("size")), pw, "no size");
+                need(full(SHA512, p.get("sha512")), pw, "sha512 is not 128 hex digits");
+                need(full(MODRINTH_URL, p.get("url")), pw, "url is not on cdn.modrinth.com");
+                need(full(JAR_NAME, p.get("filename")), pw, "filename is not a jar name");
+            }
+            Object mdo = v.get("moddy");
+            if (mdo != null) {
+                Map<String, Object> md = Json.map(mdo);
+                need(md != null && md.keySet().equals(Set.copyOf(SLOTS)), w + ".moddy", "want release, prerelease and unknown");
+                for (String kind : SLOTS)
+                    if (md.get(kind) != null) checkGithubPin(md.get(kind), w + ".moddy." + kind, (String) repos.get("moddy"));
+            }
+            Object wdo = v.get("worlds");
+            if (wdo != null) {
+                Map<String, Object> wd = Json.map(wdo);
+                need(wd != null && Invite.WORLDS.containsAll(wd.keySet()), w + ".worlds", "unknown world");
+                for (Map.Entry<String, Object> we : wd.entrySet()) {
+                    Map<String, Object> e = Json.map(we.getValue());
+                    need(e != null && e.keySet().equals(Set.copyOf(SLOTS)), w + ".worlds." + we.getKey(), "bad entry");
+                    for (String kind : SLOTS)
+                        if (e.get(kind) != null)
+                            checkGithubPin(e.get(kind), w + ".worlds." + we.getKey() + "." + kind, (String) repos.get("worlds"));
+                }
+            }
+        }
+        Object uno = b.get("unsupported");
+        if (uno != null) {
+            Map<String, Object> un = Json.map(uno);
+            need(un != null, "unsupported", "not an object");
+            for (Map.Entry<String, Object> e : un.entrySet()) {
+                need(Invite.MC_RE.matcher(e.getKey()).matches() && !vs.containsKey(e.getKey()), "unsupported." + e.getKey(),
+                        "not a Minecraft version, or one the bundle supports");
+                need(full(REASON, e.getValue()), "unsupported." + e.getKey(), "the reason is not a short plain sentence");
+            }
+        }
+        if (b.containsKey("summary"))
+            need(summarize(b).equals(b.get("summary")), "summary", "does not match the bundle (regenerate it with summarize())");
+        return b;
+    }
+
+    static String pyRepr(Object o) {
+        if (o == null) return "None";
+        if (o instanceof String) return Json.repr((String) o);
+        if (o instanceof Boolean) return (Boolean) o ? "True" : "False";
+        return String.valueOf(o);
+    }
+
+    static boolean enabled(Map<String, Object> m) {
+        return Json.truthy(m.getOrDefault("enabled", true));
+    }
+
+    /** The website's (and the README's) view of a bundle. */
+    public static Map<String, Object> summarize(Map<String, Object> b) {
+        Map<String, Object> vs = Json.map(b.get("versions"));
+        Map<String, Object> un = Json.mapOrEmpty(b, "unsupported");
+        Map<String, Object> groups = new LinkedHashMap<>();
+        for (String mc : Invite.sortedMc(un.keySet())) {
+            @SuppressWarnings("unchecked")
+            List<Object> l = (List<Object>) groups.computeIfAbsent((String) un.get(mc), k -> new ArrayList<>());
+            l.add(mc);
+        }
+        List<Object> without = new ArrayList<>();
+        for (String mc : Invite.sortedMc(vs.keySet())) {
+            Map<String, Object> md = Json.mapOrEmpty(Json.map(vs.get(mc)), "moddy");
+            if (!Json.truthy(md.get("release"))) without.add(mc);
+        }
+        return Json.obj("supported", String.join(", ", Invite.sortedMc(vs.keySet())), "unsupported", groups,
+                "without_moddy", without);
+    }
+
+    /** The one serialisation: sorted keys, two-space indent, ASCII, a final newline. */
+    public static String dumps(Map<String, Object> b) {
+        return Json.pretty(b) + "\n";
+    }
+
+    public static Map<String, Object> parse(String text, String wantId) {
+        Object o;
+        try {
+            o = Json.parse(text);
+        } catch (Json.JsonError e) {
+            throw new Refuse.BadBundle("bundle: not JSON");
+        }
+        Map<String, Object> b = validate(o);
+        if (wantId != null && !wantId.equals(b.get("id")))
+            throw new Refuse.BadBundle("bundle: asked for " + wantId + ", the file is " + b.get("id"));
+        return b;
+    }
+
+    // ── where bundles come from ───────────────────────────────────────────────────────────────────────────────────
+
+    /** The bundles this installer carries: a folder (the repository's bundles/, a test's) or the jar's own copy. */
+    public interface Store {
+        List<String> ids();
+
+        /** The file's text, or null when this store has no bundle of that id. */
+        String read(String id);
+
+        String describe();
+    }
+
+    public static Store folder(Path dir) {
+        return new Store() {
+            public List<String> ids() {
+                List<String> out = new ArrayList<>();
+                if (Files.isDirectory(dir)) {
+                    try (var s = Files.list(dir)) {
+                        s.forEach(p -> {
+                            String n = p.getFileName().toString();
+                            if (n.endsWith(".json")) {
+                                String stem = n.substring(0, n.length() - 5);
+                                if (Invite.BUNDLE_RE.matcher(stem).matches()) out.add(stem);
+                            }
+                        });
+                    } catch (IOException e) {
+                        return out;
+                    }
+                }
+                out.sort(ID_ORDER);
+                return out;
+            }
+
+            public String read(String id) {
+                Path p = dir.resolve(id + ".json");
+                try {
+                    return Files.isRegularFile(p) ? Files.readString(p, StandardCharsets.UTF_8) : null;
+                } catch (IOException e) {
+                    throw new Refuse.BadBundle("bundle " + id + ": " + e.getMessage());
+                }
+            }
+
+            public String describe() {
+                return dir.toString();
+            }
+        };
+    }
+
+    /** The bundles built into the jar (bundles/index.txt lists them; tools/../java/Build.java writes it). */
+    public static Store builtIn() {
+        return new Store() {
+            public List<String> ids() {
+                List<String> out = new ArrayList<>();
+                String idx = resource("index.txt");
+                if (idx != null)
+                    for (String line : idx.split("\n")) {
+                        String t = line.trim();
+                        if (Invite.BUNDLE_RE.matcher(t).matches()) out.add(t);
+                    }
+                out.sort(ID_ORDER);
+                return out;
+            }
+
+            public String read(String id) {
+                return Invite.BUNDLE_RE.matcher(id).matches() ? resource(id + ".json") : null;
+            }
+
+            public String describe() {
+                return "the bundles inside this installer";
+            }
+        };
+    }
+
+    private static String resource(String name) {
+        try (InputStream in = Bundle.class.getResourceAsStream("/bundles/" + name)) {
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    public static final Comparator<String> ID_ORDER = Comparator.comparing((String i) -> i.split("\\.")[0])
+            .thenComparing(i -> new java.math.BigInteger(i.split("\\.")[1]));
+
+    public static Map<String, Object> newestLocal(Store store) {
+        List<String> ids = store.ids();
+        if (ids.isEmpty()) throw new Refuse.BadBundle("no bundle in " + store.describe());
+        return loadLocal(ids.get(ids.size() - 1), store);
+    }
+
+    public static Map<String, Object> loadLocal(String id, Store store) {
+        String t = store.read(id);
+        return t == null ? null : parse(t, id);
+    }
+
+    /** Bundle {@code id} from the local store, else from this repository's release asset bundle-&lt;id&gt;.json. */
+    public static Map<String, Object> fetch(String id, Net net, Store store) {
+        if (id == null || !Invite.BUNDLE_RE.matcher(id).matches())
+            throw new Refuse.BadBundle(pyRepr(id) + " is not a bundle id");
+        Map<String, Object> b = loadLocal(id, store);
+        if (b != null) return b;
+        String name = "bundle-" + id + ".json";
+        List<Object> rels;
+        try {
+            rels = net.githubReleases(FRIENDS_REPO);
+        } catch (IOException e) {
+            throw new Refuse.BadBundle("bundle " + id + ": this installer's releases could not be read (" + e.getMessage() + ")");
+        }
+        for (Object ro : rels) {
+            Map<String, Object> r = Json.map(ro);
+            if (r == null || Json.truthy(r.get("draft"))) continue;
+            List<Object> assets = Json.list(r.get("assets"));
+            for (Object ao : assets == null ? List.of() : assets) {
+                Map<String, Object> a = Json.map(ao);
+                if (a == null) continue;
+                String url = a.get("browser_download_url") instanceof String ? (String) a.get("browser_download_url") : "";
+                if (name.equals(a.get("name")) && url.startsWith("https://github.com/" + FRIENDS_REPO + "/releases/download/")) {
+                    try {
+                        return parse(new String(net.get(url, Net.MAX_JSON), StandardCharsets.UTF_8), id);
+                    } catch (IOException e) {
+                        throw new Refuse.BadBundle("bundle " + id + ": download failed (" + e.getMessage() + ")");
+                    }
+                }
+            }
+        }
+        throw new Refuse.BadBundle("bundle " + id + " is not published (no " + name + " in " + FRIENDS_REPO
+                + "'s releases): the host may need a newer installer, or the invitation is wrong");
+    }
+
+    public static List<String> enabledMods(Map<String, Object> b) {
+        Map<String, Object> mods = Json.map(b.get("mods"));
+        List<String> out = new ArrayList<>();
+        for (String k : new TreeSet<>(mods.keySet())) if (enabled(Json.map(mods.get(k)))) out.add(k);
+        return out;
+    }
+
+    public static Map<String, Object> version(Map<String, Object> b, String mc) {
+        return Json.map(Json.map(b.get("versions")).get(mc));
+    }
+
+    public static boolean supports(Map<String, Object> b, String mc) {
+        return mc != null && Json.map(b.get("versions")).containsKey(mc);
+    }
+
+    public static String supportedLine(Map<String, Object> b) {
+        return String.join(", ", Invite.sortedMc(Json.map(b.get("versions")).keySet()));
+    }
+}
