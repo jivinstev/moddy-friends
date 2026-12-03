@@ -13,7 +13,8 @@ has no record, and puts nothing back.
 
 `mods` (F12): the host's other mods its invitation shares (host), or the invitation's list (guest); a state file written
 before it has none. A guest's shared mods are in `files` with the key `mod-<version id>`, so repair and uninstall cover
-them like any other file.
+them like any other file. `mod_notes` ({version id: "listed for 1.21.6"}) marks a shared mod whose Modrinth listing
+does not name this Minecraft: it is shared all the same, because the host runs that exact file here.
 
 `ours: false` marks a file that was already there, byte for byte, before this installer ran (the host's own copy of
 a pinned jar): repair keeps it in place, uninstall leaves it.

@@ -19,8 +19,10 @@ game, never handles an account token and runs nothing in the background.
   (other mods stay; an older copy of one of these mods is moved to `mods-replaced/`), looks up the host's Java name,
   and prints an invitation link.
 - **The host's other mods come too** ("Keep your mods", F12): after installing, `host` looks up the instance's other
-  enabled mods on Modrinth by their sha512 (one request; nothing is uploaded) and puts the ones Modrinth has for
-  NeoForge and that Minecraft version into the link, by their Modrinth version ids. Server-only mods stay with the host.
+  enabled mods on Modrinth by their sha512 (one request; nothing is uploaded) and puts the ones Modrinth has as
+  NeoForge files into the link, by their Modrinth version ids (a file Modrinth lists for another Minecraft version is
+  shared all the same, since the host runs it on this one, and marked "listed for ..."). Server-only mods stay with the
+  host, and a shared mod's required dependency that is not shared is named to the host.
   A mod Modrinth does not have (a CurseForge-only mod, a homemade one) cannot be shared this way, and `host` lists those
   by name: the friends add them themselves.
 - **A friend** runs `join <code>`: it makes a new, separate Minecraft Launcher profile "Play with <host>", with its own

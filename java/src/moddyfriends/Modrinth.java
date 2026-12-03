@@ -46,6 +46,10 @@ public final class Modrinth {
     public static final class Shared {
         public final String id, project, file;
         public String title;
+        /** "listed for 1.21.6" when Modrinth's listing does not name this Minecraft (shared all the same), else null. */
+        public String note;
+        /** Its required dependencies: {project id or null, version id or null}. */
+        final List<String[]> deps = new ArrayList<>();
 
         Shared(String id, String project, String title, String file) {
             this.id = id;
@@ -70,6 +74,8 @@ public final class Modrinth {
         public final List<Shared> shared = new ArrayList<>();
         public final List<Unshared> unshared = new ArrayList<>();
         public final List<String> serverOnly = new ArrayList<>();
+        /** A shared mod's required dependency that is neither shared nor in the bundle: {mod, needs}. */
+        public final List<String[]> deps = new ArrayList<>();
         public String error;
 
         public List<String> ids() {
@@ -79,10 +85,18 @@ public final class Modrinth {
         }
 
         public List<String> sharedTitles() {
+            List<Shared> l = new ArrayList<>(shared);
+            l.sort(Comparator.comparing((Shared s) -> s.title, BY_NAME));
             List<String> t = new ArrayList<>();
-            for (Shared s : shared) t.add(s.title);
-            t.sort(BY_NAME);
+            for (Shared s : l) t.add(withNote(s.title, s.note));
             return t;
+        }
+
+        /** {id: note} for the shared mods Modrinth lists for other Minecraft versions only. */
+        public Map<String, Object> notes() {
+            Map<String, Object> m = new TreeMap<>();
+            for (Shared s : shared) if (s.note != null) m.put(s.id, s.note);
+            return m;
         }
 
         public List<String> labels(String why) {
@@ -168,10 +182,29 @@ public final class Modrinth {
                 && Json.list(v.get("files")) != null;
     }
 
-    /** A Modrinth version is for NeoForge and Minecraft {@code mc}. */
-    public static boolean fits(Map<String, Object> v, String mc) {
-        List<Object> l = Json.list(v.get("loaders")), g = Json.list(v.get("game_versions"));
-        return l != null && l.contains(LOADER) && g != null && g.contains(mc);
+    /**
+     * A Modrinth version is for NeoForge. Its game_versions do not decide whether it is shared (F12): the host runs that
+     * exact file on this Minecraft, and the friend gets the identical file, checked by hash.
+     */
+    public static boolean neoforge(Map<String, Object> v) {
+        List<Object> l = Json.list(v.get("loaders"));
+        return l != null && l.contains(LOADER);
+    }
+
+    /** Null when Modrinth lists {@code v} for Minecraft {@code mc}; else what it is listed for ("listed for 1.21.6"). */
+    public static String listedNote(Map<String, Object> v, String mc) {
+        List<Object> gv = Json.list(v.get("game_versions"));
+        if (gv != null && gv.contains(mc)) return null;
+        TreeSet<String> nums = new TreeSet<>(Invite.MC_ORDER);
+        for (Object g : gv == null ? List.of() : gv) if (g instanceof String && Invite.MC_RE.matcher((String) g).matches()) nums.add((String) g);
+        if (nums.isEmpty()) return "listed for other Minecraft versions";
+        List<String> l = new ArrayList<>(nums);
+        String last = String.join(", ", l.subList(Math.max(0, l.size() - 3), l.size()));
+        return "listed for " + last + (l.size() > 3 ? " and older" : "");
+    }
+
+    public static String withNote(String title, String note) {
+        return note == null ? title : title + " (" + note + ")";
     }
 
     /** A version's primary file (or its only file), or null. */
@@ -221,15 +254,23 @@ public final class Modrinth {
                 String pid = (String) v.get("project_id"), vid = (String) v.get("id");
                 if (excludeProjects.contains(pid)) continue;
                 Map<String, Object> f = primaryFile(v);
-                if (!fits(v, mc) || f == null || !j.sha512.equals(sha512Of(f))) {
+                if (!neoforge(v) || f == null || !j.sha512.equals(sha512Of(f))) {
                     unshared.add(new Unshared(j.label, NOT_FOR));
                     continue;
                 }
-                cands.putIfAbsent(vid, new Shared(vid, pid, j.label, j.file));
+                if (!cands.containsKey(vid)) {
+                    Shared sh = new Shared(vid, pid, j.label, j.file);
+                    sh.deps.addAll(required(v));
+                    sh.note = listedNote(v, mc);
+                    cands.put(vid, sh);
+                }
             }
             if (!cands.isEmpty()) {
                 Set<String> pids = new TreeSet<>();
-                for (Shared c : cands.values()) pids.add(c.project);
+                for (Shared c : cands.values()) {
+                    pids.add(c.project);
+                    for (String[] d : c.deps) if (d[0] != null) pids.add(d[0]);
+                }
                 List<Object> got = Json.list(net.modrinth("projects?ids=" + idsParam(pids), null));
                 if (got == null) throw new IOException("Modrinth's answer is not what its API documents");
                 for (Object po : got) {
@@ -259,7 +300,38 @@ public final class Modrinth {
         unshared.sort(Comparator.comparing((Unshared u) -> u.why).thenComparing(u -> u.label, BY_NAME));
         res.unshared.addAll(unshared);
         res.serverOnly.sort(BY_NAME);
+        Set<String> have = new HashSet<>(excludeProjects), ids = new HashSet<>();
+        for (Shared c : res.shared) {
+            have.add(c.project);
+            ids.add(c.id);
+        }
+        for (Shared c : res.shared)
+            for (String[] d : c.deps) {
+                if ((d[0] != null && have.contains(d[0])) || (d[1] != null && ids.contains(d[1]))) continue;
+                Map<String, Object> p = Json.map(projects.get(d[0]));
+                String t = p == null ? null : Json.str(p.get("title"));
+                String need = t != null && !t.strip().isEmpty() ? t.strip() : d[0] != null ? d[0] : d[1];
+                boolean seen = false;
+                for (String[] x : res.deps) seen |= x[0].equals(c.title) && x[1].equals(need);
+                if (!seen) res.deps.add(new String[]{c.title, need});
+            }
+        res.deps.sort(Comparator.comparing((String[] x) -> x[0], BY_NAME).thenComparing(x -> x[1], BY_NAME));
         return res;
+    }
+
+    /** A version's required dependencies, as {project id or null, version id or null}. */
+    static List<String[]> required(Map<String, Object> v) {
+        List<String[]> out = new ArrayList<>();
+        List<Object> deps = Json.list(v.get("dependencies"));
+        for (Object o : deps == null ? List.of() : deps) {
+            Map<String, Object> d = Json.map(o);
+            if (d == null || !"required".equals(d.get("dependency_type"))) continue;
+            String pid = Json.str(d.get("project_id")), dv = Json.str(d.get("version_id"));
+            if (pid != null && !Invite.MOD_ID_RE.matcher(pid).matches()) pid = null;
+            if (dv != null && !Invite.MOD_ID_RE.matcher(dv).matches()) dv = null;
+            if (pid != null || dv != null) out.add(new String[]{pid, dv});
+        }
+        return out;
     }
 
     /** What the host is told about their other mods (moddy_friends/modrinth.py's host_lines). */
@@ -275,9 +347,12 @@ public final class Modrinth {
             out.add("Your friends get your " + n + " other mod" + (n != 1 ? "s" : "") + " too (from Modrinth):");
             for (String t : res.sharedTitles()) out.add("  + " + t);
         }
+        for (String[] d : res.deps)
+            out.add("NOTE: " + d[0] + " needs " + d[1] + ", which is not in your link: your friends need to add it "
+                    + "themselves (or add it to your game and run host again).");
         if (!res.serverOnly.isEmpty()) out.add("Not shared, server-only on Modrinth: " + String.join(", ", res.serverOnly) + ".");
         String[][] groups = {{NOT_FOUND, "aren't on Modrinth"},
-                {NOT_FOR, "are on Modrinth, but not listed there for NeoForge " + mc},
+                {NOT_FOR, "are on Modrinth, but not as a NeoForge download"},
                 {TOO_MANY, "are more than the " + Invite.MAX_MODS + " an invitation can carry"}};
         for (String[] g : groups) {
             List<String> labels = res.labels(g[0]);
@@ -362,8 +437,8 @@ public final class Modrinth {
                 res.skipped.add(title + ": it is one of the shared set's own mods, so the bundle's copy is used");
                 continue;
             }
-            if (!fits(v, mc)) {
-                res.skipped.add(title + ": Modrinth does not list this version for NeoForge " + mc + ", so it is skipped");
+            if (!neoforge(v)) {
+                res.skipped.add(title + ": Modrinth does not list this version for NeoForge, so it is skipped");
                 continue;
             }
             String url = f == null ? null : Json.str(f.get("url")), sha512 = sha512Of(f);
@@ -383,6 +458,7 @@ public final class Modrinth {
             Core.Spec s = new Core.Spec(KEY + vid, name, url, size, "sha512", sha512, null);
             s.title = title;
             s.optional = true;
+            s.note = listedNote(v, mc);
             res.specs.add(s);
         }
         if (res.error != null) {

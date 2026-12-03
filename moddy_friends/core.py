@@ -309,7 +309,9 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     mods = [c["id"] for c in shared["shared"]]
     code = V.encode({**inv, "mods": mods})
     S.write(game, {"role": "host", "bundle": b["id"], "mc": mc, "neoforge": v["neoforge"], "host": who,
-                   "moddy": moddy, "worlds": worlds, "mods": mods, "profile": inst.get("profile"), "files": files,
+                   "moddy": moddy, "worlds": worlds, "mods": mods,
+                   "mod_notes": {c["id"]: c["note"] for c in shared["shared"] if c.get("note")},
+                   "profile": inst.get("profile"), "files": files,
                    "replaced": merge_replaced(prev, replaced)})
     log("")
     for line in M.host_lines(shared, mc):
@@ -368,7 +370,7 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
         n = len(extra["specs"])
         log(f"{hn}'s other mods: {n} of {len(inv['mods'])} from Modrinth" + (":" if n else "."))
         for s in extra["specs"]:
-            log(f"  + {s['title']}")
+            log(f"  + {M.with_note(s['title'], s.get('note'))}")
     for line in extra["skipped"]:
         log(f"NOTE: {line}")
     for line in extra["deps"]:
@@ -391,6 +393,7 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
     PI.add_profile(mcdir, target, vid, inv["mc"], False, log)
     S.write(d, {"role": "guest", "bundle": b["id"], "mc": inv["mc"], "neoforge": inv["neo"], "host": inv["host"],
                 "moddy": inv["moddy"], "worlds": inv["worlds"], "mods": inv.get("mods") or [],
+                "mod_notes": {s["key"][len(M.KEY):]: s["note"] for s in extra["specs"] if s.get("note")},
                 "profile": target["profile"], "files": files,
                 "replaced": merge_replaced(prev, replaced)})
     log("")

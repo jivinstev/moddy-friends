@@ -76,6 +76,8 @@ public final class Core {
         public String title;
         /** One of the host's other mods: a file that cannot be had is skipped, never the whole install. */
         public boolean optional;
+        /** A shared mod Modrinth lists for other Minecraft versions only: "listed for 1.21.6" (F12). */
+        public String note;
 
         Spec(String key, String name, String url, Long size, String algo, String hash, Boolean ours) {
             this.key = key;
@@ -482,7 +484,7 @@ public final class Core {
         sign(p, p.who);
         State.write(game, Json.obj("role", "host", "bundle", p.bundle.get("id"), "mc", p.mc, "neoforge", p.neoforge,
                 "host", p.who, "moddy", p.moddy, "worlds", new ArrayList<Object>(p.worlds),
-                "mods", new ArrayList<Object>(p.shared.ids()), "profile", p.inst.profile,
+                "mods", new ArrayList<Object>(p.shared.ids()), "mod_notes", p.shared.notes(), "profile", p.inst.profile,
                 "files", got.files, "replaced", mergeReplaced(p.prev, got.replaced)));
     }
 
@@ -623,9 +625,16 @@ public final class Core {
         if (!prob.isEmpty()) throw new Refuse(String.join("; ", prob));
         State.write(d, Json.obj("role", "guest", "bundle", p.bundle.get("id"), "mc", inv.mc, "neoforge", inv.neo,
                 "host", Json.obj("name", inv.hostName, "uuid", inv.hostUuid), "moddy", inv.moddy,
-                "worlds", new ArrayList<Object>(inv.worlds), "mods", new ArrayList<Object>(inv.mods), "profile", p.target.profile,
+                "worlds", new ArrayList<Object>(inv.worlds), "mods", new ArrayList<Object>(inv.mods), "mod_notes", guestNotes(p.extra.specs),
+                "profile", p.target.profile,
                 "files", got.files,
                 "replaced", mergeReplaced(p.prev, got.replaced)));
+    }
+
+    static Map<String, Object> guestNotes(List<Spec> specs) {
+        Map<String, Object> m = new TreeMap<>();
+        for (Spec s : specs) if (s.note != null) m.put(s.key.substring(Modrinth.KEY.length()), s.note);
+        return m;
     }
 
     public static int join(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {
@@ -641,7 +650,7 @@ public final class Core {
         if (!inv.mods.isEmpty()) {
             int n = p.extra.specs.size();
             fb.log(hn + "'s other mods: " + n + " of " + inv.mods.size() + " from Modrinth" + (n > 0 ? ":" : "."));
-            for (Spec s : p.extra.specs) fb.log("  + " + s.title);
+            for (Spec s : p.extra.specs) fb.log("  + " + Modrinth.withNote(s.title, s.note));
         }
         for (String line : p.extra.skipped) fb.log("NOTE: " + line);
         for (String line : p.extra.deps) fb.log("NOTE: " + line);

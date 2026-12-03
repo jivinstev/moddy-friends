@@ -68,10 +68,28 @@ def _version_ok(v):
             and isinstance(v.get("files"), list))
 
 
-def fits(v, mc):
-    """A Modrinth version is for NeoForge and Minecraft `mc`."""
-    return (isinstance(v.get("loaders"), list) and LOADER in v["loaders"]
-            and isinstance(v.get("game_versions"), list) and mc in v["game_versions"])
+def neoforge(v):
+    """A Modrinth version is for NeoForge. Its game_versions do not decide whether it is shared (F12): the host runs that
+    exact file on this Minecraft, and the friend gets the identical file, checked by hash."""
+    return isinstance(v.get("loaders"), list) and LOADER in v["loaders"]
+
+
+MC_RE = re.compile(r"[0-9]+(\.[0-9]+)+")
+
+
+def listed_note(v, mc):
+    """None when Modrinth lists version `v` for Minecraft `mc`; else what it is listed for ("listed for 1.21.6")."""
+    gv = [g for g in v.get("game_versions") or [] if isinstance(g, str)]
+    if mc in gv:
+        return None
+    nums = sorted({g for g in gv if MC_RE.fullmatch(g)}, key=V.mc_key)
+    if not nums:
+        return "listed for other Minecraft versions"
+    return "listed for " + ", ".join(nums[-3:]) if len(nums) <= 3 else "listed for " + ", ".join(nums[-3:]) + " and older"
+
+
+def with_note(title, note):
+    return f"{title} ({note})" if note else title
 
 
 def primary_file(v):
@@ -83,9 +101,10 @@ def primary_file(v):
 
 def snapshot(mods_dir, net, mc, exclude_names=(), exclude_modids=(), exclude_projects=()):
     """The host's other mods, looked up on Modrinth. -> {"shared": [{"id", "project", "title", "file"}] (sorted by id,
-    at most 300), "unshared": [{"label", "why"}], "server_only": [title], "error": None | reason}. Network trouble
+    at most 300), "unshared": [{"label", "why"}], "server_only": [title], "deps": [{"mod", "needs"}] (a shared mod's
+    required dependency that is neither shared nor in the bundle), "error": None | reason}. Network trouble
     is an `error` (and nothing shared), never an exception: the host's install does not depend on Modrinth."""
-    res = {"shared": [], "unshared": [], "server_only": [], "error": None}
+    res = {"shared": [], "unshared": [], "server_only": [], "deps": [], "error": None}
     jars = other_jars(mods_dir, exclude_names, exclude_modids)
     if not jars:
         return res
@@ -102,18 +121,20 @@ def snapshot(mods_dir, net, mc, exclude_names=(), exclude_modids=(), exclude_pro
             if v["project_id"] in exclude_projects:
                 continue
             f = primary_file(v)
-            if not fits(v, mc) or not f or (f.get("hashes") or {}).get("sha512") != j["sha512"]:
+            if not neoforge(v) or not f or (f.get("hashes") or {}).get("sha512") != j["sha512"]:
                 res["unshared"].append({"label": j["label"], "why": NOT_FOR})
                 continue
-            cands.setdefault(v["id"], {"id": v["id"], "project": v["project_id"], "title": j["label"], "file": j["file"]})
+            cands.setdefault(v["id"], {"id": v["id"], "project": v["project_id"], "title": j["label"], "file": j["file"],
+                                       "deps": _required(v), "note": listed_note(v, mc)})
         projects = {}
         if cands:
-            got = net.modrinth("projects?ids=" + ids_param(sorted({c["project"] for c in cands.values()})))
+            want = {c["project"] for c in cands.values()} | {d[0] for c in cands.values() for d in c["deps"] if d[0]}
+            got = net.modrinth("projects?ids=" + ids_param(sorted(want)))
             if not isinstance(got, list):
                 raise ValueError("Modrinth's answer is not what its API documents")
             projects = {p["id"]: p for p in got if isinstance(p, dict) and isinstance(p.get("id"), str)}
     except (OSError, ValueError) as e:
-        return {"shared": [], "unshared": [], "server_only": [], "error": str(e) or e.__class__.__name__}
+        return {"shared": [], "unshared": [], "server_only": [], "deps": [], "error": str(e) or e.__class__.__name__}
     shared = []
     for vid in sorted(cands):
         c = cands[vid]
@@ -128,7 +149,34 @@ def snapshot(mods_dir, net, mc, exclude_names=(), exclude_modids=(), exclude_pro
     res["unshared"] += [{"label": c["title"], "why": TOO_MANY} for c in shared[V.MAX_MODS:]]
     res["unshared"].sort(key=lambda u: (u["why"], u["label"].lower(), u["label"]))
     res["server_only"].sort(key=lambda t: (t.lower(), t))
+    have = {c["project"] for c in res["shared"]} | set(exclude_projects)
+    ids = {c["id"] for c in res["shared"]}
+    for c in res["shared"]:
+        for pid, dvid in c["deps"]:
+            if (pid and pid in have) or (dvid and dvid in ids):
+                continue
+            t = (projects.get(pid) or {}).get("title")
+            need = t.strip() if isinstance(t, str) and t.strip() else (pid or dvid)
+            if {"mod": c["title"], "needs": need} not in res["deps"]:
+                res["deps"].append({"mod": c["title"], "needs": need})
+    res["deps"].sort(key=lambda d: (d["mod"].lower(), d["mod"], d["needs"].lower(), d["needs"]))
+    for c in res["shared"]:
+        del c["deps"]
     return res
+
+
+def _required(v):
+    """A version's required dependencies, as (project id or None, version id or None)."""
+    out = []
+    for d in v.get("dependencies") or []:
+        if not isinstance(d, dict) or d.get("dependency_type") != "required":
+            continue
+        pid, dvid = d.get("project_id"), d.get("version_id")
+        pid = pid if isinstance(pid, str) and V.MOD_ID_RE.fullmatch(pid) else None
+        dvid = dvid if isinstance(dvid, str) and V.MOD_ID_RE.fullmatch(dvid) else None
+        if pid or dvid:
+            out.append((pid, dvid))
+    return out
 
 
 def ids_param(ids):
@@ -146,11 +194,15 @@ def host_lines(res, mc):
     n = len(res["shared"])
     if n:
         out.append(f"Your friends get your {n} other mod{'s' if n != 1 else ''} too (from Modrinth):")
-        out += [f"  + {t}" for t in sorted((c["title"] for c in res["shared"]), key=lambda t: (t.lower(), t))]
+        out += [f"  + {with_note(c['title'], c.get('note'))}"
+                for c in sorted(res["shared"], key=lambda c: (c["title"].lower(), c["title"]))]
+    for d in res.get("deps") or []:
+        out.append(f"NOTE: {d['mod']} needs {d['needs']}, which is not in your link: your friends need to add it "
+                   "themselves (or add it to your game and run host again).")
     if res["server_only"]:
         out.append("Not shared, server-only on Modrinth: " + ", ".join(res["server_only"]) + ".")
     for why, words in ((NOT_FOUND, "aren't on Modrinth"),
-                       (NOT_FOR, f"are on Modrinth, but not listed there for NeoForge {mc}"),
+                       (NOT_FOR, "are on Modrinth, but not as a NeoForge download"),
                        (TOO_MANY, f"are more than the {V.MAX_MODS} an invitation can carry")):
         labels = [u["label"] for u in res["unshared"] if u["why"] == why]
         if labels:
@@ -176,7 +228,8 @@ def local_name(filename):
 
 def resolve(ids, net, mc, b, taken=(), prev=None, host="your host"):
     """The invitation's mod ids -> {"specs": [file spec (core.file_specs' shape, plus "title", "optional")],
-    "skipped": [line], "deps": [line], "error": None | reason}. `taken`: file names the bundle's files use. `prev`: the
+    "skipped": [line], "deps": [line], "error": None | reason}. A spec's "note" says when Modrinth lists the version for
+    other Minecraft versions only ("listed for 1.21.6"): it is installed all the same (F12). `taken`: file names the bundle's files use. `prev`: the
     install's earlier state: a listed mod Modrinth cannot give now (gone, or no answer) keeps the copy installed
     earlier."""
     res = {"specs": [], "skipped": [], "deps": [], "error": None}
@@ -214,8 +267,8 @@ def resolve(ids, net, mc, b, taken=(), prev=None, host="your host"):
         if v["project_id"] in ours:
             res["skipped"].append(f"{title}: it is one of the shared set's own mods, so the bundle's copy is used")
             continue
-        if not fits(v, mc):
-            res["skipped"].append(f"{title}: Modrinth does not list this version for NeoForge {mc}, so it is skipped")
+        if not neoforge(v):
+            res["skipped"].append(f"{title}: Modrinth does not list this version for NeoForge, so it is skipped")
             continue
         url = (f or {}).get("url") if f else None
         sha512 = ((f or {}).get("hashes") or {}).get("sha512")
@@ -231,7 +284,7 @@ def resolve(ids, net, mc, b, taken=(), prev=None, host="your host"):
             continue
         names.add(name)
         res["specs"].append({"key": KEY + vid, "name": name, "url": url, "size": f["size"], "algo": "sha512",
-                             "hash": sha512, "title": title, "optional": True})
+                             "hash": sha512, "title": title, "optional": True, "note": listed_note(v, mc)})
     if res["error"]:
         n = len(ids)
         res["skipped"].insert(0, f"Modrinth could not be reached ({res['error']}): {host}'s {n} other mod"

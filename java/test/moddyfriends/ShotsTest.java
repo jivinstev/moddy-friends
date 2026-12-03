@@ -76,9 +76,11 @@ public class ShotsTest extends T.Fixture {
         // the host's other mods (F12): five on the fake Modrinth, two that are not, one server-only
         String[][] mods = {{"sodium", "Sodium"}, {"jei", "Just Enough Items"}, {"waystones", "Waystones"},
                 {"appleskin", "AppleSkin"}, {"jade", "Jade"}};
+        w.addMod(9, "balm", "1.21.8", "Balm", "required", List.of("neoforge"), null, List.of(), null);
         for (int n = 0; n < mods.length; n++)
             Files.write(pack.resolve("mods/" + mods[n][0] + ".jar"), w.addMod(n + 1, mods[n][0], "1.21.8", mods[n][1], "required",
-                    List.of("neoforge"), null, List.of(), null));
+                    List.of("neoforge"), null, mods[n][0].equals("waystones") ? List.of(Json.obj("project_id", "PRJ00009",
+                            "version_id", null, "dependency_type", "required")) : List.of(), null));
         Files.write(pack.resolve("mods/backups.jar"), w.addMod(6, "backups", "1.21.8", "Server Backups", "unsupported",
                 List.of("neoforge"), null, List.of(), null));
         Files.write(pack.resolve("mods/homemade.jar"), World.jar("homemade", "displayName=\"My Homemade Mod\"\n"));
@@ -227,6 +229,7 @@ public class ShotsTest extends T.Fixture {
         T.contains(screen(), plan.link());
         T.contains(screen(), "Open your launcher and play My Adventure Pack.");
         T.contains(screen(), "Your friends get your 5 other mods too");
+        T.contains(screen(), "Waystones needs Balm, which isn't in your link.");
         T.contains(screen(), "These 2 mods aren't on Modrinth, so your friends need to add them themselves: My Homemade Mod, Pack Tweaks.");
         shot(5, "host-invite-friends");
 

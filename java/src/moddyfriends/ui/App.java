@@ -585,7 +585,9 @@ public final class App {
         Btn done = new Btn("Done", true, KeyEvent.VK_D, e -> show(START));
         Column b = frame(p, rail(HOST_STEPS, 3, false), null, done);
         b.add(h1("You're ready to host"));
-        b.add(body("Send this link to your friends. It shows them how to set up a game that matches yours.", 14f));
+        b.add(body(hostPlan.shared.shared.isEmpty() && hostPlan.shared.unshared.isEmpty() && hostPlan.shared.error == null
+                ? "Send this link to your friends. It shows them how to set up a game that matches yours."
+                : "Send this link to your friends: it sets up a game that matches yours.", 14f));
         Row r = new Row(8);
         JTextField link = field(hostPlan.link(), 13f, true);
         link.setEditable(false);
@@ -631,7 +633,7 @@ public final class App {
         if (n > 0) b.add(new MarkLine(Mark.DONE, "Your friends get your " + n + " other mod" + (n != 1 ? "s" : "") + " too", 14f));
         List<String> lines = new ArrayList<>();
         String[][] groups = {{moddyfriends.Modrinth.NOT_FOUND, "aren't on Modrinth", "isn't on Modrinth"},
-                {moddyfriends.Modrinth.NOT_FOR, "aren't on Modrinth for NeoForge " + mc, "isn't on Modrinth for NeoForge " + mc},
+                {moddyfriends.Modrinth.NOT_FOR, "aren't on Modrinth as NeoForge mods", "isn't on Modrinth as a NeoForge mod"},
                 {moddyfriends.Modrinth.TOO_MANY, "are past the " + Invite.MAX_MODS + " a link can carry",
                         "is past the " + Invite.MAX_MODS + " a link can carry"}};
         for (String[] g : groups) {
@@ -640,6 +642,13 @@ public final class App {
             int k = l.size();
             lines.add((k != 1 ? "These " + k + " mods " + g[1] : "This mod " + g[2]) + ", so your friends need to add "
                     + (k != 1 ? "them" : "it") + " themselves: " + names(l, 6) + ".");
+        }
+        if (sh.deps.size() == 1)
+            lines.add(sh.deps.get(0)[0] + " needs " + sh.deps.get(0)[1] + ", which isn't in your link.");
+        else if (!sh.deps.isEmpty()) {
+            List<String> l = new ArrayList<>();
+            for (String[] d : sh.deps) l.add(d[0] + " needs " + d[1]);
+            lines.add("Not in your link, but needed: " + names(l, 3) + ".");
         }
         if (lines.isEmpty()) return;
         Column t = new Column(4, new Insets(0, 0, 0, 0));
@@ -770,7 +779,7 @@ public final class App {
         MarkLine m = new MarkLine(x.skipped.isEmpty() && x.deps.isEmpty() ? Mark.DONE : Mark.WARN, what, 14f);
         r.add(m);
         List<String> lines = new ArrayList<>();
-        for (Core.Spec s : x.specs) lines.add(s.title);
+        for (Core.Spec s : x.specs) lines.add(Modrinth.withNote(s.title, s.note));
         lines.sort(Modrinth.BY_NAME);
         for (String s : x.skipped) lines.add("Not added: " + s);
         for (String s : x.deps) lines.add("Note: " + s);

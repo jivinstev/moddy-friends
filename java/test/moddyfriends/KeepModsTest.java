@@ -55,21 +55,42 @@ public class KeepModsTest extends Case {
         put("homemade.jar", World.jar("homemade", "displayName=\"My Homemade Mod\"\n"));
         put("nameless.jar", World.jar("nameless", ""));
         put("fabriconly.jar", w.addMod(4, "fabriconly", "1.21.8", "Fabric Only", "required", List.of("fabric"), null, List.of(), null));
-        put("oldversion.jar", w.addMod(5, "oldversion", "1.21.4", null, "required", List.of("neoforge"), null, List.of(), null));
+        put("oldversion.jar", w.addMod(5, "oldversion", "1.21.6", "Old Label", "required", List.of("neoforge"), null, List.of(), null));
         put("off.jar.disabled", w.addMod(6, "off"));
         T.eq(0, host());
         Invite.Invitation inv = invitation();
         T.eq(2, inv.version());
-        T.eq(List.of("VER00001", "VER00002"), inv.mods);
+        T.eq(List.of("VER00001", "VER00002", "VER00005"), inv.mods);
         String out = out();
-        T.contains(out, "Your friends get your 2 other mods too (from Modrinth):\n  + Just Enough Items\n  + Sodium");
+        T.contains(out, "Your friends get your 3 other mods too (from Modrinth):\n  + Just Enough Items\n"
+                + "  + Old Label (listed for 1.21.6)\n  + Sodium");
         T.contains(out, "Not shared, server-only on Modrinth: Server Thing.");
         T.contains(out, "These 2 mods aren't on Modrinth, so your friends need to add them themselves:\n  - My Homemade Mod\n  - nameless.jar");
-        T.contains(out, "These 2 mods are on Modrinth, but not listed there for NeoForge 1.21.8, so your friends need to add them themselves:");
-        T.eq(List.of("VER00001", "VER00002"), State.read(inst).get("mods"));
+        T.contains(out, "This 1 mod is on Modrinth, but not as a NeoForge download, so your friends need to add it themselves:\n  - fabriconly.jar");
+        T.eq(List.of("VER00001", "VER00002", "VER00005"), State.read(inst).get("mods"));
+        T.eq(Json.obj("VER00005", "listed for 1.21.6"), State.read(inst).get("mod_notes"));
         List<String> mr = new ArrayList<>();
         for (String c : w.calls) if (c.startsWith("modrinth:")) mr.add(c);
         T.eq(List.of("modrinth:version_files", "modrinth:projects"), mr);
+    }
+
+    public void testTheHostIsWarnedOfADependencyThatIsNotShared() throws Exception {
+        w.addMod(9, "lib", "1.21.8", "Some Library", "required", List.of("neoforge"), null, List.of(), null);
+        put("jei.jar", w.addMod(2, "jei", "1.21.8", "Just Enough Items", "required", List.of("neoforge"), null, List.of(
+                Json.obj("project_id", "PRJ00009", "version_id", null, "dependency_type", "required"),
+                Json.obj("project_id", "PRJ00001", "version_id", null, "dependency_type", "required"),
+                Json.obj("project_id", "PRJ00008", "version_id", null, "dependency_type", "optional")), null));
+        put("sodium.jar", w.addMod(1, "sodium", "1.21.8", "Sodium", "required", List.of("neoforge"), null, List.of(), null));
+        String ess = Modrinth.projectOf((String) Json.map(Json.map(Json.map(Json.map(w.bundle.get("versions")).get("1.21.8"))
+                .get("mods")).get("essential")).get("url"));
+        put("addon.jar", w.addMod(3, "addon", "1.21.8", "Addon", "required", List.of("neoforge"), null, List.of(
+                Json.obj("project_id", ess, "version_id", null, "dependency_type", "required")), null));
+        T.eq(0, host());
+        String out = out();
+        T.contains(out, "NOTE: Just Enough Items needs Some Library, which is not in your link: your friends need to add it "
+                + "themselves (or add it to your game and run host again).");
+        T.eq(1, out.split("needs ", -1).length - 1);
+        T.eq(List.of("VER00001", "VER00002", "VER00003"), invitation().mods);
     }
 
     public void testOurOwnJarsAreNotSharedAndNoOtherModsIsV1() throws Exception {
@@ -98,16 +119,19 @@ public class KeepModsTest extends Case {
                 Json.obj("project_id", "PRJ00008", "version_id", null, "dependency_type", "optional")), null);
         w.addMod(3, "fabriconly", "1.21.8", "Fabric Only", "required", List.of("fabric"), null, List.of(), null);
         w.addMod(9, "lib", "1.21.8", "Some Library", "required", List.of("neoforge"), null, List.of(), null);
-        T.eq(0, join(w.code("mods", List.of("VER00001", "VER00002", "VER00003", "VER00004"))));
-        T.eq(List.of("essential-1.21.8.jar", "jei-2.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "sodium_neoforge__1.0_.jar",
-                "voicechat-1.21.8.jar"), jars());
+        w.addMod(5, "oldlabel", "1.21.6", "Old Label", "required", List.of("neoforge"), null, List.of(), null);
+        T.eq(0, join(w.code("mods", List.of("VER00001", "VER00002", "VER00003", "VER00004", "VER00005"))));
+        T.eq(List.of("essential-1.21.8.jar", "jei-2.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "oldlabel-5.jar",
+                "sodium_neoforge__1.0_.jar", "voicechat-1.21.8.jar"), jars());
         String out = out();
-        T.contains(out, "ExamplePlayer's other mods: 2 of 4 from Modrinth:\n  + Sodium\n  + Just Enough Items");
-        T.contains(out, "NOTE: Fabric Only: Modrinth does not list this version for NeoForge 1.21.8, so it is skipped");
+        T.contains(out, "ExamplePlayer's other mods: 3 of 5 from Modrinth:\n  + Sodium\n  + Just Enough Items\n"
+                + "  + Old Label (listed for 1.21.6)");
+        T.contains(out, "NOTE: Fabric Only: Modrinth does not list this version for NeoForge, so it is skipped");
         T.contains(out, "NOTE: mod VER00004: Modrinth no longer has it, so it is skipped");
         T.contains(out, "NOTE: Just Enough Items needs Some Library, which is not in ExamplePlayer's list: it is not added automatically");
         Map<String, Object> st = State.read(dir());
-        T.eq(List.of("VER00001", "VER00002", "VER00003", "VER00004"), st.get("mods"));
+        T.eq(List.of("VER00001", "VER00002", "VER00003", "VER00004", "VER00005"), st.get("mods"));
+        T.eq(Json.obj("VER00005", "listed for 1.21.6"), st.get("mod_notes"));
         T.check(fileKeys().contains("mod-VER00001") && fileKeys().contains("mod-VER00002"), "shared mods recorded");
         int versions = 0;
         for (String c : w.calls) {
@@ -158,6 +182,25 @@ public class KeepModsTest extends Case {
         T.check(jars().contains("sodium-1.jar"), "kept");
         T.contains(out(), "Modrinth could not be reached");
         T.check(fileKeys().contains("mod-VER00001"), "still recorded");
+    }
+
+    public void testListedNote() {
+        T.eq(null, Modrinth.listedNote(Json.obj("game_versions", List.of("1.21.6", "1.21.8")), "1.21.8"));
+        T.eq("listed for 1.21.6", Modrinth.listedNote(Json.obj("game_versions", List.of("1.21.6")), "1.21.8"));
+        T.eq("listed for 1.21.6, 1.21.9, 1.21.10 and older", Modrinth.listedNote(Json.obj("game_versions",
+                List.of("1.21.10", "1.21.9", "1.21.6", "1.21.5")), "1.21.8"));
+        T.eq("listed for other Minecraft versions", Modrinth.listedNote(Json.obj("game_versions", List.of("25w02a")), "1.21.8"));
+    }
+
+    public void testAHashMismatchOrALoaderMismatchIsStillRefused() throws Exception {
+        w.addMod(1, "fab", "1.21.8", null, "required", List.of("fabric"), null, List.of(), null);
+        w.addMod(2, "bad", "1.21.6", null, "required", List.of("neoforge"), null, List.of(), null);
+        Map<String, Object> f = Json.map(Json.list(w.mrVersions.get("VER00002").get("files")).get(0));
+        w.blobs.put((String) f.get("url"), World.jar("tampered", ""));
+        T.eq(0, join(w.code("mods", List.of("VER00001", "VER00002"))));
+        T.check(!jars().contains("fab-1.jar") && !jars().contains("bad-2.jar"), "neither is installed");
+        T.contains(out(), "does not list this version for NeoForge");
+        T.contains(out(), "skipped bad-2.jar: its sha512 does not match the one Modrinth gives");
     }
 
     public void testLocalName() {

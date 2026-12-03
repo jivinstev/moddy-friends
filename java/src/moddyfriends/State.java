@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
  * ({@code json.dumps(indent=2, sort_keys=True)} plus a newline), so the Python tool and this one read each other's.
  *
  * <pre>{"schema": 1, "tool": "moddy-friends", "role": "host" | "guest", "bundle", "mc", "neoforge", "host": {"name", "uuid"},
- *  "moddy": version | null, "worlds": [...], "mods": [Modrinth version id, ...] (F12), "profile": id | null,
+ *  "moddy": version | null, "worlds": [...], "mods": [Modrinth version id, ...] (F12),
+ *  "mod_notes": {id: "listed for 1.21.6"}, "profile": id | null,
  *  "files": [{"key", "name", "path": "mods/&lt;name&gt;", "url", "size", "sha256", "sha512"?, "ours": bool}],
  *  "replaced": [{"name", "sha256", "modids"}]}</pre>
  */
