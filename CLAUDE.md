@@ -43,6 +43,12 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - **It stays interchangeable with the Python tool**: the same commands, flags, rules and words, and the same state
   file bytes. A behaviour change lands in both, with tests in both; `InteropTest` runs `friends.py` against the jar's
   installs (and the other way round), and `InviteTest` and `JsonTest` hold the two to the same answers.
+- The window (`java/src/moddyfriends/ui/`) only asks and shows: every decision is the core's (`Core`, `Invite`,
+  `Bundle`), so the window and the commands cannot disagree. It follows the owner's approved design (ten screens,
+  760x540); `ShotsTest` paints every screen to `java/build/shots/` (a CI artifact): look at them after a UI change.
+  Every button keeps a mnemonic and every screen's primary button is the default (Enter).
+- The launch scripts (`launchers/`) never download a Java; their search order is the issue's, and `LauncherTest`
+  holds them to it on each OS. Keep `*.cmd` CRLF (`.gitattributes`).
 - Every network read goes through `Net`; `HttpNet` reaches only its listed hosts. A new host is a deliberate edit there,
   with its reason.
 

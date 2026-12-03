@@ -198,6 +198,7 @@ public final class Core {
                 throw new Refuse(s.name + ": not a readable mod jar -- nothing was written");
             }
             data.put(s.name, blob);
+            fb.fileDone(s.name);
             jars.add(new Game.Jar(s.name, sha256, modids));
             boolean ours = s.ours != null ? s.ours : (!present || was.contains(s.name));
             Map<String, Object> e = Json.obj("key", s.key, "name", s.name, "path", "mods/" + s.name, "url", s.url,

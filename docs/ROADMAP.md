@@ -31,8 +31,10 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
 - PR A: the core in Java (`java/`), at parity with `friends.py`: the same commands, rules and state file, tested
   against the Python tool on Linux, macOS and Windows, and run for real on Linux (`host` into a CurseForge layout,
   `join` into a fresh `.minecraft` with NeoForge's own installer, `repair`, `uninstall`).
-- PR B: the window (Swing, the ten screens of the approved design), the launch scripts that find an installed Java,
-  and screenshots.
+- PR B: the window (Swing, the ten screens of the approved design, plus a "setting up" screen for a friend's join),
+  the launch scripts that find an installed Java, and screenshots for the owner to grade.
+- Left for #2: the jar and the launch scripts in a release (and the website's download buttons per OS); code signing
+  (SmartScreen, Gatekeeper) is a decision for the owner; a macOS `.app` wrapper if the `.command` is not enough.
 
 ## Next
 1. A Moddy release with the pack fix, promoted on GitHub. Until a full release newer than 1.0.9 exists:

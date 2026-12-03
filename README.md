@@ -59,6 +59,30 @@ No release has been published yet. `python3 tools/release-bundle.py --out DIR --
 
 ## The Java installer (in progress, #2)
 
+**The window.** A player double-clicks `Moddy Friends.cmd` (Windows) or `Moddy Friends.command` (macOS), or runs
+`sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with three choices:
+
+- **Host a game**: choose your game (unsupported ones are shown with the reason and cannot be picked), then your Java
+  name (checked with Mojang, with your face) and Moddy and Moddy Worlds. It installs with progress and Cancel, then
+  gives the invitation link with a Copy button.
+- **Join a friend**: paste the link (it is filled in when it is already on the clipboard, or given to the jar as an
+  argument), check it (who invited you, what will be installed, about how much to download), then it sets up the
+  "Play with ..." profile.
+- **Fix my setup**: puts back missing files, or removes friend play from a game.
+
+The window makes the same decisions as the commands, through the same code. It never starts the game.
+
+**Finding Java without downloading one.** The launch scripts (`launchers/`) look for Java 21 or newer, in this order:
+
+1. the official Minecraft Launcher's own Javas (`runtime/java-runtime-*` in its folder; on Windows also the Microsoft
+   Store launcher's and the old installer's folders);
+2. Prism Launcher's, CurseForge's and the Modrinth App's Javas;
+3. `JAVA_HOME`, then the `PATH`.
+
+A Java too old (Prism's Java 17, say) is skipped. With none, the script says so and points to the terminal installer
+(`install.sh`/`install.ps1`), which needs no Java. `java -jar moddy-friends.jar java` lists every Java it can see, in
+that order; `MODDY_FRIENDS_WHICH_JAVA=1` makes a script print the one it would use.
+
 `java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
 one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
 own libraries only. It has the same commands and flags as `friends.py`, the same rules and the same words, and the two
@@ -150,7 +174,8 @@ guessed.
 ## Layout
 
 - `friends.py`, `moddy_friends/`: the installer (Python 3.9+, standard library only).
-- `java/`: the Java installer (Java 21 bytecode, JDK only); `java/Build.java` builds and tests it.
+- `java/`: the Java installer (Java 21 bytecode, JDK only; the window is Swing); `java/Build.java` builds and tests it;
+  `launchers/`: the scripts that start it on a Java the computer already has.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
