@@ -164,6 +164,8 @@ jobs:
           set "JAVA_TOOL_OPTIONS=-javaagent:%RUNNER_TEMP%\desktop-drive.jar=%RUNNER_TEMP%\desktop-shots"
           copy /y "%GITHUB_WORKSPACE%\java\build\desktop-drive.jar" "%RUNNER_TEMP%\desktop-drive.jar"
           call "Moddy Friends.cmd"
+          rem the runner ends a step's processes with the step: wait here for the drive's result
+          powershell -NoProfile -Command "$f = Join-Path $env:RUNNER_TEMP 'desktop-shots\result.txt'; for ($i = 0; $i -lt 150 -and -not (Test-Path $f); $i++) { Start-Sleep 2 }"
       - name: Open the window with the launch script (macOS, Linux)
         if: ${{ !startsWith(matrix.os, 'windows') }}
         shell: bash
