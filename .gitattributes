@@ -1,0 +1,5 @@
+# The Windows launcher must keep CRLF line endings (cmd.exe misreads labels in an LF batch file).
+*.cmd text eol=crlf
+# The POSIX launchers must keep LF on every checkout.
+*.sh text eol=lf
+*.command text eol=lf

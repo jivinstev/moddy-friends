@@ -4,7 +4,8 @@
 # list lives outside the repository; the pre-push hook scans each new commit), the licence scan over the tree and its
 # register, and the bundle check (no jar, zip or binary) over the tree and the full history. No scan echoes a matched
 # value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
-# with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar.
+# with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar and
+# the window's screenshots (each OS paints them with its own fonts).
 name: ci
 on:
   pull_request:
@@ -88,9 +89,17 @@ jobs:
           python-version: "3.9"
       - name: Build, test, jar
         run: java java/Build.java
+      - name: The launch scripts parse (POSIX sh, and bash 3.2 on macOS)
+        if: ${{ matrix.os != 'windows-latest' }}
+        run: sh -n launchers/moddy-friends.sh && bash -n launchers/moddy-friends.sh && sh -n "launchers/Moddy Friends.command"
       - uses: actions/upload-artifact@v4
         if: ${{ matrix.os == 'ubuntu-24.04' }}
         with:
           name: moddy-friends-jar
           path: java/build/moddy-friends.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4   # every screen of the window, painted headless by ShotsTest
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: java/build/shots/
           if-no-files-found: error

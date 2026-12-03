@@ -9,6 +9,9 @@ public interface Feedback {
     /** {@code done} of {@code total} units (bytes or files) of the step {@code label}; total 0 = unknown. */
     default void progress(String label, long done, long total) {}
 
+    /** File {@code name} is in hand and checked (downloaded, from the cache, or already in place). */
+    default void fileDone(String name) {}
+
     /** Throws {@link Refuse.Cancelled} once the player has pressed Cancel. */
     default void checkCancel() {}
 
