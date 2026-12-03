@@ -117,7 +117,16 @@ public final class T {
         List<String> cmd = new ArrayList<>();
         cmd.add(python());
         cmd.add("-I");
-        cmd.addAll(List.of(args));
+        List<String> rest = new ArrayList<>(List.of(args));
+        Path script = null;
+        if (!rest.isEmpty() && rest.get(0).equals("-c")) {
+            // a multi-line -c script does not survive Windows' argument quoting: run it from a file
+            script = Files.createTempFile("moddy-friends-test-", ".py");
+            Files.writeString(script, rest.get(1), StandardCharsets.UTF_8);
+            rest.set(0, script.toString());
+            rest.remove(1);
+        }
+        cmd.addAll(rest);
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(root().toFile()).redirectErrorStream(true);
         pb.environment().put("PYTHONIOENCODING", "utf-8");
         pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
@@ -134,6 +143,7 @@ public final class T {
         p.getInputStream().transferTo(out);
         p.waitFor(300, TimeUnit.SECONDS);
         w.join();
+        if (script != null) Files.deleteIfExists(script);
         return new Object[]{p.exitValue(), out.toString(StandardCharsets.UTF_8)};
     }
 }

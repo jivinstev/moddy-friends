@@ -15,7 +15,7 @@ import java.util.TreeMap;
  * <p>Values: {@code Map<String,Object>} (a {@link LinkedHashMap}, in file order), {@code List<Object>}, {@code String},
  * {@code Long} (or {@code BigInteger} past a long), {@code Double}, {@code Boolean} and {@code null}. Like Python's reader
  * it accepts {@code NaN}, {@code Infinity} and {@code -Infinity}, refuses raw control characters in strings and anything
- * after the value, and gives up past a nesting depth of 1000 (where Python's recursion limit stops it).
+ * after the value, and refuses nesting deeper than 200 (Python stops near 1000; nothing this installer reads is past 6).
  */
 public final class Json {
     private Json() {}
@@ -36,7 +36,7 @@ public final class Json {
         }
     }
 
-    public static final int MAX_DEPTH = 1000;
+    public static final int MAX_DEPTH = 200;          // ours are 6 deep; a deeper document is refused, never a stack overflow
 
     public static Object parse(String text) {
         return parse(text, false);

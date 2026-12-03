@@ -251,7 +251,8 @@ public final class Bundle {
             public String read(String id) {
                 Path p = dir.resolve(id + ".json");
                 try {
-                    return Files.isRegularFile(p) ? Files.readString(p, StandardCharsets.UTF_8) : null;
+                    // universal newlines, as Python's read_text: a checkout with core.autocrlf gives \r\n
+                    return Files.isRegularFile(p) ? Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n") : null;
                 } catch (IOException e) {
                     throw new Refuse.BadBundle("bundle " + id + ": " + e.getMessage());
                 }
@@ -290,7 +291,7 @@ public final class Bundle {
 
     private static String resource(String name) {
         try (InputStream in = Bundle.class.getResourceAsStream("/bundles/" + name)) {
-            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
             return null;
         }

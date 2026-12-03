@@ -22,7 +22,8 @@ public class BundleTest extends T.Fixture {
         T.check(!s.ids().isEmpty(), "bundles committed");
         for (String id : s.ids()) {
             Map<String, Object> b = Bundle.loadLocal(id, s);
-            T.eq(Files.readString(T.root().resolve("bundles").resolve(id + ".json"), StandardCharsets.UTF_8), Bundle.dumps(b), id);
+            T.eq(Files.readString(T.root().resolve("bundles").resolve(id + ".json"), StandardCharsets.UTF_8).replace("\r\n", "\n"),
+                    Bundle.dumps(b), id);
             T.check(Bundle.supports(b, "1.21.8"), "1.21.8 in " + id);
         }
         Map<String, Object> newest = Bundle.newestLocal(s);
