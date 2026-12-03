@@ -1,5 +1,5 @@
 """Fixtures shared by the tests: fake mod jars, a fake bundle that pins them, a fake network, fake instances."""
-import hashlib, io, json, pathlib, sqlite3, sys, tempfile, unittest, zipfile
+import hashlib, io, json, pathlib, sqlite3, sys, tempfile, unittest, urllib.parse, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -32,6 +32,9 @@ class World:
         self.calls = []
         self.accounts = {"exampleplayer": {"id": UUID, "name": "ExamplePlayer"}}
         self.mojang_down = False
+        self.mr_versions = {}           # Modrinth: version id -> version object
+        self.mr_projects = {}           # project id -> project object
+        self.modrinth_down = False
         mods, versions = {}, {}
         for mc, neo, moddy in (("1.21.1", "21.1.268", None), ("1.21.8", "21.8.57", ("1.0.9", "1.0.16")),
                                ("26.3", "26.3.0.117", ("1.0.9", None))):
@@ -74,6 +77,40 @@ class World:
         self.blobs[url] = data
         return {"version": ver, "tag": tag, "asset": asset, "url": url, "sha256": hashlib.sha256(data).hexdigest(),
                 "size": len(data), "sha256_source": "github-digest"}
+
+    def add_mod(self, n, modid, mc="1.21.8", title=None, client_side="required", loaders=("neoforge",),
+                display=None, deps=(), filename=None):
+        """A mod on the fake Modrinth: project PRJ<n>, version VER<n> (both 8 characters), one primary file. -> the
+        jar's bytes (also at its CDN URL)."""
+        pid, vid = f"PRJ{n:05d}", f"VER{n:05d}"
+        data = jar(modid, f'displayName="{display}"\n' if display else "")
+        name = filename or f"{modid}-{n}.jar"
+        url = f"https://cdn.modrinth.com/data/{pid}/versions/{vid}/{urllib.parse.quote(name)}"
+        self.blobs[url] = data
+        self.mr_projects[pid] = {"id": pid, "title": title or modid.title(), "client_side": client_side}
+        self.mr_versions[vid] = {"id": vid, "project_id": pid, "name": f"{modid} 1.0", "loaders": list(loaders),
+                                 "game_versions": [mc], "dependencies": [dict(d) for d in deps],
+                                 "files": [{"url": url, "filename": name, "primary": True, "size": len(data),
+                                            "hashes": {"sha512": hashlib.sha512(data).hexdigest(),
+                                                       "sha1": hashlib.sha1(data).hexdigest()}}]}
+        return data
+
+    def modrinth(self, path, body=None):
+        self.calls.append("modrinth:" + path.split("?")[0])
+        if self.modrinth_down:
+            raise OSError("api.modrinth.com unreachable")
+        if path == "version_files":
+            assert body["algorithm"] == "sha512"
+            out = {}
+            for v in self.mr_versions.values():
+                for f in v["files"]:
+                    if f["hashes"]["sha512"] in body["hashes"]:
+                        out[f["hashes"]["sha512"]] = json.loads(json.dumps(v))
+            return out
+        base, _, q = path.partition("?ids=")
+        ids = json.loads(urllib.parse.unquote(q))
+        src = {"versions": self.mr_versions, "projects": self.mr_projects}[base]
+        return [json.loads(json.dumps(src[i])) for i in ids if i in src]
 
     # the Net interface
     def get(self, url, headers=None):

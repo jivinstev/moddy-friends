@@ -33,6 +33,9 @@ class FileNet:
     def github_releases(self, repo):
         return []
 
+    def modrinth(self, path, body=None):
+        return {} if path == "version_files" else []      # Modrinth knows none of the fixtures' jars
+
     def mojang_profile(self, name):
         return self.fx["accounts"].get(name.lower())
 

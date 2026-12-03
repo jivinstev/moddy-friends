@@ -7,7 +7,7 @@ player-install). Never launches the game, never handles an account token, never 
 """
 import hashlib, os, pathlib, re
 
-from . import bundle as B, instances as I, invite as V, state as S
+from . import bundle as B, instances as I, invite as V, modrinth as M, state as S
 from .mmvu import FM, IP, PI, RI
 
 Refuse = PI.Refuse
@@ -56,30 +56,40 @@ def fetch_checked(net, spec):
     data = net.get(spec["url"])
     got = hashlib.new(spec["algo"], data).hexdigest()
     if got != spec["hash"]:
-        raise Refuse(f"{spec['name']}: its {spec['algo']} does not match the bundle's pin -- nothing was written")
+        pin = "the one Modrinth gives" if spec.get("optional") else "the bundle's pin"
+        raise Refuse(f"{spec['name']}: its {spec['algo']} does not match {pin} -- nothing was written")
     return data
 
 
 def install_files(game_dir, specs, net, log=print, prev=None):
     """Every jar of `specs` into <game_dir>/mods: all downloaded and checked first, then placed by the vendored
     player-install `place` (a jar already there byte for byte is left alone; a jar with one of the same mod ids is
-    moved to mods-replaced/). -> (the state file's `files`, the jars moved to mods-replaced/: `replaced`)."""
+    moved to mods-replaced/). A spec marked `optional` (one of the host's other mods, F12) that cannot be downloaded,
+    checked or read is skipped with a line, never the whole install. -> (the state file's `files`, the jars moved to
+    mods-replaced/: `replaced`)."""
     mods = pathlib.Path(game_dir) / "mods"
     was_ours = {f["name"] for f in (prev or {}).get("files", []) if f.get("ours", True)}
     data, jars, files = {}, [], []
     for s in specs:
         dest = mods / s["name"]
         present = dest.is_file() and RI.sha_file(dest, s["algo"]) == s["hash"]
-        if present:
-            blob = dest.read_bytes()
-        else:
-            log(f"  downloading {s['name']}")
-            blob = fetch_checked(net, s)
-        sha256 = hashlib.sha256(blob).hexdigest()
         try:
-            modids = sorted(IP.jar_modids(blob))
-        except Exception:
-            raise Refuse(f"{s['name']}: not a readable mod jar -- nothing was written")
+            if present:
+                blob = dest.read_bytes()
+            else:
+                log(f"  downloading {s['name']}")
+                blob = fetch_checked(net, s)
+            sha256 = hashlib.sha256(blob).hexdigest()
+            try:
+                modids = sorted(IP.jar_modids(blob))
+            except Exception:
+                raise Refuse(f"{s['name']}: not a readable mod jar -- nothing was written")
+        except (OSError, Refuse) as e:
+            if not s.get("optional"):
+                raise
+            why = str(e).replace(" -- nothing was written", "")
+            log(f"  skipped {s['name']}: {why[len(s['name']) + 2:] if why.startswith(s['name'] + ': ') else why}")
+            continue
         data[s["name"]] = blob
         jars.append({"name": s["name"], "sha256": sha256, "modids": modids})
         ours = s.get("ours", (not present) or s["name"] in was_ours)
@@ -218,6 +228,22 @@ def host_name(net, name, ask):
     return {"name": canon, "uuid": uid}
 
 
+def share_mods(game, net, mc, b, specs, installed=None):
+    """The host's other mods (F12): M.snapshot of `game`'s mods/ less ours. `installed`: the state's files after an
+    install (their jars' mod ids are excluded too); before one (a dry run), only the names `specs` will use and Moddy's
+    own mod id are known."""
+    mods = pathlib.Path(game) / "mods"
+    names = {s["name"] for s in specs}
+    modids = {"moddingfromamod"}
+    for f in installed or []:
+        names.add(f["name"])
+        try:
+            modids |= set(IP.jar_modids((mods / f["name"]).read_bytes()))
+        except Exception:
+            pass
+    return M.snapshot(mods, net, mc, names, modids, M.bundle_projects(b, mc))
+
+
 def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     b = load_bundle(net, a.bundle, bundle_dir)
     inst = pick_instance(a, ask, log, roots, b)
@@ -258,11 +284,17 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     for s in specs:
         log(f"  {s['name']}")
     log(f"  into {game / 'mods'} (other jars stay; an older copy of one of these is moved to mods-replaced/)")
+    log("  then your other mods are looked up on Modrinth, so your friends get them too")
     if inst["neoforge"] != v["neoforge"]:
         log(f"  your instance runs NeoForge {inst['neoforge']}; your friends get {v['neoforge']} (the bundle's). If the "
             "game refuses to start, update NeoForge in your launcher to that version.")
-    code = V.encode({"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds})
+    inv = {"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds}
     if a.dry_run:
+        shared = share_mods(game, net, mc, b, specs)
+        code = V.encode({**inv, "mods": [c["id"] for c in shared["shared"]]})
+        log("")
+        for line in M.host_lines(shared, mc):
+            log(line)
         log("")
         log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):")
         log(f"  {V.link(code)}")
@@ -273,9 +305,17 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     files, replaced = install_files(game, specs, net, log, prev)
     stale = [f for f in (prev or {}).get("files", []) if f.get("ours", True) and f["name"] not in {x["name"] for x in files}]
     move_out(game, stale, log)
+    shared = share_mods(game, net, mc, b, specs, files)
+    mods = [c["id"] for c in shared["shared"]]
+    code = V.encode({**inv, "mods": mods})
     S.write(game, {"role": "host", "bundle": b["id"], "mc": mc, "neoforge": v["neoforge"], "host": who,
-                   "moddy": moddy, "worlds": worlds, "profile": inst.get("profile"), "files": files,
+                   "moddy": moddy, "worlds": worlds, "mods": mods,
+                   "mod_notes": {c["id"]: c["note"] for c in shared["shared"] if c.get("note")},
+                   "profile": inst.get("profile"), "files": files,
                    "replaced": merge_replaced(prev, replaced)})
+    log("")
+    for line in M.host_lines(shared, mc):
+        log(line)
     log("")
     log("Done. Your invitation link:")
     log(f"  {V.link(code)}")
@@ -318,12 +358,23 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
         raise Refuse(f"{d} belongs to another invitation -- refusing to touch it")
     specs = file_specs(b, inv["mc"], inv["moddy"], inv["worlds"])
     hn = inv["host"]["name"]
+    extra = M.resolve(inv.get("mods") or [], net, inv["mc"], b, {s["name"] for s in specs}, prev, hn)
+    specs += extra["specs"]
     log("")
     log(f"Invitation from {hn}: Minecraft {inv['mc']}, NeoForge {inv['neo']}, bundle {b['id']}"
         + (" (already installed: this run repairs it)" if prev else ""))
     for s in specs:
         log(f"  {s['name']}")
     log(f"  into a new launcher profile \"{target['name']}\", game folder {d}")
+    if inv.get("mods"):
+        n = len(extra["specs"])
+        log(f"{hn}'s other mods: {n} of {len(inv['mods'])} from Modrinth" + (":" if n else "."))
+        for s in extra["specs"]:
+            log(f"  + {M.with_note(s['title'], s.get('note'))}")
+    for line in extra["skipped"]:
+        log(f"NOTE: {line}")
+    for line in extra["deps"]:
+        log(f"NOTE: {line}")
     if inv["moddy"] is None:
         log("NOTE: " + no_moddy_line(inv["mc"]) if not (b["versions"][inv["mc"]].get("moddy") or {}).get("release")
             else f"NOTE: {hn} plays without Moddy, so this install has none.")
@@ -341,7 +392,9 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
     move_out(d, stale, log)
     PI.add_profile(mcdir, target, vid, inv["mc"], False, log)
     S.write(d, {"role": "guest", "bundle": b["id"], "mc": inv["mc"], "neoforge": inv["neo"], "host": inv["host"],
-                "moddy": inv["moddy"], "worlds": inv["worlds"], "profile": target["profile"], "files": files,
+                "moddy": inv["moddy"], "worlds": inv["worlds"], "mods": inv.get("mods") or [],
+                "mod_notes": {s["key"][len(M.KEY):]: s["note"] for s in extra["specs"] if s.get("note")},
+                "profile": target["profile"], "files": files,
                 "replaced": merge_replaced(prev, replaced)})
     log("")
     log("Done. Next:")

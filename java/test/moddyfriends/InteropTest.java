@@ -20,6 +20,11 @@ public class InteropTest extends Case {
     public void setUp() throws Exception {
         super.setUp();
         T.python();
+        writeFixtures();
+    }
+
+    /** The fixtures friends.py reads: every blob of the fake world, the accounts, the bundles, the launcher roots. */
+    void writeFixtures() throws Exception {
         Path blobs = tmp.resolve("blobs");
         Files.createDirectories(blobs);
         Map<String, Object> files = Json.obj();
@@ -122,5 +127,21 @@ public class InteropTest extends Case {
         T.contains(out(), "already installed: this run repairs it");
         T.check(Files.isRegularFile(d.resolve("mods/essential-1.21.8.jar")), "and Java's join repairs it back");
         T.contains(python(0, "uninstall", "--instance", d.toString(), "--yes"), "The launcher profile stays");
+    }
+
+    /** A guest with the host's other mods (F12), made by Java: Python repairs a shared mod and uninstalls them all. */
+    public void testAGuestsSharedModsAreRepairedAndUninstalledByPython() throws Exception {
+        w.addMod(1, "sodium");
+        w.addMod(2, "jei");
+        writeFixtures();
+        Files.writeString(mc.resolve("launcher_profiles.json"), "{\"profiles\": {}, \"settings\": {}, \"version\": 3}");
+        T.eq(0, cli("join", w.code("mods", List.of("VER00001", "VER00002")), "--yes", "--minecraft-dir", mc.toString()));
+        Path d = mc.resolve("instances/moddy-friends-exampleplayer-1.21.8");
+        Files.delete(d.resolve("mods/jei-2.jar"));
+        T.contains(python(0, "repair", "--instance", d.toString(), "--yes"), "jei-2.jar");
+        T.check(Files.isRegularFile(d.resolve("mods/jei-2.jar")), "Python put the shared mod back");
+        python(0, "uninstall", "--instance", d.toString(), "--yes");
+        T.check(Files.isRegularFile(d.resolve("mods-removed-moddy-friends/sodium-1.jar")), "and moved it out on uninstall");
+        T.eq(List.of(), Case.names(d.resolve("mods")));
     }
 }

@@ -18,8 +18,19 @@ game, never handles an account token and runs nothing in the background.
   the Modrinth App, CurseForge), adds the pinned mods for that instance's Minecraft version to its `mods/` folder
   (other mods stay; an older copy of one of these mods is moved to `mods-replaced/`), looks up the host's Java name,
   and prints an invitation link.
+- **The host's other mods come too** ("Keep your mods", F12): after installing, `host` looks up the instance's other
+  enabled mods on Modrinth by their sha512 (one request; nothing is uploaded) and puts the ones Modrinth has as
+  NeoForge files into the link, by their Modrinth version ids (a file Modrinth lists for another Minecraft version is
+  shared all the same, since the host runs it on this one, and marked "listed for ..."). Server-only mods stay with the
+  host, and a shared mod's required dependency that is not shared is named to the host.
+  A mod Modrinth does not have (a CurseForge-only mod, a homemade one) cannot be shared this way, and `host` lists those
+  by name: the friends add them themselves.
 - **A friend** runs `join <code>`: it makes a new, separate Minecraft Launcher profile "Play with <host>", with its own
-  game folder, the same Minecraft and NeoForge versions and the same mods. Running it again repairs it.
+  game folder, the same Minecraft and NeoForge versions and the same mods, the host's other mods included (each from
+  cdn.modrinth.com, checked against Modrinth's sha512; one that is gone or does not fit is skipped with a line, never the
+  whole join). Running it again repairs it. When the host's mods change, the host runs `host` again for a new link and
+  the friend runs `join` with it: what is new is added, and a shared mod no longer listed moves to
+  `mods-removed-moddy-friends/`.
 - Then both open the game, and the host invites the friend in Essential.
 
 ## Commands
@@ -36,7 +47,7 @@ python3 friends.py invite --decode <code or link>
   reason, naming the ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs and
   prints the link. `--dry-run` prints the link it would produce, labelled as a dry run, and writes nothing.
   `--worlds` adds Moddy Worlds (they need Moddy); `--no-moddy` leaves Moddy out.
-- `join`: checks the invitation strictly (format v1, `docs/DECISIONS.md`) and against its bundle before downloading
+- `join`: checks the invitation strictly (formats v1 and v2, `docs/DECISIONS.md`) and against its bundle before downloading
   anything, installs Minecraft's files, the Launcher's Java and NeoForge (headless, with NeoForge's own installer),
   the mods, and the profile. Close the Minecraft Launcher first: it rewrites its profiles file.
 - `repair` puts back any file this installer installed that is missing or changed; `uninstall` moves them to
@@ -135,7 +146,7 @@ What differs from the Python tool, on purpose:
   or `%LOCALAPPDATA%\moddy-friends\cache`; `MODDY_FRIENDS_CACHE` to move it). A cached file is checked again before
   it is used, and a file is never written anywhere before its hash matches.
 - **Only known hosts are reached**, over HTTPS: GitHub (the API, release downloads and the hosts they redirect to),
-  `cdn.modrinth.com`, Mojang's hosts (`api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net`,
+  `cdn.modrinth.com` and `api.modrinth.com` (the host's other mods), Mojang's hosts (`api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net`,
   `piston-meta`/`piston-data.mojang.com`, `launchermeta`/`launcher.mojang.com`, `resources.download.minecraft.net`,
   `libraries.minecraft.net`) and `maven.neoforged.net`. Anything else, a redirect included, is refused before a
   connection is made.
@@ -195,6 +206,10 @@ guessed.
 
 ## Known gaps
 
+- **Mods only on CurseForge are not shared** (F12): finding a jar on CurseForge needs an API key players do not have,
+  and there is no server to send one through. `host` names those mods, and the friends add them by hand.
+- **The website's join page reads v1 codes of up to 1024 characters**; a v2 code (a host with other mods) is longer and
+  carries `mods`. Until the page is updated, a v2 link opened there needs the installer itself (`join <link>`).
 - **Moddy Worlds' full/pre-release status is `unknown` in `2026-12-02.1` and `2026-12-02.2`**: the session that pinned it could reach
   neither GitHub's API nor the release pages for Moddy-Worlds, so their sha256s were computed from the downloaded jars
   and their status left unknown. `host --worlds` still installs them (they are asked for by name) and says so; Moddy

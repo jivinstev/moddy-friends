@@ -6,19 +6,20 @@ Each row: the question, the current recommendation, and its state (OPEN = waitin
 |---|---|---|---|
 | F1 | Who is it for? | Anyone. For a young child, the parent decides and runs the installer. No age gate; the pages link to each third-party mod's terms and privacy policy, and the setup guide says how a parent allows multiplayer for a child Microsoft account. | TAKEN (decided 2026-12-02) |
 | F2 | Transport | Essential (friends, invites and relayed voice in one mod); e4mc only as the fallback if Essential fails the spike. | TAKEN (decided 2026-12-02) |
-| F3 | Mod sync in V1 | The invitation pins the shared set (a bundle id plus the host's Moddy version) and the guest installer installs exactly that. AutoModpack is added once the spike proves it works through Essential's relay, labelled beta. | TAKEN (decided 2026-12-02) |
+| F3 | Mod sync in V1 | The invitation pins the shared set (a bundle id plus the host's Moddy version) and the guest installer installs exactly that. AutoModpack is added once the spike proves it works through Essential's relay, labelled beta. (Superseded by F12: AutoModpack cannot work through Essential's relay; the host's other mods go through Modrinth instead.) | TAKEN (decided 2026-12-02) |
 | F4 | Guest launcher | The official Minecraft Launcher: a new isolated profile per host, as mc-mod-version-upgrade's player installer already makes. | TAKEN (decided 2026-12-02) |
 | F5 | Moddy's resource pack is pushed to guests from 127.0.0.1 and is required | Fix in Moddy itself: a guest that has the mod is not pushed the pack; a world opened to LAN advertises a reachable address. | TAKEN (decided 2026-12-02), in progress |
 | F6 | Moddy by default | On by default for the host; guests follow the host's exact version; Moddy Worlds opt-in. Moddy is installed from its **GitHub releases** (Modrinth approval may take months): the newest full release for the Minecraft version, so a current release is promoted on GitHub after this week's version round succeeds. | TAKEN (decided 2026-12-02) |
 | F7 | Where the code lives | This repository: bundle pins, invitation format, host/join/repair. mc-mod-version-upgrade: only generic improvements, if any (it names no mod). Moddy: the F5 fix. The website: the landing pages. | TAKEN (2026-12-02: a separate repository) |
 | F8 | Licence of this repository | MIT, matching mc-mod-version-upgrade whose installer code it reuses. | TAKEN (decided 2026-12-02) |
+| F12 | "Keep your mods" (#3): do friends get the host's other mods, beyond the pinned set? | **Yes, through Modrinth, without AutoModpack.** AutoModpack opens a second connection to the address the player joined, and Essential's tunnel carries one connection to a name that is not in DNS (#3's evidence), so it cannot work through Essential. Instead `host` hashes the instance's other enabled jars (sha512) and looks them up in one `POST /v2/version_files`; each one whose jar matches a Modrinth file hash for hash, in a version whose loaders include NeoForge, and not server-only (`client_side: "unsupported"`), goes into the invitation by its Modrinth version id (v2). The version's `game_versions` does not decide it (owner, 2026-12-03): the host already runs that exact file on this Minecraft, and the friend gets the identical file, checked by hash; when Modrinth's listing does not name the host's Minecraft, the host's list and both state files say so ("listed for 1.21.6", `mod_notes`). A shared mod's required dependency that is neither shared nor in the bundle is named to the host. The rest (CurseForge-only, homemade) are listed for the host by name: there is no server, and CurseForge needs an API key. Nothing is uploaded. `join` resolves the ids in one `GET /v2/versions`, installs each version's primary file from cdn.modrinth.com checked against Modrinth's sha512 (the same rule: refused for a loader that is not NeoForge or a hash mismatch, never for `game_versions` alone), skips one that is gone or refused with a line, reports a required dependency that is neither listed nor in the bundle and never adds it, and records every file in the state file. A host's change means a new link; the friend's next `join` adds the new and moves what is no longer listed to `mods-removed-moddy-friends/`. | TAKEN (2026-12-03) |
 | F9 | Minecraft versions | **Every version where the multiplayer mods all have NeoForge builds**, resolved from Modrinth, not a fixed list. On 2026-12-02: 1.21.1, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 (1.21.10, 26.1 and 26.1.1 have no Essential build). Moddy is offered where it has a release for that version; on a version without one (1.21.1) the installer says plainly that Moddy is not available there and friend play still works. | TAKEN (decided 2026-12-02) |
 | F11 | Code signing | Deferred: unsigned releases, with the SmartScreen/Gatekeeper workaround in the release notes and on the site; revisit before a wide launch (options: Azure Trusted Signing for Windows, an Apple Developer account plus notarization for macOS) | TAKEN (2026-12-03) |
 
-## Invitation format (v1)
+## Invitation format (v1, and v2 since F12)
 
 `https://www.moddythewishwatch.com/friends/join#i=<code>`, where `<code>` is the unpadded base64url encoding of a UTF-8
-JSON object, at most 1024 characters. The installer takes the same code: `join <code>`.
+JSON object, at most 1024 characters for v1. The installer takes the same code: `join <code>`. v2 is below.
 
 ```json
 {"v": 1,
@@ -40,6 +41,28 @@ JSON object, at most 1024 characters. The installer takes the same code: `join <
 | `bundle` | `^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$`; a bundle published in this repository's releases |
 | `moddy` | `null` or `^[0-9]+\.[0-9]+\.[0-9]+$`; a Moddy release that exists for `mc` |
 | `worlds` | a subset of `["isle", "arena"]`; empty unless `moddy` is set |
+
+### v2 (F12, 2026-12-03)
+
+v1's fields with `"v": 2`, plus `mods`: the host's other mods, as Modrinth version ids. The whole code is at most 8192
+characters. It is not compressed: the largest v2 code (300 ids, a 16-letter name, both worlds) is about 4,700
+characters, so plain base64url JSON fits, and both installers keep one strict decoder.
+
+```json
+{"v": 2, "host": {...}, "mc": "1.21.8", "neo": "21.8.57", "bundle": "2026-12-02.2", "moddy": "1.0.17", "worlds": [],
+ "mods": ["AANobbMI", "P7dR8mSH", "hmsBwSPX"]}
+```
+
+| field | rule |
+|---|---|
+| `v` | `1` or `2`; anything else is refused with "this invitation needs a newer installer" (so a v1-only installer refuses a v2 code that way) |
+| `mods` | v2 only, required: a list of 1 to 300 strings, each `^[A-Za-z0-9]{8}$`, no repeats, in sorted (codepoint) order; anything else is refused. A v1 invitation has no mods (a `mods` field in a v1 code is ignored, as any unknown field is) |
+| length | a v1 code at most 1024 characters, a v2 code at most 8192 |
+
+A host with no other mods to share gets a v1 code, which every installer and the current website read. The ids are not
+URLs: `join` turns each into a download only through Modrinth's API, and downloads only from cdn.modrinth.com.
+`tests/fixtures/invites.json` holds codes and the answers both installers must give (`tests/test_invite.py`,
+`InviteTest.java`).
 
 Unknown fields are ignored. Nothing in an invitation is a URL, a path or a command: every download comes from a
 provider the bundle names (Modrinth's CDN, or a GitHub release asset of a repository the bundle names), checked

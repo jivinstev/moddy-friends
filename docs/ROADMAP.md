@@ -18,6 +18,15 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
 - Two-client LAN tests (`tests/e2e/lan/`): Moddy's pack before and after the fix; voice chat both ways by tone detection; AutoModpack's sync on LAN and the connections it opens; and a reading of Essential's source, which predicts AutoModpack fails through Essential (#3).
 - The website pages: only the visitor's own command, the versions as two short lists, "Why not my version?" (live behind "Coming soon").
 
+## Keep your mods (#3: F12 done, the issue stays open)
+- F12: friends get the host's other mods through Modrinth, without AutoModpack (which cannot work through Essential's
+  relay). `host` looks the instance's other mods up by hash and puts their Modrinth version ids in a v2 invitation;
+  `join` installs them from cdn.modrinth.com, checked by hash. Both installers, at parity, and the window's Host 4 and
+  Join 2 screens.
+- Limits: a mod only on CurseForge (or homemade) cannot be shared: `host` names it and the friends add it by hand.
+  A change to the host's mods needs a new link and a new `join`; there is no live sync.
+- Left: the website's join page accepting v2 codes (up to 8192 characters) and showing the mods count.
+
 ## The Java installer (#2)
 - PR A: the core in Java (`java/`), at parity with `friends.py`: the same commands, rules and state file, tested
   against the Python tool on Linux, macOS and Windows, and run for real on Linux (`host` into a CurseForge layout,
@@ -42,11 +51,11 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
    - hosts get Moddy 1.0.9;
    - Moddy Worlds on 1.21.8 is refused, because the pinned Worlds need Moddy 1.0.12 or newer.
 2. Re-pin the bundle after that promotion.
-3. The two-machine test through Essential: hosting, invites and voice across two networks; AutoModpack if #3 goes ahead. It needs two signed-in Microsoft accounts, so it cannot run in a VM.
+3. The two-machine test through Essential: hosting, invites and voice across two networks, and a v2 link with the host's other mods. It needs two signed-in Microsoft accounts, so it cannot run in a VM.
 4. Promote the first pre-release (`v0.1.0`, built by `.github/workflows/release.yml`) to a full release at launch, so
    `releases/latest/download/...` reaches it. Then the website pages go live, with a download button per OS.
 5. #2: what is left above; code signing is deferred (F11), revisited before a wide launch.
-6. #3: AutoModpack, to keep any modpack in sync, decided on the LAN and source-reading evidence.
+6. #3 stays open for what F12 cannot share (mods not on Modrinth): AutoModpack, or a companion mod.
 
 ## Known limits
 - Instances managed by CurseForge or the Modrinth App can lose the added mods when the launcher updates the pack. Running `host` again (or `repair`) puts them back.

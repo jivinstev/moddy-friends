@@ -47,6 +47,7 @@ import moddyfriends.Instances;
 import moddyfriends.Invite;
 import moddyfriends.JavaFinder;
 import moddyfriends.Json;
+import moddyfriends.Modrinth;
 import moddyfriends.Net;
 import moddyfriends.Refuse;
 import moddyfriends.Skins;
@@ -538,6 +539,7 @@ public final class App {
         progress = new Progress(cancel);
         progress.task("check", Mark.DONE, "Checked " + chosen.name + ": Minecraft " + chosen.mc + ", NeoForge " + chosen.neoforge);
         for (Core.Spec s : hostPlan.specs) progress.file(s.name, display(hostPlan.bundle, hostPlan.mc, s), shortName(s), s.size);
+        progress.task(Core.SHARE_TASK, Mark.TODO, "Look up your other mods on Modrinth");
         progress.task("link", Mark.TODO, "Make your invitation link");
         progress.into(b);
         b.add(body("Your worlds, settings and other mods are not touched. Only these files are added, and Fix my setup can put "
@@ -552,6 +554,7 @@ public final class App {
 
     /** "Essential 1.5.2", "Simple Voice Chat 2.6.22", "Moddy the Wish Watch 1.0.9", "Moddy Worlds: the Isle". */
     static String display(Map<String, Object> b, String mc, Core.Spec s) {
+        if (s.title != null) return s.title;
         if (s.key == null) return s.name;
         if (s.key.equals("moddy")) {
             java.util.regex.Matcher m = Core.MODDY_JAR.matcher(s.name);
@@ -570,6 +573,7 @@ public final class App {
     }
 
     static String shortName(Core.Spec s) {
+        if (s.title != null) return s.title;
         if (s.key == null) return s.name;
         if (s.key.equals("moddy")) return "Moddy";
         if (s.key.startsWith("worlds-")) return "Moddy Worlds";
@@ -582,7 +586,9 @@ public final class App {
         Btn done = new Btn("Done", true, KeyEvent.VK_D, e -> show(START));
         Column b = frame(p, rail(HOST_STEPS, 3, false), null, done);
         b.add(h1("You're ready to host"));
-        b.add(body("Send this link to your friends. It shows them how to set up a game that matches yours.", 14f));
+        b.add(body(hostPlan.shared.shared.isEmpty() && hostPlan.shared.unshared.isEmpty() && hostPlan.shared.error == null
+                ? "Send this link to your friends. It shows them how to set up a game that matches yours."
+                : "Send this link to your friends: it sets up a game that matches yours.", 14f));
         Row r = new Row(8);
         JTextField link = field(hostPlan.link(), 13f, true);
         link.setEditable(false);
@@ -604,6 +610,7 @@ public final class App {
         r.add(r.grow(link));
         r.add(copy);
         b.add(r);
+        sharedMods(b, hostPlan.shared, chosen.mc);
         Column then = new Column(10, new Insets(4, 0, 0, 0));
         then.add(label("Then"));
         then.add(numbered(1, List.of(plain("Open your launcher and play " + chosen.name + "."))));
@@ -614,6 +621,46 @@ public final class App {
         b.add(then);
         p.putClientProperty("copy", copy);
         firstFocus.put(HOST_DONE, copy);
+    }
+
+    /** Host 4's words about the host's other mods (F12): how many friends get, and the ones they add themselves. */
+    void sharedMods(Column b, moddyfriends.Modrinth.Snapshot sh, String mc) {
+        if (sh.error != null) {
+            b.add(markBox(Mark.WARN, WARN_TINT, null, new Text("Modrinth could not be reached, so your other mods are not in "
+                    + "this link (your friends get the friend-play mods only). Host again later to add them.", 13f, INK, false, 1.5f)));
+            return;
+        }
+        int n = sh.shared.size();
+        if (n > 0) b.add(new MarkLine(Mark.DONE, "Your friends get your " + n + " other mod" + (n != 1 ? "s" : "") + " too", 14f));
+        List<String> lines = new ArrayList<>();
+        String[][] groups = {{moddyfriends.Modrinth.NOT_FOUND, "aren't on Modrinth", "isn't on Modrinth"},
+                {moddyfriends.Modrinth.NOT_FOR, "aren't on Modrinth as NeoForge mods", "isn't on Modrinth as a NeoForge mod"},
+                {moddyfriends.Modrinth.TOO_MANY, "are past the " + Invite.MAX_MODS + " a link can carry",
+                        "is past the " + Invite.MAX_MODS + " a link can carry"}};
+        for (String[] g : groups) {
+            List<String> l = sh.labels(g[0]);
+            if (l.isEmpty()) continue;
+            int k = l.size();
+            lines.add((k != 1 ? "These " + k + " mods " + g[1] : "This mod " + g[2]) + ", so your friends need to add "
+                    + (k != 1 ? "them" : "it") + " themselves: " + names(l, 6) + ".");
+        }
+        if (sh.deps.size() == 1)
+            lines.add(sh.deps.get(0)[0] + " needs " + sh.deps.get(0)[1] + ", which isn't in your link.");
+        else if (!sh.deps.isEmpty()) {
+            List<String> l = new ArrayList<>();
+            for (String[] d : sh.deps) l.add(d[0] + " needs " + d[1]);
+            lines.add("Not in your link, but needed: " + names(l, 3) + ".");
+        }
+        if (lines.isEmpty()) return;
+        Column t = new Column(4, new Insets(0, 0, 0, 0));
+        for (String line : lines) t.add(new Text(line, 13f, INK, false, 1.45f));
+        b.add(markBox(Mark.WARN, WARN_TINT, null, t));
+    }
+
+    /** "A, B, C and 4 more". */
+    static String names(List<String> l, int most) {
+        if (l.size() <= most) return String.join(", ", l);
+        return String.join(", ", l.subList(0, most)) + " and " + (l.size() - most) + " more";
     }
 
     // ── Join 1: paste the link ────────────────────────────────────────────────────────────────────────────────────
@@ -654,6 +701,7 @@ public final class App {
         }
         Work w = new Work(null, () -> {
             joinPlan = Core.planJoin(pasted, mcdir, net, ctx);
+            showExtra = false;
             joinFace = Skins.face(net, joinPlan.inv.hostUuid);
         }, () -> show(JOIN_CHECK));
         w.onRefuse = m -> {
@@ -700,12 +748,14 @@ public final class App {
         b.add(who);
         Column items = new Column(7, new Insets(0, 0, 0, 0));
         for (Core.Spec s : joinPlan.specs) {
+            if (s.optional) continue;
             String d = display(joinPlan.bundle, inv.mc, s);
             String what = "essential".equals(s.key) ? ": friends, invites and the connection"
                     : "voicechat".equals(s.key) ? ": talk while you play" : "";
             items.add(new MarkLine(Mark.DONE, d + what, 14f));
         }
         b.add(items);
+        if (!inv.mods.isEmpty()) extraMods(b, items);
         if (inv.moddy == null)
             b.add(body(Json.truthy(Json.mapOrEmpty(Bundle.version(joinPlan.bundle, inv.mc), "moddy").get("release"))
                     ? inv.hostName + " plays without Moddy, so this install has none." : Core.noModdyLine(inv.mc), 12.5f));
@@ -718,6 +768,43 @@ public final class App {
         b.add(note);
         firstFocus.put(JOIN_CHECK, go);
     }
+
+    /** Join 2's line for the host's other mods (F12): a count, and a disclosure with their names and what was skipped. */
+    void extraMods(Column b, Column items) {
+        Invite.Invitation inv = joinPlan.inv;
+        Modrinth.Resolved x = joinPlan.extra;
+        int n = x.specs.size(), all = inv.mods.size();
+        Row r = new Row(10);
+        String what = n == all ? n + " other mod" + (n != 1 ? "s" : "") + " from " + inv.hostName + "'s game"
+                : n + " of " + inv.hostName + "'s " + all + " other mods";
+        MarkLine m = new MarkLine(x.skipped.isEmpty() && x.deps.isEmpty() ? Mark.DONE : Mark.WARN, what, 14f);
+        r.add(m);
+        List<String> lines = new ArrayList<>();
+        for (Core.Spec s : x.specs) lines.add(Modrinth.withNote(s.title, s.note));
+        lines.sort(Modrinth.BY_NAME);
+        for (String s : x.skipped) lines.add("Not added: " + s);
+        for (String s : x.deps) lines.add("Note: " + s);
+        JTextArea list = new JTextArea(String.join("\n", lines));
+        list.setEditable(false);
+        list.setLineWrap(true);
+        list.setWrapStyleWord(true);
+        list.setFont(font(13f, false));
+        list.setForeground(INK);
+        list.setBorder(new javax.swing.border.EmptyBorder(6, 8, 6, 8));
+        list.getAccessibleContext().setAccessibleName("The other mods");
+        javax.swing.JScrollPane box = scrolled(list, 3);
+        box.setVisible(showExtra);
+        Link toggle = new Link(showExtra ? "Hide the list" : "Show the list", 13f, null);
+        toggle.addActionListener(e -> {
+            showExtra = !showExtra;
+            show(JOIN_CHECK);
+        });
+        r.add(toggle);
+        items.add(r);
+        if (showExtra) b.add(box);
+    }
+
+    boolean showExtra;
 
     /** A first join's download, before anything is fetched: the mods' pinned sizes, plus what this .minecraft lacks. */
     long estimateMb() {
@@ -749,12 +836,23 @@ public final class App {
         progress.task("Minecraft's files", Mark.TODO, "Minecraft " + inv.mc);
         progress.task("The Launcher's Java", Mark.TODO, "The Minecraft Launcher's Java");
         progress.task("NeoForge's installer", Mark.TODO, "NeoForge " + inv.neo);
-        for (Core.Spec s : joinPlan.specs) progress.file(s.name, display(joinPlan.bundle, inv.mc, s), shortName(s), s.size);
+        int extra = 0;
+        for (Core.Spec s : joinPlan.specs) {
+            if (s.optional) {
+                extra++;
+                progress.group(s.name, EXTRA, display(joinPlan.bundle, inv.mc, s));
+            } else progress.file(s.name, display(joinPlan.bundle, inv.mc, s), shortName(s), s.size);
+        }
+        if (extra > 0)
+            progress.task(EXTRA, Mark.TODO, extra + " other mod" + (extra != 1 ? "s" : "") + " from " + inv.hostName + "'s game");
         progress.task("profile", Mark.TODO, "The profile \"" + joinPlan.target.name + "\"");
         progress.into(b);
         b.add(body("Close the Minecraft Launcher while this runs: it rewrites its profile list. Your own worlds and mods are not touched.", 13f));
         firstFocus.put(JOIN_INSTALL, cancel);
     }
+
+    /** The progress row of the host's other mods: one row, however many files. */
+    static final String EXTRA = "extra-mods";
 
     // ── Join 3: all set ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -949,6 +1047,9 @@ public final class App {
         final Map<String, MarkLine> tasks = new LinkedHashMap<>();
         final Map<String, String[]> files = new LinkedHashMap<>();        // name -> {display, short}
         final Map<String, Long> sizes = new LinkedHashMap<>(), got = new LinkedHashMap<>();
+        /** Files shown as one row (the host's other mods): file name -> the row's key. */
+        final Map<String, String> grouped = new LinkedHashMap<>(), groupTitles = new LinkedHashMap<>();
+        int groupSkipped;
         final Btn cancel;
         Column error;
         Column host;
@@ -965,6 +1066,11 @@ public final class App {
             files.put(name, new String[]{display, shortName});
             sizes.put(name, size == null ? 0 : size);
             task(name, Mark.TODO, display);
+        }
+
+        void group(String name, String key, String title) {
+            grouped.put(name, key);
+            groupTitles.put(name, title);
         }
 
         void into(Column b) {
@@ -994,14 +1100,18 @@ public final class App {
 
         void done(String key) {
             MarkLine m = tasks.get(key);
-            if (m == null) return;
+            if (m == null || m.mark == Mark.WARN) return;
             String[] f = files.get(key);
             m.set(Mark.DONE, f != null ? f[0] + " downloaded and verified" : m.text.plainText());
         }
 
         /** What a running job says, applied on the event thread. */
         public void progress(String label, long done, long total) {
-            if (files.containsKey(label)) {
+            if (grouped.containsKey(label)) {
+                reach(grouped.get(label));
+                bar.set(0, true);
+                line.set("Downloading " + groupTitles.get(label));
+            } else if (files.containsKey(label)) {
                 reach(label);
                 got.put(label, done);
                 long all = 0, have = 0;
@@ -1018,7 +1128,27 @@ public final class App {
             }
         }
 
+        /** One of the host's other mods could not be had: the install goes on without it. */
+        public void fileSkipped(String name) {
+            if (grouped.containsKey(name)) {
+                groupSkipped++;
+                MarkLine g = tasks.get(grouped.get(name));
+                if (g != null) g.set(Mark.WARN, g.text.plainText().replaceFirst(" \\(.*\\)$", "") + " (" + groupSkipped
+                        + " could not be downloaded and checked)");
+                return;
+            }
+            MarkLine m = tasks.get(name);
+            if (m == null) return;
+            String[] f = files.get(name);
+            m.set(Mark.WARN, (f != null ? f[0] : name) + " skipped: it could not be downloaded and checked");
+            sizes.put(name, 0L);
+        }
+
         public void fileDone(String name) {
+            if (grouped.containsKey(name)) {
+                reach(grouped.get(name));
+                return;
+            }
             done(name);
             got.put(name, sizes.getOrDefault(name, 0L));
             progress(name, sizes.getOrDefault(name, 0L), sizes.getOrDefault(name, 0L));
@@ -1057,6 +1187,10 @@ public final class App {
 
                 public void fileDone(String name) {
                     SwingUtilities.invokeLater(() -> Progress.this.fileDone(name));
+                }
+
+                public void fileSkipped(String name, String why) {
+                    SwingUtilities.invokeLater(() -> Progress.this.fileSkipped(name));
                 }
 
                 public void checkCancel() {
