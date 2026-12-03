@@ -300,6 +300,58 @@ public class ShotsTest extends T.Fixture {
         System.out.println("      screenshots: " + OUT.toAbsolutePath());
     }
 
+    static <C extends Component> C component(Component c, Class<C> type, String text) {
+        if (type.isInstance(c) && (text == null || text.equals(((javax.swing.AbstractButton) c).getText()))) return type.cast(c);
+        if (c instanceof Container && c.isVisible())
+            for (Component k : ((Container) c).getComponents()) {
+                C f = component(k, type, text);
+                if (f != null) return f;
+            }
+        return null;
+    }
+
+    static boolean same(BufferedImage a, BufferedImage b) {
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) if (a.getRGB(x, y) != b.getRGB(x, y)) return false;
+        return true;
+    }
+
+    /** Keyboard focus draws a ring and Alt underlines the mnemonic letters; a click's focus, and no Alt, show neither. */
+    public void testKeyboardFocusAndMnemonicsPaint() throws Exception {
+        if (!java.awt.GraphicsEnvironment.isHeadless()) throw new T.Skip("painted headless only");
+        try {
+            app.show(App.START);
+            BufferedImage plain = paint();
+            Ui.pretendAlt = true;
+            T.check(!same(plain, paint()), "Alt underlines the mnemonic letters on Start");
+            Ui.pretendFocus = component(app.root(), Ui.Card.class, "Host a game");
+            shot(14, "start-keyboard-focus-and-alt");
+
+            Ui.pretendAlt = false;
+            Ui.pretendFocus = null;
+            app.show(App.HOST_PICK);
+            Ui.RadioRow row = component(app.root(), Ui.RadioRow.class, "Moddy");
+            T.check(row != null && row.isSelected(), "the first supported game is chosen");
+            BufferedImage chosen = paint();
+            Ui.pretendFocus = row;
+            BufferedImage ringed = paint();
+            T.check(!same(chosen, ringed), "keyboard focus on the chosen row draws a ring");
+            // the ring is inside the row: nothing outside its bounds changes (no outline around it)
+            java.awt.Point at = javax.swing.SwingUtilities.convertPoint(row, 0, 0, app.root());
+            for (int y = 0; y < App.H; y++)
+                for (int x = 0; x < App.W; x++) {
+                    boolean inside = x >= at.x && x < at.x + row.getWidth() && y >= at.y && y < at.y + row.getHeight();
+                    if (!inside) T.eq(chosen.getRGB(x, y + 34), ringed.getRGB(x, y + 34));
+                }
+            shot(15, "host-keyboard-focus-on-the-chosen-row");
+            Ui.pretendFocus = component(app.root(), Ui.Btn.class, "Next");
+            Ui.pretendAlt = true;
+            shot(16, "host-keyboard-focus-on-next-and-alt");
+        } finally {
+            Ui.pretendAlt = false;
+            Ui.pretendFocus = null;
+        }
+    }
+
     /** Every screen with a primary button makes it the default (Enter), and every button has a mnemonic. */
     public void testDefaultButtonsAndMnemonics() throws Exception {
         set("chosen", find("My Adventure Pack"));
