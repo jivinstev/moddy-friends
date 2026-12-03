@@ -294,6 +294,26 @@ public class ShotsTest extends T.Fixture {
         T.eq(0xff336699, Skins.faceOf(b.toByteArray()).getRGB(3, 3));
     }
 
+    /** Minecraft judges an old skin's whole overlay half (x 32-64, y 0-32), not only the hat: one see-through pixel
+     *  anywhere in it means the hat is drawn. Notch's skin, solid there with an all-black hat, is the other case. */
+    public void testAnOldSkinsHatIsDrawnWhenItsOverlayHalfHasATransparentPixel() throws Exception {
+        BufferedImage s = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = s.createGraphics();
+        g.setColor(new Color(0x336699));
+        g.fillRect(0, 0, 64, 32);
+        g.setColor(new Color(0xC0392B));
+        g.fillRect(40, 8, 8, 8);                                   // a solid red hat over the face
+        g.dispose();
+        s.setRGB(50, 20, 0x00000000);                              // one see-through pixel below the hat
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        ImageIO.write(s, "png", b);
+        T.eq(0xffc0392b, Skins.faceOf(b.toByteArray()).getRGB(3, 3));
+        s.setRGB(50, 20, 0xff336699);                              // no see-through pixel: the hat is not drawn
+        b.reset();
+        ImageIO.write(s, "png", b);
+        T.eq(0xff336699, Skins.faceOf(b.toByteArray()).getRGB(3, 3));
+    }
+
     public void testExplainGivesAPlayersWords() {
         T.eq("This link is cut off", explain("this is not an invitation code (it does not decode); copy the whole code")[0]);
         T.eq("This invitation needs a newer installer", explain("this invitation needs a newer installer")[0]);

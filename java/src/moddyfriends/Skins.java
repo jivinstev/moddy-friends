@@ -53,9 +53,10 @@ public final class Skins {
         BufferedImage skin = ImageIO.read(new ByteArrayInputStream(png));
         if (skin == null || skin.getWidth() != 64 || (skin.getHeight() != 64 && skin.getHeight() != 32))
             throw new IOException("not a skin");
-        // Minecraft's own rule for an old 64x32 skin: a hat area with no see-through pixel at all is not drawn
-        // (such skins often fill it with solid black). A 64x64 skin's hat is drawn as it is.
-        boolean hat = skin.getHeight() == 64 || !opaque(skin, 32, 0, 32, 16);
+        // Minecraft's own rule for an old 64x32 skin (its "Notch transparency hack"): when the whole overlay half,
+        // x 32-64 and y 0-32, has no see-through pixel, that layer is not drawn. Such skins often fill the hat with
+        // solid black: Notch's own does. A 64x64 skin's hat is drawn as it is.
+        boolean hat = skin.getHeight() == 64 || !opaque(skin, 32, 0, 32, 32);
         BufferedImage out = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 8; y++)
             for (int x = 0; x < 8; x++) {
