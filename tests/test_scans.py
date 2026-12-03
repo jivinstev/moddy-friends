@@ -14,6 +14,7 @@ import pathlib
 import shutil
 import stat
 import subprocess
+import time
 import sys
 import tempfile
 import unittest
@@ -69,6 +70,9 @@ class Repo:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name).resolve()
         git(self.root, "init", "-q")
+        # no background gc or maintenance: it writes .git/objects/maintenance.lock while close() deletes the folder
+        git(self.root, "config", "gc.auto", "0")
+        git(self.root, "config", "maintenance.auto", "false")
 
     def write(self, rel, data):
         p = self.root / rel
@@ -84,10 +88,19 @@ class Repo:
         git(self.root, "commit", "-q", "--no-verify", "-m", msg)
 
     def close(self):
-        def onerror(func, path, _exc):
-            os.chmod(path, stat.S_IWRITE)
-            func(path)
-        shutil.rmtree(self.tmp.name, onerror=onerror)
+        def onerror(func, path, exc):
+            if isinstance(exc[1], FileNotFoundError):       # gone already (a lock file git removed meanwhile)
+                return
+            try:
+                os.chmod(path, stat.S_IWRITE)               # .git/objects files are read-only on Windows
+                func(path)
+            except FileNotFoundError:
+                pass
+        for attempt in range(3):
+            shutil.rmtree(self.tmp.name, onerror=onerror)
+            if not os.path.exists(self.tmp.name):
+                return
+            time.sleep(0.2 * (attempt + 1))                 # something was still writing: once more
 
 
 def run_tool(script, *args, env=None):
