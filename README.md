@@ -57,6 +57,44 @@ No release has been published yet. `python3 tools/release-bundle.py --out DIR --
 `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json` and
 `SHA256SUMS`.
 
+## The Java installer (in progress, #2)
+
+`java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
+one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
+own libraries only. It has the same commands and flags as `friends.py`, the same rules and the same words, and the two
+are interchangeable: each reads, repairs and uninstalls what the other installed (the state file is byte for byte the
+same).
+
+```
+java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
+java -jar moddy-friends.jar join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
+java -jar moddy-friends.jar repair|uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
+java -jar moddy-friends.jar invite --decode <code or link>
+java -jar moddy-friends.jar java        the Javas on this machine, in the order the launch scripts try them
+```
+
+What differs from the Python tool, on purpose:
+
+- **Downloads are cached**, content-addressed by their pinned hash (`~/.cache/moddy-friends`, `~/Library/Caches/moddy-friends`
+  or `%LOCALAPPDATA%\moddy-friends\cache`; `MODDY_FRIENDS_CACHE` to move it). A cached file is checked again before
+  it is used, and a file is never written anywhere before its hash matches.
+- **Only known hosts are reached**, over HTTPS: GitHub (the API, release downloads and the hosts they redirect to),
+  `cdn.modrinth.com`, Mojang's hosts (`api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net`,
+  `piston-meta`/`piston-data.mojang.com`, `launchermeta`/`launcher.mojang.com`, `resources.download.minecraft.net`,
+  `libraries.minecraft.net`) and `maven.neoforged.net`. Anything else, a redirect included, is refused before a
+  connection is made.
+- **NeoForge's installer runs on the Java running the installer** (Python runs it on the Launcher's Java, which it
+  fetches first). The Launcher's Java is still put where the Launcher keeps it, for the game.
+- **The Modrinth App's `app.db` is read by the installer's own read-only SQLite reader** (`java/src/moddyfriends/Sqlite.java`,
+  from the published file format; the JDK has no SQLite), including rows still in its write-ahead log.
+
+Build and test it with a JDK 21 or newer, from the repository's root (no Gradle, nothing downloaded):
+
+```
+java java/Build.java          # compile, test, then java/build/moddy-friends.jar
+java java/Build.java test     # the tests only (the cross-tool tests need Python 3.9+, and are skipped without it)
+```
+
 ## Supported versions
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
@@ -112,11 +150,12 @@ guessed.
 ## Layout
 
 - `friends.py`, `moddy_friends/`: the installer (Python 3.9+, standard library only).
+- `java/`: the Java installer (Java 21 bytecode, JDK only); `java/Build.java` builds and tests it.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken.
-- Tests: `python3 -m unittest` (fixtures only, no network).
+- Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer.
 - `tools/install-hooks.sh`: **run once per clone.** It turns on the commit and push checks in `tools/git-hooks/`: the
   secret scan (`tools/secret-scan.py`, `tools/secret_patterns.py`), the leak scan (`tools/leak-scan.py`, plus an
   optional forbidden-names list kept outside the repository, `FORBIDDEN_NAMES_FILE`), the licence scan

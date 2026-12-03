@@ -67,3 +67,14 @@ Details the installer had to fix that the decisions above leave open; each can b
   for Minecraft 26.x; that was a mistake in the spec, corrected in place (still `v: 1`). The bundle pins one NeoForge per Minecraft version (Moddy's own pin at its release's tag, else the newest
   NeoForge of the line) and the invitation carries that one. A host whose instance runs another NeoForge of the same
   line is told which version the friends get.
+- **#2, the Java installer (2026-12-03).** Option (a), a rewrite in Java, as the owner approved. Two choices made while
+  building it:
+  - *Build tool:* `java java/Build.java`, a single-file Java program that compiles, tests and jars with the JDK's own
+    compiler. Gradle needs its wrapper jar committed, which this repository refuses (`tools/bundle-check.py`), or a
+    Gradle on every machine and CI runner; a JDK is all the single file needs. The tests use a twenty-line runner
+    rather than JUnit for the same reason: nothing to download.
+  - *The Modrinth App's `app.db`:* read with a minimal read-only SQLite reader written from the published file format
+    (`java/src/moddyfriends/Sqlite.java`, about 350 lines: the header, b-tree pages, overflow chains, records, the
+    write-ahead log). Skipping it would leave every profile made by a current Modrinth App (which no longer writes
+    `profile.json`) out of the picker, with only "choose its folder" as the way in; the Python tool reads it, so the
+    Java tool does too. It is tested against databases Python's `sqlite3` writes.

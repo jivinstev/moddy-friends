@@ -3,7 +3,8 @@
 # scan over the tree and the full history, the leak scan's built-in rules over the tree (no forbidden list here: that
 # list lives outside the repository; the pre-push hook scans each new commit), the licence scan over the tree and its
 # register, and the bundle check (no jar, zip or binary) over the tree and the full history. No scan echoes a matched
-# value.
+# value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
+# with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar.
 name: ci
 on:
   pull_request:
@@ -70,3 +71,26 @@ jobs:
       - run: python -m unittest -v
         env:
           PYTHONUTF8: "0"
+  java:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5   # the cross-tool tests run friends.py beside the jar
+        with:
+          python-version: "3.9"
+      - name: Build, test, jar
+        run: java java/Build.java
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.os == 'ubuntu-24.04' }}
+        with:
+          name: moddy-friends-jar
+          path: java/build/moddy-friends.jar
+          if-no-files-found: error
