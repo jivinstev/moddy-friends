@@ -13,6 +13,7 @@ Each row: the question, the current recommendation, and its state (OPEN = waitin
 | F7 | Where the code lives | This repository: bundle pins, invitation format, host/join/repair. mc-mod-version-upgrade: only generic improvements, if any (it names no mod). Moddy: the F5 fix. The website: the landing pages. | TAKEN (2026-12-02: a separate repository) |
 | F8 | Licence of this repository | MIT, matching mc-mod-version-upgrade whose installer code it reuses. | TAKEN (decided 2026-12-02) |
 | F9 | Minecraft versions | **Every version where the multiplayer mods all have NeoForge builds**, resolved from Modrinth, not a fixed list. On 2026-12-02: 1.21.1, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 (1.21.10, 26.1 and 26.1.1 have no Essential build). Moddy is offered where it has a release for that version; on a version without one (1.21.1) the installer says plainly that Moddy is not available there and friend play still works. | TAKEN (decided 2026-12-02) |
+| F11 | Code signing | Deferred: unsigned releases, with the SmartScreen/Gatekeeper workaround in the release notes and on the site; revisit before a wide launch (options: Azure Trusted Signing for Windows, an Apple Developer account plus notarization for macOS) | TAKEN (2026-12-03) |
 
 ## Invitation format (v1)
 

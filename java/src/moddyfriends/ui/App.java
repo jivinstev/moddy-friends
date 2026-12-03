@@ -114,6 +114,7 @@ public final class App {
         } catch (Exception e) {
             // the cross-platform look: everything visible is painted here anyway
         }
+        Ui.watchInput();
         Core.Context ctx = new Core.Context();
         HttpNet net = new HttpNet();
         App app = new App(net, ctx, Core.defaultMcdir());

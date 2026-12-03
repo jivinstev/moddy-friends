@@ -337,6 +337,8 @@ public final class Ui {
         final float px, lineHeight;
         Color color;
         final boolean boldAll;
+        /** The index in the text of a mnemonic letter to underline while the letters are shown; -1: none. */
+        int underline = -1;
 
         public Text(String s, float px, Color color, boolean bold, float lineHeight) {
             this(List.of(plain(s)), px, color, bold, lineHeight);
@@ -432,15 +434,25 @@ public final class Ui {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
-            int lh = lineHeightPx(), y = 0;
+            int lh = lineHeightPx(), y = 0, at = 0;
+            String all = underline >= 0 ? plainText() : "";
             for (List<Object[]> line : lines(getWidth())) {
                 for (Object[] w : line) {
                     Run r = (Run) w[1];
+                    String word = (String) w[0];
                     g2.setFont(fontOf(r));
                     FontMetrics fm = g2.getFontMetrics();
                     int base = y + (lh - (fm.getAscent() + fm.getDescent())) / 2 + fm.getAscent();
                     g2.setColor(r.color != null ? r.color : isEnabled() ? color : MUTED);
-                    g2.drawString((String) w[0], (Float) w[2], base);
+                    g2.drawString(word, (Float) w[2], base);
+                    if (underline >= 0) {
+                        int i = all.indexOf(word, at);
+                        if (i >= 0) {
+                            if (underline >= i && underline < i + word.length())
+                                mnemonicLine(g2, fm, word, underline - i, (Float) w[2], base);
+                            at = i + word.length();
+                        }
+                    }
                 }
                 y += lh;
             }
@@ -592,10 +604,63 @@ public final class Ui {
 
     // ── buttons, links, choices ───────────────────────────────────────────────────────────────────────────────────
 
-    static void focusRing(Graphics2D g, int x, int y, int w, int h, int arc) {
-        g.setColor(new Color(ACCENT.getRed(), ACCENT.getGreen(), ACCENT.getBlue(), 90));
+    // ── keyboard focus and mnemonics, shown the way the platforms show them ──────────────────────────────────────
+
+    /** The focus came from the keyboard (Tab, an arrow, a letter) rather than a click: only then is a ring drawn. */
+    static volatile boolean keyboardFocus;
+    /** Alt (Option on a Mac) is held: the mnemonic letters are underlined, as Windows and the desktops do. */
+    static volatile boolean altHeld;
+    /** For screenshots, which have no real focus or keyboard: the component painted as keyboard-focused, and whether
+     * the mnemonic letters are shown. */
+    public static volatile Component pretendFocus;
+    public static volatile boolean pretendAlt;
+
+    /** Whether {@code c} shows a focus ring now: it has the focus, and the focus came from the keyboard. */
+    public static boolean focusShown(Component c) {
+        return c == pretendFocus || (keyboardFocus && c.isFocusOwner());
+    }
+
+    public static boolean mnemonicsShown() {
+        return altHeld || pretendAlt;
+    }
+
+    /** Watches the keyboard and the mouse for {@link #focusShown} and {@link #mnemonicsShown} (once, at start). */
+    public static void watchInput() {
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            boolean kb = keyboardFocus, alt = altHeld;
+            if (e instanceof KeyEvent k) {
+                int code = k.getKeyCode();
+                boolean isAlt = code == KeyEvent.VK_ALT || code == KeyEvent.VK_ALT_GRAPH;
+                if (k.getID() == KeyEvent.KEY_PRESSED) {
+                    if (isAlt) alt = true;
+                    else if (code != KeyEvent.VK_SHIFT && code != KeyEvent.VK_CONTROL && code != KeyEvent.VK_META) kb = true;
+                } else if (k.getID() == KeyEvent.KEY_RELEASED && isAlt) alt = false;
+            } else if (e instanceof MouseEvent m) {
+                if (m.getID() == MouseEvent.MOUSE_PRESSED) kb = false;
+            } else if (e.getID() == java.awt.event.WindowEvent.WINDOW_LOST_FOCUS
+                    || e.getID() == java.awt.event.WindowEvent.WINDOW_DEACTIVATED) alt = false;
+            if (kb != keyboardFocus || alt != altHeld) {
+                keyboardFocus = kb;
+                altHeld = alt;
+                for (java.awt.Window w : java.awt.Window.getWindows()) w.repaint();
+            }
+        }, java.awt.AWTEvent.KEY_EVENT_MASK | java.awt.AWTEvent.MOUSE_EVENT_MASK | java.awt.AWTEvent.WINDOW_EVENT_MASK
+                | java.awt.AWTEvent.WINDOW_FOCUS_EVENT_MASK);
+    }
+
+    /** The keyboard-focus ring: 2 px of accent, drawn inside the component's bounds (a ring past them is clipped). */
+    static void focusRing(Graphics2D g, float inset, float w, float h, float arc, Color c) {
+        g.setColor(c);
         g.setStroke(new BasicStroke(2f));
-        g.draw(new RoundRectangle2D.Float(x + 1, y + 1, w - 2, h - 2, arc + 2, arc + 2));
+        g.draw(new RoundRectangle2D.Float(inset + 1, inset + 1, w - 2 * inset - 2, h - 2 * inset - 2, arc, arc));
+    }
+
+    /** The mnemonic letter's underline under {@code text} drawn at (x, baseline), when the letters are shown. */
+    static void mnemonicLine(Graphics2D g, FontMetrics fm, String text, int index, float x, int baseline) {
+        if (!mnemonicsShown() || index < 0 || index >= text.length()) return;
+        float from = x + fm.stringWidth(text.substring(0, index));
+        float w = fm.stringWidth(text.substring(index, index + 1));
+        g.fill(new java.awt.geom.Rectangle2D.Float(from, baseline + Math.max(1.5f, fm.getDescent() / 3f), w, 1.2f));
     }
 
     /** The design's 36 px button: accent-filled (primary) or white with a grey line. */
@@ -645,12 +710,20 @@ public final class Ui {
             g2.setColor(primary ? fill : hover && on ? MUTED : FIELD_LINE);
             g2.setStroke(new BasicStroke(1f));
             g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1, h - 1, 12, 12));
-            if (isFocusOwner()) focusRing(g2, -1, -1, w + 2, h + 2, 12);
+            if (focusShown(this)) {
+                focusRing(g2, 0, w, h, 12, primary ? ACCENT_DARK : ACCENT);
+                if (primary) {
+                    g2.setColor(WHITE);
+                    g2.setStroke(new BasicStroke(1f));
+                    g2.draw(new RoundRectangle2D.Float(2.5f, 2.5f, w - 5, h - 5, 9, 9));
+                }
+            }
             g2.setFont(getFont());
             FontMetrics fm = g2.getFontMetrics();
             g2.setColor(primary ? WHITE : on ? INK : MUTED);
             int tx = (w - fm.stringWidth(getText())) / 2, ty = (h - fm.getHeight()) / 2 + fm.getAscent();
             g2.drawString(getText(), tx, ty);
+            mnemonicLine(g2, fm, getText(), getDisplayedMnemonicIndex(), tx, ty);
             g2.dispose();
         }
     }
@@ -705,7 +778,7 @@ public final class Ui {
             int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
             g2.setColor(hover ? ACCENT_DARK : ACCENT);
             g2.drawString(getText(), 1, y);
-            if (hover || isFocusOwner()) g2.fillRect(1, y + 2, fm.stringWidth(getText()), 1);
+            if (hover || focusShown(this)) g2.fillRect(1, y + 2, fm.stringWidth(getText()), 1);
             g2.dispose();
         }
     }
@@ -739,6 +812,7 @@ public final class Ui {
             setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setMnemonic(mnemonic);
+            title.underline = getDisplayedMnemonicIndex();
             getAccessibleContext().setAccessibleName(t);
             getAccessibleContext().setAccessibleDescription(l);
             if (a != null) addActionListener(a);
@@ -780,9 +854,10 @@ public final class Ui {
             Graphics2D g2 = smooth(g);
             g2.setColor(hover ? new Color(0xFDFBF6) : WHITE);
             g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 16, 16));
-            g2.setColor(hover || isFocusOwner() ? ACCENT : LINE);
-            g2.setStroke(new BasicStroke(isFocusOwner() ? 2f : 1f));
-            float o = isFocusOwner() ? 1f : 0.5f;
+            boolean ring = focusShown(this);
+            g2.setColor(hover || ring ? ACCENT : LINE);
+            g2.setStroke(new BasicStroke(ring ? 2f : 1f));
+            float o = ring ? 1f : 0.5f;
             g2.draw(new RoundRectangle2D.Float(o, o, getWidth() - 2 * o, getHeight() - 2 * o, 16, 16));
             g2.dispose();
         }
@@ -870,7 +945,10 @@ public final class Ui {
             float sw = sel ? 2f : 1f, o = sw / 2;
             g2.setStroke(new BasicStroke(sw));
             g2.draw(new RoundRectangle2D.Float(o, o, getWidth() - sw, getHeight() - sw, 16, 16));
-            if (isFocusOwner() && isEnabled()) focusRing(g2, -3, -3, getWidth() + 6, getHeight() + 6, 18);
+            // the chosen row's 2 px border is the design's mark; keyboard focus adds a ring inside it (never a ring
+            // around the row, which its parent clips into a broken outline)
+            if (isEnabled() && focusShown(this))
+                focusRing(g2, sel ? 3 : 2, getWidth(), getHeight(), 12, sel ? new Color(0x66, 0x4D, 0x0C, 110) : ACCENT);
             int cy = getHeight() / 2 - 8;
             g2.setStroke(new BasicStroke(1.2f));
             g2.setColor(sel ? ACCENT : FIELD_LINE);
@@ -972,9 +1050,10 @@ public final class Ui {
             boolean on = isSelected();
             g2.setColor(on ? ACCENT : WHITE);
             g2.fill(new RoundRectangle2D.Float(0, 3, 16, 16, 5, 5));
-            g2.setColor(on ? ACCENT : FIELD_LINE);
-            g2.setStroke(new BasicStroke(1.2f));
-            g2.draw(new RoundRectangle2D.Float(0.6f, 3.6f, 14.8f, 14.8f, 5, 5));
+            boolean ring = focusShown(this);
+            g2.setColor(on || ring ? (ring && on ? ACCENT_DARK : ACCENT) : FIELD_LINE);
+            g2.setStroke(new BasicStroke(ring ? 2f : 1.2f));
+            g2.draw(ring ? new RoundRectangle2D.Float(1f, 4f, 14f, 14f, 5, 5) : new RoundRectangle2D.Float(0.6f, 3.6f, 14.8f, 14.8f, 5, 5));
             if (on) {
                 g2.setColor(WHITE);
                 g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -984,7 +1063,6 @@ public final class Ui {
                 p.lineTo(12.2, 8);
                 g2.draw(p);
             }
-            if (isFocusOwner()) focusRing(g2, -3, 0, 22, 22, 7);
             g2.dispose();
         }
 

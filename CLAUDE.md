@@ -46,7 +46,12 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - The window (`java/src/moddyfriends/ui/`) only asks and shows: every decision is the core's (`Core`, `Invite`,
   `Bundle`), so the window and the commands cannot disagree. It follows the owner's approved design (ten screens,
   760x540); `ShotsTest` paints every screen to `java/build/shots/` (a CI artifact): look at them after a UI change.
-  Every button keeps a mnemonic and every screen's primary button is the default (Enter).
+  Every button keeps a mnemonic and every screen's primary button is the default (Enter). A focus ring is drawn only for keyboard focus
+  and inside the component (`Ui.focusShown`); mnemonic letters are underlined while Alt is held (`Ui.mnemonicsShown`).
+  CI's `desktop` job opens the packaged window on real Windows, macOS and Linux desktops and drives it with
+  `java/drive/` (a Java agent, never in the installer); look at its `desktop-shots-<os>` artifacts after a UI change.
+- Releases: `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main`, always a pre-release; promoting it is the
+  owner's. The downloads are unsigned (F11).
 - The launch scripts (`launchers/`) never download a Java; their search order is the issue's, and `LauncherTest`
   holds them to it on each OS. Keep `*.cmd` CRLF (`.gitattributes`).
 - Every network read goes through `Net`; `HttpNet` reaches only its listed hosts. A new host is a deliberate edit there,

@@ -1,0 +1,74 @@
+# A release, built here from a tag: the windowed installer's jar (java java/Build.java, tests first, on Temurin 21),
+# its downloads per system, the terminal installer's files (tools/release-bundle.py), every bundle and SHA256SUMS,
+# published as a GitHub PRE-release. A person promotes it to a full release; releases/latest/download/... only resolves
+# full releases. The downloads are not signed (docs/DECISIONS.md F11): the notes say how to get past each warning.
+#
+#   git tag v0.1.0 && git push origin v0.1.0          or: Actions > release > Run workflow, tag v0.1.0
+#
+# A tag must be on main. Only the release job can write (contents: write), with the workflow's own token.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release (vX.Y.Z); made on main's tip when it does not exist yet"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: The tag is vX.Y.Z
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $TAG"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check out the tag (made on main's tip for a dispatch naming a new one), and check it is on main
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "no tag $TAG"; exit 1; fi
+            git tag "$TAG" origin/main
+            git push origin "refs/tags/$TAG"
+          fi
+          git checkout --detach "refs/tags/$TAG"
+          git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "a release $TAG exists already"; exit 1; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Python tests
+        run: python -m unittest
+      - name: Build, test, jar
+        run: java java/Build.java
+      - name: The release files
+        run: |
+          python tools/release-bundle.py --out dist --tag "$TAG" --jar java/build/moddy-friends.jar
+          for f in moddy-friends.jar Moddy-Friends-Windows.zip Moddy-Friends-macOS.zip Moddy-Friends-Linux.tar.gz \
+                   install.sh install.ps1 moddy-friends.zip SHA256SUMS; do
+            test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
+          done
+          ls dist/bundle-*.json
+          (cd dist && sha256sum -c SHA256SUMS)
+          ls -l dist
+      - name: Publish the pre-release
+        run: |
+          sed -e "s/@TAG@/$TAG/g" -e "s/@SHA@/$(git rev-parse HEAD)/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" dist/* --prerelease --verify-tag --title "Moddy: Play with Friends $TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" --json url,isPrerelease,assets --jq '.url, .isPrerelease, (.assets[] | "\(.name) \(.size)")'
