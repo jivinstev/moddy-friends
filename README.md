@@ -53,11 +53,35 @@ curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/in
 & ([scriptblock]::Create((irm https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.ps1))) join <code>
 ```
 
-No release has been published yet. `python3 tools/release-bundle.py --out DIR --tag friends-v<N>` builds one:
-`moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json` and
-`SHA256SUMS`.
+`python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> [--jar java/build/moddy-friends.jar]` builds a release's
+files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json`, with
+`--jar` the windowed installer's downloads (below), and `SHA256SUMS`. A release is cut by
+`.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
+and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. A person promotes
+it to a full release; until then `releases/latest/download/...` links do not reach it (they resolve full releases only).
 
-## The Java installer (in progress, #2)
+## Download and run (the window)
+
+From the [releases](https://github.com/jivinstev/moddy-friends/releases), take the download for your computer:
+
+| Your computer | Download | Then |
+|---|---|---|
+| Windows | `Moddy-Friends-Windows.zip` | Unzip it, open the "Moddy Friends" folder, double-click **Moddy Friends.cmd** |
+| macOS | `Moddy-Friends-macOS.zip` | Open it, then in the "Moddy Friends" folder right-click **Moddy Friends.command** and choose **Open** |
+| Linux | `Moddy-Friends-Linux.tar.gz` | Unpack it, then run `sh "Moddy Friends/moddy-friends.sh"` |
+
+Each holds `moddy-friends.jar` and the launch script that finds a Java your Minecraft already has (below); the macOS and
+Linux scripts are executable in the archive. `moddy-friends.jar` is also a release file on its own.
+
+**The downloads are not signed yet** (docs/DECISIONS.md F11), so the first time it is opened the computer warns:
+
+- **Windows** (SmartScreen, "Windows protected your PC"): click **More info**, then **Run anyway**.
+- **macOS** (Gatekeeper, "from an unidentified developer"): right-click (or Control-click) `Moddy Friends.command`,
+  choose **Open**, then **Open** again. After that a double-click works.
+
+Every file can be checked against the release's `SHA256SUMS`.
+
+## The Java installer (#2)
 
 **The window.** A player double-clicks `Moddy Friends.cmd` (Windows) or `Moddy Friends.command` (macOS), or runs
 `sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with three choices:
@@ -70,7 +94,15 @@ No release has been published yet. `python3 tools/release-bundle.py --out DIR --
   "Play with ..." profile.
 - **Fix my setup**: puts back missing files, or removes friend play from a game.
 
-The window makes the same decisions as the commands, through the same code. It never starts the game.
+The window makes the same decisions as the commands, through the same code. It never starts the game. A focus ring is
+drawn only when the focus came from the keyboard (Tab, the arrows), and holding Alt underlines each button's shortcut
+letter (Alt+letter presses it).
+
+CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`): it
+unpacks that system's release download, starts it with its launch script, and drives it with `java.awt.Robot` through
+Start, choosing a game, pasting an invitation and checking it, stopping before anything is installed. The driver is
+`java/drive/` (a Java agent, built by `java java/Build.java drive`, never part of the installer); its photographs of the
+window are the job's `desktop-shots-<os>` artifacts.
 
 **Finding Java without downloading one.** The launch scripts (`launchers/`) look for Java 21 or newer, in this order:
 

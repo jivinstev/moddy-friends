@@ -6,6 +6,7 @@
 # value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
 # with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar and
 # the window's screenshots (each OS paints them with its own fonts).
+# The desktop job opens the real window on Windows, macOS and Linux desktops (see the job).
 name: ci
 on:
   pull_request:
@@ -102,4 +103,112 @@ jobs:
         with:
           name: screenshots-${{ matrix.os }}
           path: java/build/shots/
+          if-no-files-found: error
+  # The window on a real desktop: the release's own download for each system (tools/release-bundle.py --jar), unpacked
+  # as a player would, started by its launch script (whose Java finder, on a runner, finds setup-java's JDK through
+  # JAVA_HOME or the PATH: the job says which), and driven by java/drive/ (a Java agent given through
+  # JAVA_TOOL_OPTIONS) with java.awt.Robot through Start, Host 1, Join 1 (a made-up invitation, pasted from the
+  # clipboard) and Join 2, stopping before anything is installed. It photographs the window with its title bar; a run
+  # that captured nothing, or failed a step, fails the job. The photographs are the artifact desktop-shots-<os>.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The jar, the drive, and this system's download, unpacked
+        shell: bash
+        run: |
+          java java/Build.java drive
+          python tools/release-bundle.py --out "$RUNNER_TEMP/dist" --tag v0.0.0 --jar java/build/moddy-friends.jar
+          cd "$RUNNER_TEMP"
+          mkdir -p pkg mc desktop-shots
+          case "${{ matrix.os }}" in
+            windows-*) python -m zipfile -e dist/Moddy-Friends-Windows.zip pkg ;;
+            macos-*) ditto -x -k dist/Moddy-Friends-macOS.zip pkg            # as the Finder unpacks it
+                     test -x "pkg/Moddy Friends/Moddy Friends.command" && test -x "pkg/Moddy Friends/moddy-friends.sh" ;;
+            *) tar -xzf dist/Moddy-Friends-Linux.tar.gz -C pkg && test -x "pkg/Moddy Friends/moddy-friends.sh" ;;
+          esac
+          ls -la "pkg/Moddy Friends"
+      - name: Which Java the launch script finds (Windows)
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        shell: cmd
+        run: |
+          cd /d "%RUNNER_TEMP%\pkg\Moddy Friends"
+          set MODDY_FRIENDS_WHICH_JAVA=1
+          call "Moddy Friends.cmd" > "%RUNNER_TEMP%\which-java.txt"
+          type "%RUNNER_TEMP%\which-java.txt"
+      - name: Which Java the launch script finds (macOS, Linux)
+        if: ${{ !startsWith(matrix.os, 'windows') }}
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/pkg/Moddy Friends"
+          launcher="./moddy-friends.sh"; case "${{ matrix.os }}" in macos-*) launcher="./Moddy Friends.command" ;; esac
+          MODDY_FRIENDS_WHICH_JAVA=1 "$launcher" | tee "$RUNNER_TEMP/which-java.txt"
+      - name: Open the window with the launch script (Windows, a double-click's javaw)
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        shell: cmd
+        run: |
+          cd /d "%RUNNER_TEMP%\pkg\Moddy Friends"
+          set "MINECRAFT_DIR=%RUNNER_TEMP%\mc"
+          set "JAVA_TOOL_OPTIONS=-javaagent:%RUNNER_TEMP%\desktop-drive.jar=%RUNNER_TEMP%\desktop-shots"
+          copy /y "%GITHUB_WORKSPACE%\java\build\desktop-drive.jar" "%RUNNER_TEMP%\desktop-drive.jar"
+          call "Moddy Friends.cmd"
+          rem the runner ends a step's processes with the step: wait here for the drive's result
+          powershell -NoProfile -Command "$f = Join-Path $env:RUNNER_TEMP 'desktop-shots\result.txt'; for ($i = 0; $i -lt 150 -and -not (Test-Path $f); $i++) { Start-Sleep 2 }"
+      - name: Open the window with the launch script (macOS, Linux)
+        if: ${{ !startsWith(matrix.os, 'windows') }}
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/pkg/Moddy Friends"
+          export MINECRAFT_DIR="$RUNNER_TEMP/mc"
+          export JAVA_TOOL_OPTIONS="-javaagent:$GITHUB_WORKSPACE/java/build/desktop-drive.jar=$RUNNER_TEMP/desktop-shots"
+          case "${{ matrix.os }}" in
+            macos-*) nohup "./Moddy Friends.command" > "$RUNNER_TEMP/desktop-shots/stdout.txt" 2>&1 & ;;
+            *) sudo apt-get install -y -qq xvfb >/dev/null
+               nohup xvfb-run -a -s "-screen 0 1280x800x24" ./moddy-friends.sh > "$RUNNER_TEMP/desktop-shots/stdout.txt" 2>&1 & ;;
+          esac
+      - name: Wait for the drive, and judge it
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/desktop-shots"
+          for i in $(seq 1 150); do [ -f "$out/result.txt" ] && break; sleep 2; done
+          cat "$out/drive.log" 2>/dev/null || echo "no drive.log: the window never started"
+          cat "$out/stdout.txt" 2>/dev/null || true
+          ls -l "$out"
+          java_line=$(cat "$RUNNER_TEMP/which-java.txt")
+          result=$(cat "$out/result.txt" 2>/dev/null || echo "FAIL no result after 300 s")
+          { echo "### Desktop: ${{ matrix.os }}"; echo; echo "- the launch script's Java: \`$java_line\`"
+            echo "- result: $result"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "$result"
+          case "$result" in PASS*) ;; *) exit 1 ;; esac
+          ls "$out"/0*.png
+      - name: The photographs in the log too (base64, between markers), for a reader who cannot fetch artifacts
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          python - "$RUNNER_TEMP/desktop-shots" <<'PY'
+          import base64, pathlib, sys
+          for p in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+              print(f"=== desktop-shot {p.name} begin")
+              b = base64.b64encode(p.read_bytes()).decode("ascii")
+              for i in range(0, len(b), 4000):
+                  print(b[i:i + 4000])
+              print(f"=== desktop-shot {p.name} end")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: desktop-shots-${{ matrix.os }}
+          path: ${{ runner.temp }}/desktop-shots/
           if-no-files-found: error

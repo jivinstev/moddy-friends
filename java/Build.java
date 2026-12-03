@@ -22,6 +22,8 @@ import javax.tools.ToolProvider;
  *   java java/Build.java            compile, test, jar  (from the repository's root)
  *   java java/Build.java jar        compile and jar only
  *   java java/Build.java test [NAME...]   compile and run the tests (only the named test classes, if given)
+ *   java java/Build.java drive      compile, jar, and java/build/desktop-drive.jar: the agent CI drives the real window
+ *                                   with on a desktop (java/drive/; never part of the installer)
  * </pre>
  *
  * Output: java/build/moddy-friends.jar (Java 21 bytecode, Main-Class moddyfriends.Main, the bundles/ inside it,
@@ -32,6 +34,8 @@ public class Build {
     static final Path SRC = ROOT.resolve("java/src"), TEST = ROOT.resolve("java/test"), RES = ROOT.resolve("java/resources");
     static final Path OUT = ROOT.resolve("java/build"), CLASSES = OUT.resolve("classes"), TEST_CLASSES = OUT.resolve("test-classes");
     static final Path JAR = OUT.resolve("moddy-friends.jar");
+    static final Path DRIVE_SRC = ROOT.resolve("java/drive"), DRIVE_CLASSES = OUT.resolve("drive-classes");
+    static final Path DRIVE_JAR = OUT.resolve("desktop-drive.jar");
     static final FileTime EPOCH = FileTime.fromMillis(318211200000L);     // 1980-02-01: the oldest a zip entry can say
 
     public static void main(String[] args) throws Exception {
@@ -44,10 +48,11 @@ public class Build {
         resources();
         switch (task) {
             case "jar": jar(); break;
+            case "drive": jar(); drive(); break;
             case "test": test(List.of(args).subList(1, args.length)); break;
             case "all": test(List.of()); jar(); break;
             default:
-                System.err.println("Build: unknown task " + task + " (all, jar, test)");
+                System.err.println("Build: unknown task " + task + " (all, jar, test, drive)");
                 System.exit(2);
         }
     }
@@ -109,8 +114,22 @@ public class Build {
         mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         mf.getMainAttributes().put(Attributes.Name.MAIN_CLASS, "moddyfriends.Main");
         mf.getMainAttributes().putValue("Created-By", "java/Build.java");
+        writeJar(mf, CLASSES, JAR);
+    }
+
+    /** The desktop drive (a Java agent), compiled against the installer's classes, which it finds on the class path. */
+    static void drive() throws IOException {
+        compile(DRIVE_SRC, DRIVE_CLASSES, List.of(CLASSES));
+        Manifest mf = new Manifest();
+        mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        mf.getMainAttributes().putValue("Premain-Class", "moddyfriends.drive.Drive");
+        mf.getMainAttributes().putValue("Created-By", "java/Build.java");
+        writeJar(mf, DRIVE_CLASSES, DRIVE_JAR);
+    }
+
+    static void writeJar(Manifest mf, Path classes, Path jarFile) throws IOException {
         Files.createDirectories(OUT);
-        Path tmp = OUT.resolve("moddy-friends.jar.part");
+        Path tmp = OUT.resolve(jarFile.getFileName() + ".part");
         try (OutputStream o = Files.newOutputStream(tmp); JarOutputStream j = new JarOutputStream(o)) {
             JarEntry me = new JarEntry("META-INF/MANIFEST.MF");
             me.setLastModifiedTime(EPOCH);
@@ -118,19 +137,19 @@ public class Build {
             mf.write(j);
             j.closeEntry();
             List<Path> files;
-            try (Stream<Path> s = Files.walk(CLASSES)) {
+            try (Stream<Path> s = Files.walk(classes)) {
                 files = s.filter(Files::isRegularFile).sorted().toList();
             }
             for (Path p : files) {
-                JarEntry e = new JarEntry(CLASSES.relativize(p).toString().replace('\\', '/'));
+                JarEntry e = new JarEntry(classes.relativize(p).toString().replace('\\', '/'));
                 e.setLastModifiedTime(EPOCH);
                 j.putNextEntry(e);
                 Files.copy(p, j);
                 j.closeEntry();
             }
         }
-        Files.move(tmp, JAR, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        System.out.println("Build: " + ROOT.relativize(JAR) + " (" + Files.size(JAR) / 1024 + " KiB)");
+        Files.move(tmp, jarFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        System.out.println("Build: " + ROOT.relativize(jarFile) + " (" + Files.size(jarFile) / 1024 + " KiB)");
     }
 
     static void test(List<String> only) throws Exception {

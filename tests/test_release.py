@@ -1,6 +1,6 @@
 """tools/release-bundle.py: a deterministic zip, stamped bootstraps, every bundle published; and install.sh running
 the zip it was stamped with (and refusing one it was not)."""
-import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, unittest, zipfile
+import hashlib, os, pathlib, shutil, stat, subprocess, sys, tarfile, tempfile, unittest, zipfile
 
 import helpers
 from test_bundle import load_tool
@@ -39,8 +39,57 @@ class Release(unittest.TestCase):
         self.assertIn(hashlib.sha256((self.tmp / "a" / "moddy-friends.zip").read_bytes()).hexdigest(), sums)
 
     def test_a_bad_tag_is_refused(self):
+        for bad in ("v1", "1.0.0", "v1.0", "v1.0.0/x", "friends-1"):
+            with self.assertRaises(helpers.PI.Refuse, msg=bad):
+                REL.build(self.tmp / "x", bad)
+
+    def test_the_windowed_installer_downloads(self):
+        jar = self.tmp / "moddy-friends.jar"
+        jar.write_bytes(b"PK\x03\x04 a stand-in jar")
+        a = REL.build(self.tmp / "a", "v0.1.0", jar=jar)
+        b = REL.build(self.tmp / "b", "v0.1.0", jar=jar)
+        self.assertEqual(a, b)                                      # byte for byte the same, for the same inputs
+        out = self.tmp / "a"
+        for name in ("moddy-friends.jar", "Moddy-Friends-Windows.zip", "Moddy-Friends-macOS.zip",
+                     "Moddy-Friends-Linux.tar.gz", "install.sh", "install.ps1", "moddy-friends.zip", "SHA256SUMS"):
+            self.assertTrue((out / name).is_file(), name)
+        self.assertIn('TAG="v0.1.0"', (out / "install.sh").read_text(encoding="utf-8"))
+        sums = dict(reversed(line.split("  ", 1)) for line in
+                    (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines())
+        for name, sha in sums.items():
+            self.assertEqual(hashlib.sha256((out / name).read_bytes()).hexdigest(), sha, name)
+        self.assertEqual(set(sums), {p.name for p in out.iterdir()} - {"SHA256SUMS"})
+
+        def zmode(z, n):
+            return (z.getinfo(n).external_attr >> 16) & 0o777
+        w = zipfile.ZipFile(out / "Moddy-Friends-Windows.zip")
+        self.assertEqual(sorted(w.namelist()), ["Moddy Friends/Moddy Friends.cmd", "Moddy Friends/moddy-friends.jar"])
+        cmd = w.read("Moddy Friends/Moddy Friends.cmd")
+        self.assertIn(b"\r\n", cmd)
+        self.assertNotIn(b"\r\r", cmd)
+        self.assertEqual(cmd.count(b"\n"), cmd.count(b"\r\n"))
+        self.assertEqual(w.read("Moddy Friends/moddy-friends.jar"), jar.read_bytes())
+        m = zipfile.ZipFile(out / "Moddy-Friends-macOS.zip")
+        self.assertEqual(sorted(m.namelist()), ["Moddy Friends/Moddy Friends.command", "Moddy Friends/moddy-friends.jar",
+                                                "Moddy Friends/moddy-friends.sh"])
+        self.assertEqual(zmode(m, "Moddy Friends/Moddy Friends.command"), 0o755)
+        self.assertEqual(zmode(m, "Moddy Friends/moddy-friends.sh"), 0o755)
+        self.assertEqual(zmode(m, "Moddy Friends/moddy-friends.jar"), 0o644)
+        self.assertNotIn(b"\r", m.read("Moddy Friends/Moddy Friends.command"))
+        self.assertEqual({i.date_time for i in m.infolist()}, {(2020, 1, 1, 0, 0, 0)})
+        with tarfile.open(out / "Moddy-Friends-Linux.tar.gz") as t:
+            got = {i.name: i for i in t.getmembers()}
+            self.assertEqual(sorted(got), ["Moddy Friends", "Moddy Friends/moddy-friends.jar", "Moddy Friends/moddy-friends.sh"])
+            self.assertTrue(got["Moddy Friends/moddy-friends.sh"].mode & stat.S_IXUSR)
+            self.assertNotIn(b"\r", t.extractfile("Moddy Friends/moddy-friends.sh").read())
+            self.assertEqual({i.mtime for i in got.values()}, {REL.TAR_TIME})
+            self.assertEqual({(i.uid, i.gid, i.uname) for i in got.values()}, {(0, 0, "")})
+
+    def test_a_file_that_is_not_a_jar_is_refused(self):
+        bad = self.tmp / "x.jar"
+        bad.write_bytes(b"not a jar")
         with self.assertRaises(helpers.PI.Refuse):
-            REL.build(self.tmp / "x", "v1")
+            REL.build(self.tmp / "x", "v0.1.0", jar=bad)
 
     @unittest.skipIf(os.name == "nt" or not shutil.which("sh"), "install.sh is the macOS/Linux bootstrap")
     def test_install_sh_runs_the_stamped_zip_and_refuses_another(self):
