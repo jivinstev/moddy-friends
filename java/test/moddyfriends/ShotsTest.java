@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.swing.JComponent;
 import moddyfriends.ui.App;
@@ -72,6 +73,16 @@ public class ShotsTest extends T.Fixture {
         mc = tmp.resolve("minecraft");
         Path cf = tmp.resolve("curseforge"), pr = tmp.resolve("prism"), mr = tmp.resolve("modrinth/profiles");
         Path pack = World.curseforge(cf, "My Adventure Pack", "1.21.8", "21.8.57");
+        // the host's other mods (F12): five on the fake Modrinth, two that are not, one server-only
+        String[][] mods = {{"sodium", "Sodium"}, {"jei", "Just Enough Items"}, {"waystones", "Waystones"},
+                {"appleskin", "AppleSkin"}, {"jade", "Jade"}};
+        for (int n = 0; n < mods.length; n++)
+            Files.write(pack.resolve("mods/" + mods[n][0] + ".jar"), w.addMod(n + 1, mods[n][0], "1.21.8", mods[n][1], "required",
+                    List.of("neoforge"), null, List.of(), null));
+        Files.write(pack.resolve("mods/backups.jar"), w.addMod(6, "backups", "1.21.8", "Server Backups", "unsupported",
+                List.of("neoforge"), null, List.of(), null));
+        Files.write(pack.resolve("mods/homemade.jar"), World.jar("homemade", "displayName=\"My Homemade Mod\"\n"));
+        Files.write(pack.resolve("mods/tweaks.jar"), World.jar("tweaks", "displayName=\"Pack Tweaks\"\n"));
         World.modrinthJson(mr, "Skyblock Tweaks", "1.21.1", "21.1.200");
         World.prism(pr, "Old Survival", "1.21.10", "21.10.64");
         Path official = tmp.resolve("official");
@@ -142,6 +153,16 @@ public class ShotsTest extends T.Fixture {
         written.add(p.toString());
     }
 
+    /** Presses the button or link named {@code text} on {@code c}. */
+    static boolean click(Component c, String text) {
+        if (c instanceof javax.swing.AbstractButton && text.equals(((javax.swing.AbstractButton) c).getText())) {
+            ((javax.swing.AbstractButton) c).doClick();
+            return true;
+        }
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) if (click(k, text)) return true;
+        return false;
+    }
+
     /** All the text a screen shows, to check its words. */
     static String words(Component c) {
         StringBuilder b = new StringBuilder();
@@ -188,6 +209,9 @@ public class ShotsTest extends T.Fixture {
                 true, List.of(), x -> {});
         Core.sign(plan, Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
         set("hostPlan", plan);
+        plan.shared = Core.shareMods(plan, w, null);
+        Core.sign(plan, plan.who);
+        T.eq(5, plan.shared.shared.size());
         app.show(App.HOST_INSTALL);
         App.Progress pr = progress();
         pr.fileDone(plan.specs.get(0).name);
@@ -202,10 +226,12 @@ public class ShotsTest extends T.Fixture {
         app.show(App.HOST_DONE);
         T.contains(screen(), plan.link());
         T.contains(screen(), "Open your launcher and play My Adventure Pack.");
+        T.contains(screen(), "Your friends get your 5 other mods too");
+        T.contains(screen(), "These 2 mods aren't on Modrinth, so your friends need to add them themselves: My Homemade Mod, Pack Tweaks.");
         shot(5, "host-invite-friends");
 
         String code = Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8", "21.8.57", "2026-12-02.2", "1.0.17",
-                List.of("isle")));
+                List.of("isle"), plan.shared.ids()));
         set("pasted", Invite.link(code));
         app.show(App.JOIN_PASTE);
         T.contains(screen(), "Paste the link your friend sent you");
@@ -221,12 +247,21 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "Essential 1.5.2: friends, invites and the connection");
         T.contains(s, "Moddy Worlds: the Isle");
         T.contains(s, "First time: about");
+        T.contains(s, "5 other mods from ExamplePlayer's game");
+        T.notContains(s, "Waystones");
         shot(7, "join-check-it");
+        @SuppressWarnings("unchecked")
+        Map<String, javax.swing.JPanel> screens = (Map<String, javax.swing.JPanel>) get("screens");
+        T.check(click(screens.get(App.JOIN_CHECK), "Show the list"), "a Show the list link");
+        T.contains(screen(), "Waystones");
+        shot(14, "join-check-it-mods-list");
 
         app.show(App.JOIN_INSTALL);
         pr = progress();
         pr.progress("Minecraft's files", 2, 2);
         pr.progress("The Launcher's Java", 61, 137);
+        T.contains(screen(), "5 other mods from ExamplePlayer's game");
+        T.notContains(screen(), "Waystones");
         T.contains(screen(), "The Launcher's Java: 61 of 137 files");
         shot(8, "join-setting-up");
 

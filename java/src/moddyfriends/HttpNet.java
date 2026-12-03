@@ -31,7 +31,8 @@ public final class HttpNet implements Net {
             "api.github.com", "github.com",                                    // bundles, Moddy's releases
             "objects.githubusercontent.com", "release-assets.githubusercontent.com",
             "github-releases.githubusercontent.com",                           // where release downloads redirect
-            "cdn.modrinth.com",                                                // the bundle's mods
+            "cdn.modrinth.com",                                                // the bundle's mods, the host's other mods
+            "api.modrinth.com",                                                // the host's other mods by hash (F12)
             "api.mojang.com", "sessionserver.mojang.com", "textures.minecraft.net",   // the host's name and face
             "piston-meta.mojang.com", "piston-data.mojang.com", "launchermeta.mojang.com", "launcher.mojang.com",
             "resources.download.minecraft.net", "libraries.minecraft.net",     // Minecraft's files, the Launcher's Java
@@ -130,6 +131,36 @@ public final class HttpNet implements Net {
                 throw new IOException("GitHub's answer is not JSON");
             }
         });
+    }
+
+    public static final String MODRINTH_API = "https://api.modrinth.com/v2/";
+
+    @Override
+    public Object modrinth(String path, Object body) throws IOException {
+        String url = MODRINTH_API + path.replaceFirst("^/+", "");
+        byte[] raw;
+        if (body == null) raw = get(url, MAX_JSON);
+        else {
+            URI u = allowed(url);
+            HttpRequest rq = HttpRequest.newBuilder(u).timeout(Duration.ofMinutes(2)).header("User-Agent", UA)
+                    .header("Content-Type", "application/json").header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(Json.compact(body), StandardCharsets.UTF_8)).build();
+            HttpResponse<byte[]> r;
+            try {
+                r = http.send(rq, HttpResponse.BodyHandlers.ofByteArray());       // a redirect is not followed (NEVER)
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new Refuse.Cancelled();
+            }
+            if (r.statusCode() != 200) throw new Net.HttpStatus(r.statusCode(), url);
+            raw = r.body();
+            if (raw.length > MAX_JSON) throw new IOException(url + " is more than " + MAX_JSON + " bytes");
+        }
+        try {
+            return Json.parse(new String(raw, StandardCharsets.UTF_8));
+        } catch (Json.JsonError e) {
+            throw new IOException("Modrinth's answer is not JSON");
+        }
     }
 
     @Override

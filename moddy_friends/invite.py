@@ -1,10 +1,11 @@
-"""The invitation, format v1 (docs/DECISIONS.md, "Invitation format (v1)"): the contract with the website.
+"""The invitation, formats v1 and v2 (docs/DECISIONS.md, "Invitation format"): the contract with the website.
 
     https://www.moddythewishwatch.com/friends/join#i=<code>
 
-<code> is the unpadded base64url encoding of a UTF-8 JSON object, at most 1024 characters. An invitation is untrusted
-input: every field is checked against a pattern, an enum or the bundle it names, and nothing in it is ever used as a
-URL, a path or a command.
+<code> is the unpadded base64url encoding of a UTF-8 JSON object: at most 1024 characters for v1, 8192 for v2. v2 is
+v1 plus `mods`, the Modrinth version ids of the host's other mods (F12, "Keep your mods"): a host with no other mods to
+share still gets a v1 code, which every installer reads. An invitation is untrusted input: every field is checked
+against a pattern, an enum or the bundle it names, and nothing in it is ever used as a URL, a path or a command.
 
 Checking happens in two steps: `decode` (the shape: everything that can be checked without the bundle) and
 `check_against_bundle` (mc, neo and moddy against the bundle the invitation names).
@@ -12,7 +13,10 @@ Checking happens in two steps: `decode` (the shape: everything that can be check
 import base64, json, re
 
 JOIN_URL = "https://www.moddythewishwatch.com/friends/join#i="
-MAX_CODE = 1024
+MAX_CODE = 8192            # any code (v2's limit)
+MAX_CODE_V1 = 1024         # a v1 code
+MAX_MODS = 300
+VERSIONS = (1, 2)
 WORLDS = ("isle", "arena")
 
 NAME_RE = re.compile(r"[A-Za-z0-9_]{3,16}")
@@ -22,6 +26,7 @@ NEO_RE = re.compile(r"[0-9]+(\.[0-9]+){2,3}(-beta)?")
 BUNDLE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+")
 MODDY_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 CODE_RE = re.compile(r"[A-Za-z0-9_-]+")
+MOD_ID_RE = re.compile(r"[A-Za-z0-9]{8}")       # a Modrinth version id
 
 
 class BadInvite(Exception):
@@ -51,9 +56,12 @@ def neo_fits(neo):
 
 
 def encode(inv):
-    """A checked invitation dict -> its code. Refuses anything `decode` would refuse."""
-    out = {"v": 1, "host": {"name": inv["host"]["name"], "uuid": inv["host"]["uuid"]}, "mc": inv["mc"],
+    """A checked invitation dict -> its code: v2 when it lists mods, else v1. Refuses anything `decode` would refuse."""
+    mods = list(inv.get("mods") or [])
+    out = {"v": 2 if mods else 1, "host": {"name": inv["host"]["name"], "uuid": inv["host"]["uuid"]}, "mc": inv["mc"],
            "neo": inv["neo"], "bundle": inv["bundle"], "moddy": inv.get("moddy"), "worlds": list(inv.get("worlds") or [])}
+    if mods:
+        out["mods"] = mods
     raw = json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     code = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     decode(code)            # the same rules both ways: never hand out a code the installer itself would refuse
@@ -87,8 +95,11 @@ def decode(text):
         raise BadInvite("this is not an invitation")
     if "v" not in d:
         raise BadInvite("this is not an invitation (it has no format version)")
-    if type(d["v"]) is not int or d["v"] != 1:
+    if type(d["v"]) is not int or d["v"] not in VERSIONS:
         raise BadInvite("this invitation needs a newer installer")
+    if d["v"] == 1 and len(code) > MAX_CODE_V1:
+        raise BadInvite(f"the invitation code is {len(code)} characters long; an invitation of format 1 is at most "
+                        f"{MAX_CODE_V1}")
     host = d.get("host")
     if not isinstance(host, dict):
         raise BadInvite("the invitation names no host")
@@ -120,8 +131,28 @@ def decode(text):
         raise BadInvite("the invitation names a world twice")
     if worlds and moddy is None:
         raise BadInvite("the invitation names Moddy worlds without Moddy")
-    return {"v": 1, "host": {"name": name, "uuid": uuid}, "mc": mc, "neo": neo, "bundle": bundle, "moddy": moddy,
-            "worlds": [w for w in WORLDS if w in worlds]}
+    out = {"v": d["v"], "host": {"name": name, "uuid": uuid}, "mc": mc, "neo": neo, "bundle": bundle, "moddy": moddy,
+           "worlds": [w for w in WORLDS if w in worlds]}
+    if d["v"] == 2:
+        out["mods"] = check_mods(d.get("mods"))
+    return out
+
+
+def check_mods(mods):
+    """v2's `mods`: 1 to 300 Modrinth version ids, each exactly 8 letters or digits, in sorted order, no repeats."""
+    if not isinstance(mods, list) or any(not isinstance(m, str) for m in mods):
+        raise BadInvite("the invitation's mods are not a list of Modrinth version ids")
+    if not mods:
+        raise BadInvite("the invitation's mod list is empty (an invitation without mods is format 1)")
+    if len(mods) > MAX_MODS:
+        raise BadInvite(f"the invitation lists {len(mods)} mods; an invitation lists at most {MAX_MODS}")
+    if any(not MOD_ID_RE.fullmatch(m) for m in mods):
+        raise BadInvite("the invitation names a mod that is not a Modrinth version id (8 letters or digits)")
+    if len(set(mods)) != len(mods):
+        raise BadInvite("the invitation names a mod twice")
+    if mods != sorted(mods):
+        raise BadInvite("the invitation's mods are not in order (a changed invitation?)")
+    return list(mods)
 
 
 def check_against_bundle(inv, bundle):

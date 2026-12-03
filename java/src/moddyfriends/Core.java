@@ -27,6 +27,8 @@ public final class Core {
     public static final Pattern MODDY_JAR = Pattern.compile("moddingfromamod-([0-9]+\\.[0-9]+\\.[0-9]+)\\+mc([0-9.]+)\\.jar");
     public static final String REMOVED = "mods-removed-moddy-friends";
     public static final String REPLACED = "mods-replaced";
+    /** The progress step of looking up the host's other mods (F12). */
+    public static final String SHARE_TASK = "Your other mods";
     public static final String FAMILY = "On a player's Microsoft account in a family group, a guardian must allow multiplayer "
             + "once, in Microsoft Family Safety (family.microsoft.com: the player's Xbox settings, \"You can join multiplayer games\").";
 
@@ -70,6 +72,10 @@ public final class Core {
         public final String key, name, url, algo, hash;
         public final Long size;
         public final Boolean ours;
+        /** A shared mod's name as Modrinth gives it (F12); null for the bundle's files. */
+        public String title;
+        /** One of the host's other mods: a file that cannot be had is skipped, never the whole install. */
+        public boolean optional;
 
         Spec(String key, String name, String url, Long size, String algo, String hash, Boolean ours) {
             this.key = key;
@@ -129,7 +135,8 @@ public final class Core {
         fb.log("  downloading " + s.name);
         byte[] data = net.get(s.url, Net.MAX_FILE, n -> fb.progress(s.name, n, s.size == null ? 0 : s.size));
         if (!Files2.hash(data, s.algo).equals(s.hash))
-            throw new Refuse(s.name + ": its " + s.algo + " does not match the bundle's pin -- nothing was written");
+            throw new Refuse(s.name + ": its " + s.algo + " does not match " + (s.optional ? "the one Modrinth gives" : "the bundle's pin")
+                    + " -- nothing was written");
         if (hit != null) {
             try {
                 Files.createDirectories(cache);
@@ -189,13 +196,23 @@ public final class Core {
             Path dest = mods.resolve(s.name);
             boolean present = Files2.fileHas(dest, s.algo, s.hash);
             byte[] blob;
-            blob = present ? Files.readAllBytes(dest) : fetchChecked(net, s, fb, cache);
-            String sha256 = Files2.hash(blob, "sha256");
+            String sha256;
             List<String> modids;
             try {
-                modids = new ArrayList<>(new java.util.TreeSet<>(Files2.jarModids(blob)));
-            } catch (IOException | RuntimeException e) {
-                throw new Refuse(s.name + ": not a readable mod jar -- nothing was written");
+                blob = present ? Files.readAllBytes(dest) : fetchChecked(net, s, fb, cache);
+                sha256 = Files2.hash(blob, "sha256");
+                try {
+                    modids = new ArrayList<>(new java.util.TreeSet<>(Files2.jarModids(blob)));
+                } catch (IOException | RuntimeException e) {
+                    throw new Refuse(s.name + ": not a readable mod jar -- nothing was written");
+                }
+            } catch (IOException | Refuse e) {
+                if (!s.optional || e instanceof Refuse.Cancelled) throw e;
+                String why = String.valueOf(e.getMessage()).replace(" -- nothing was written", "");
+                if (why.startsWith(s.name + ": ")) why = why.substring(s.name.length() + 2);
+                fb.log("  skipped " + s.name + ": " + why);
+                fb.fileSkipped(s.name, why);
+                continue;
             }
             data.put(s.name, blob);
             fb.fileDone(s.name);
@@ -379,6 +396,8 @@ public final class Core {
         public Map<String, Object> who;
         public List<Spec> specs;
         public Map<String, Object> prev;
+        /** The host's other mods (F12), once looked up: before the install for a dry run, after it otherwise. */
+        public Modrinth.Snapshot shared = new Modrinth.Snapshot();
 
         public String link() {
             return Invite.link(code);
@@ -428,7 +447,28 @@ public final class Core {
     public static void sign(HostPlan p, Map<String, Object> who) {
         p.who = who;
         p.code = Invite.encode(new Invite.Invitation((String) who.get("name"), (String) who.get("uuid"), p.mc, p.neoforge,
-                (String) p.bundle.get("id"), p.moddy, p.worlds));
+                (String) p.bundle.get("id"), p.moddy, p.worlds, p.shared.ids()));
+    }
+
+    /**
+     * The host's other mods (F12): Modrinth.snapshot of the instance's mods/ less ours. {@code installed}: the state's
+     * files after an install (their jars' mod ids are excluded too); null before one (a dry run), when only the names the
+     * specs will use and Moddy's own mod id are known.
+     */
+    public static Modrinth.Snapshot shareMods(HostPlan p, Net net, List<Object> installed) {
+        Path mods = p.inst.gameDir.resolve("mods");
+        Set<String> names = new HashSet<>(), modids = new HashSet<>(List.of("moddingfromamod"));
+        for (Spec s : p.specs) names.add(s.name);
+        for (Object fo : installed == null ? List.<Object>of() : installed) {
+            String n = (String) Json.map(fo).get("name");
+            names.add(n);
+            try {
+                modids.addAll(Files2.jarModids(mods.resolve(n)));
+            } catch (IOException | RuntimeException e) {
+                // a jar that cannot be read declares nothing
+            }
+        }
+        return Modrinth.snapshot(mods, net, p.mc, names, modids, Modrinth.bundleProjects(p.bundle, p.mc));
     }
 
     /** Writes the host's install. */
@@ -436,8 +476,13 @@ public final class Core {
         Path game = p.inst.gameDir;
         Installed got = installFiles(game, p.specs, net, fb, p.prev, cache);
         moveOut(game, stale(p.prev, got.files), fb);
+        fb.checkCancel();
+        fb.progress(SHARE_TASK, 0, 0);
+        p.shared = shareMods(p, net, got.files);
+        sign(p, p.who);
         State.write(game, Json.obj("role", "host", "bundle", p.bundle.get("id"), "mc", p.mc, "neoforge", p.neoforge,
-                "host", p.who, "moddy", p.moddy, "worlds", new ArrayList<Object>(p.worlds), "profile", p.inst.profile,
+                "host", p.who, "moddy", p.moddy, "worlds", new ArrayList<Object>(p.worlds),
+                "mods", new ArrayList<Object>(p.shared.ids()), "profile", p.inst.profile,
                 "files", got.files, "replaced", mergeReplaced(p.prev, got.replaced)));
     }
 
@@ -463,10 +508,15 @@ public final class Core {
         fb.log("Plan: " + inst.name + " (" + inst.launcher + "), Minecraft " + p.mc + ", bundle " + b.get("id"));
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into " + inst.gameDir.resolve("mods") + " (other jars stay; an older copy of one of these is moved to mods-replaced/)");
+        fb.log("  then your other mods are looked up on Modrinth, so your friends get them too");
         if (!p.neoforge.equals(inst.neoforge))
             fb.log("  your instance runs NeoForge " + inst.neoforge + "; your friends get " + p.neoforge + " (the bundle's). If the "
                     + "game refuses to start, update NeoForge in your launcher to that version.");
         if (a.dryRun) {
+            p.shared = shareMods(p, net, null);
+            sign(p, p.who);
+            fb.log("");
+            for (String line : Modrinth.hostLines(p.shared, p.mc)) fb.log(line);
             fb.log("");
             fb.log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):");
             fb.log("  " + p.link());
@@ -475,6 +525,8 @@ public final class Core {
         }
         if (!ask.confirm("Install it?", true)) throw new Refuse("stopped: nothing was written");
         installHost(p, net, fb, ctx.cache);
+        fb.log("");
+        for (String line : Modrinth.hostLines(p.shared, p.mc)) fb.log(line);
         fb.log("");
         fb.log("Done. Your invitation link:");
         fb.log("  " + p.link());
@@ -518,6 +570,8 @@ public final class Core {
         public Target target;
         public Map<String, Object> prev;
         public List<Spec> specs;
+        /** The host's other mods (F12): those in {@link #specs}, and the lines about the rest. */
+        public Modrinth.Resolved extra = new Modrinth.Resolved();
     }
 
     /** The invitation's own checks only (no network): the window's "check it" step uses this first. */
@@ -548,6 +602,10 @@ public final class Core {
                 || !p.inv.hostUuid.equals(Json.mapOrEmpty(p.prev, "host").get("uuid"))))
             throw new Refuse(d + " belongs to another invitation -- refusing to touch it");
         p.specs = fileSpecs(p.bundle, p.inv.mc, p.inv.moddy, p.inv.worlds);
+        Set<String> taken = new HashSet<>();
+        for (Spec s : p.specs) taken.add(s.name);
+        p.extra = Modrinth.resolve(p.inv.mods, net, p.inv.mc, p.bundle, taken, p.prev, p.inv.hostName);
+        p.specs.addAll(p.extra.specs);
         return p;
     }
 
@@ -565,7 +623,8 @@ public final class Core {
         if (!prob.isEmpty()) throw new Refuse(String.join("; ", prob));
         State.write(d, Json.obj("role", "guest", "bundle", p.bundle.get("id"), "mc", inv.mc, "neoforge", inv.neo,
                 "host", Json.obj("name", inv.hostName, "uuid", inv.hostUuid), "moddy", inv.moddy,
-                "worlds", new ArrayList<Object>(inv.worlds), "profile", p.target.profile, "files", got.files,
+                "worlds", new ArrayList<Object>(inv.worlds), "mods", new ArrayList<Object>(inv.mods), "profile", p.target.profile,
+                "files", got.files,
                 "replaced", mergeReplaced(p.prev, got.replaced)));
     }
 
@@ -579,6 +638,13 @@ public final class Core {
                 + (p.prev != null ? " (already installed: this run repairs it)" : ""));
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into a new launcher profile \"" + p.target.name + "\", game folder " + p.target.dir);
+        if (!inv.mods.isEmpty()) {
+            int n = p.extra.specs.size();
+            fb.log(hn + "'s other mods: " + n + " of " + inv.mods.size() + " from Modrinth" + (n > 0 ? ":" : "."));
+            for (Spec s : p.extra.specs) fb.log("  + " + s.title);
+        }
+        for (String line : p.extra.skipped) fb.log("NOTE: " + line);
+        for (String line : p.extra.deps) fb.log("NOTE: " + line);
         if (inv.moddy == null)
             fb.log(!Json.truthy(Json.mapOrEmpty(Bundle.version(p.bundle, inv.mc), "moddy").get("release"))
                     ? "NOTE: " + noModdyLine(inv.mc) : "NOTE: " + hn + " plays without Moddy, so this install has none.");

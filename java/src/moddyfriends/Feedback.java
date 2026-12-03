@@ -12,6 +12,9 @@ public interface Feedback {
     /** File {@code name} is in hand and checked (downloaded, from the cache, or already in place). */
     default void fileDone(String name) {}
 
+    /** File {@code name} (one of the host's other mods) could not be had, and the install goes on without it. */
+    default void fileSkipped(String name, String why) {}
+
     /** Throws {@link Refuse.Cancelled} once the player has pressed Cancel. */
     default void checkCancel() {}
 

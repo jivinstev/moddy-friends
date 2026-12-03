@@ -49,8 +49,8 @@ class Decode(unittest.TestCase):
     def test_unknown_fields_are_ignored(self):
         self.assertEqual(V.decode(raw(mod(colour="red", url="https://example.invalid"))), GOOD)
 
-    def test_v_must_be_exactly_1(self):
-        for v in (2, 0, "1", 1.0, True, None, [1]):
+    def test_v_must_be_1_or_2(self):
+        for v in (3, 0, "1", "2", 1.0, 2.0, True, None, [1]):
             self.refused(raw(mod(v=v)), "this invitation needs a newer installer")
         self.refused(raw(mod(v=KeyError)), "not an invitation")
 
@@ -97,11 +97,16 @@ class Decode(unittest.TestCase):
 
     def test_length_limit(self):
         long = raw(mod(padding="x" * 900))
-        self.assertGreater(len(long), V.MAX_CODE)
+        self.assertGreater(len(long), V.MAX_CODE_V1)
         self.refused(long, "at most 1024")
         ok = raw(mod(padding="x" * 500))
-        self.assertLessEqual(len(ok), V.MAX_CODE)
+        self.assertLessEqual(len(ok), V.MAX_CODE_V1)
         V.decode(ok)
+        two = mod(v=2, mods=["AAAAAAAA"])
+        self.assertEqual(V.decode(raw({**two, "padding": "x" * 5000}))["mods"], ["AAAAAAAA"])   # v2: up to 8192
+        huge = raw({**two, "padding": "x" * 6200})
+        self.assertGreater(len(huge), V.MAX_CODE)
+        self.refused(huge, "at most 8192")
 
     def test_not_json_not_object_not_utf8(self):
         self.refused(raw_text("[1, 2]"), "not an invitation")
@@ -156,6 +161,39 @@ class Decode(unittest.TestCase):
                 V.decode(raw(d))
             except V.BadInvite:
                 pass
+
+
+FIXTURES = helpers.ROOT / "tests" / "fixtures" / "invites.json"
+
+
+class SharedFixtures(unittest.TestCase):
+    """tests/fixtures/invites.json: the codes both installers must answer the same (InviteTest.java reads it too)."""
+
+    def test_every_case(self):
+        cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
+        self.assertGreaterEqual(len(cases), 15)
+        for c in cases:
+            with self.subTest(c["name"]):
+                if "refused" in c:
+                    with self.assertRaises(V.BadInvite) as e:
+                        V.decode(c["code"])
+                    self.assertIn(c["refused"], str(e.exception))
+                else:
+                    self.assertEqual(V.decode(c["code"]), c["decoded"])
+                    if c["canonical"]:
+                        self.assertEqual(V.encode(c["decoded"]), c["code"])
+
+    def test_v2_round_trips_and_a_host_without_mods_gets_v1(self):
+        inv = V.decode(V.encode({**GOOD, "mods": ["AANobbMI", "hmsBwSPX"]}))
+        self.assertEqual((inv["v"], inv["mods"]), (2, ["AANobbMI", "hmsBwSPX"]))
+        self.assertEqual(V.decode(V.encode({**GOOD, "mods": []})), GOOD)
+        with self.assertRaises(V.BadInvite):
+            V.encode({**GOOD, "mods": ["hmsBwSPX", "AANobbMI"]})          # the encoder refuses what decode refuses
+
+    def test_the_largest_v2_code_fits(self):
+        ids = [f"{n:08d}" for n in range(V.MAX_MODS)]
+        code = V.encode({**GOOD, "host": {"name": "x" * 16, "uuid": UUID}, "worlds": ["isle", "arena"], "mods": ids})
+        self.assertLess(len(code), V.MAX_CODE)
 
 
 class AgainstBundle(helpers.Case):

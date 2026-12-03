@@ -44,6 +44,12 @@ public interface Net {
     /** Every release of a GitHub repository (api.github.com, 100 a page). */
     List<Object> githubReleases(String repo) throws IOException;
 
+    /**
+     * Modrinth's API, {@code https://api.modrinth.com/v2/<path>}: a GET, or a POST of {@code body} as JSON when it is not
+     * null (F12: the host's mods looked up by hash, the guest's resolved by version id). -> the parsed answer.
+     */
+    Object modrinth(String path, Object body) throws IOException;
+
     /** {"id", "name"} for a Java account name, or null when there is no such account; IOException on trouble. */
     Map<String, Object> mojangProfile(String name) throws IOException;
 

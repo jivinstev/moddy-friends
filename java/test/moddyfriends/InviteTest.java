@@ -59,8 +59,8 @@ public class InviteTest extends T.Fixture {
         T.eq(GOOD, Invite.decode(raw(mod("colour", "red", "url", "https://example.invalid"))).toMap());
     }
 
-    public void testVMustBeExactly1() {
-        for (Object v : Arrays.asList(2L, 0L, "1", 1.0, true, null, List.of(1L)))
+    public void testVMustBe1Or2() {
+        for (Object v : Arrays.asList(3L, 0L, "1", "2", 1.0, 2.0, true, null, List.of(1L)))
             refused(raw(mod("v", v)), "this invitation needs a newer installer");
         refused(raw(mod("v", DROP)), "not an invitation");
     }
@@ -116,11 +116,50 @@ public class InviteTest extends T.Fixture {
 
     public void testLengthLimit() {
         String lng = raw(mod("padding", "x".repeat(900)));
-        T.check(lng.length() > Invite.MAX_CODE, "long");
+        T.check(lng.length() > Invite.MAX_CODE_V1, "long");
         refused(lng, "at most 1024");
         String ok = raw(mod("padding", "x".repeat(500)));
-        T.check(ok.length() <= Invite.MAX_CODE, "short enough");
+        T.check(ok.length() <= Invite.MAX_CODE_V1, "short enough");
         Invite.decode(ok);
+        T.eq(List.of("AAAAAAAA"), Invite.decode(raw(mod("v", 2L, "mods", List.of("AAAAAAAA"), "padding", "x".repeat(5000)))).mods);
+        String huge = raw(mod("v", 2L, "mods", List.of("AAAAAAAA"), "padding", "x".repeat(6200)));
+        T.check(huge.length() > Invite.MAX_CODE, "longer than 8192");
+        refused(huge, "at most 8192");
+    }
+
+    /** tests/fixtures/invites.json: the codes both installers must answer the same (tests/test_invite.py reads it too). */
+    public void testTheSharedFixtures() throws Exception {
+        List<Object> cases = Json.list(Json.map(Json.parse(java.nio.file.Files.readString(
+                T.root().resolve("tests/fixtures/invites.json")))).get("cases"));
+        T.check(cases.size() >= 15, "the fixture file has its cases");
+        for (Object co : cases) {
+            Map<String, Object> c = Json.map(co);
+            String code = (String) c.get("code");
+            if (c.containsKey("refused")) {
+                T.raises(Refuse.BadInvite.class, (String) c.get("refused"), () -> Invite.decode(code));
+                continue;
+            }
+            Invite.Invitation inv = Invite.decode(code);
+            T.eq(c.get("decoded"), inv.toMap(), (String) c.get("name"));
+            if (Boolean.TRUE.equals(c.get("canonical"))) T.eq(code, Invite.encode(inv), (String) c.get("name"));
+        }
+    }
+
+    public void testV2RoundTripsAndAHostWithoutModsGetsV1() {
+        Invite.Invitation two = new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8", "21.8.57", "2026-12-02.1", "1.0.17",
+                List.of("isle"), List.of("AANobbMI", "hmsBwSPX"));
+        Invite.Invitation back = Invite.decode(Invite.encode(two));
+        T.eq(2, back.version());
+        T.eq(List.of("AANobbMI", "hmsBwSPX"), back.mods);
+        T.eq(GOOD, Invite.decode(Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8", "21.8.57",
+                "2026-12-02.1", "1.0.17", List.of("isle"), List.of()))).toMap());
+        T.raises(Refuse.BadInvite.class, "not in order", () -> Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID,
+                "1.21.8", "21.8.57", "2026-12-02.1", "1.0.17", List.of(), List.of("hmsBwSPX", "AANobbMI"))));
+        List<String> ids = new ArrayList<>();
+        for (int n = 0; n < Invite.MAX_MODS; n++) ids.add(String.format("%08d", n));
+        String big = Invite.encode(new Invite.Invitation("x".repeat(16), World.UUID, "1.21.8", "21.8.57", "2026-12-02.1", "1.0.17",
+                List.of("isle", "arena"), ids));
+        T.check(big.length() < Invite.MAX_CODE, "the largest v2 code fits");
     }
 
     public void testNotJsonNotObjectNotUtf8() {

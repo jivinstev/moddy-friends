@@ -24,6 +24,8 @@ public final class World implements Net {
     public final List<String> calls = Collections.synchronizedList(new ArrayList<>());
     public final Map<String, Map<String, Object>> accounts = new LinkedHashMap<>();
     public boolean mojangDown;
+    public final Map<String, Map<String, Object>> mrVersions = new LinkedHashMap<>(), mrProjects = new LinkedHashMap<>();
+    public boolean modrinthDown;
     public final List<Object> releases = new ArrayList<>();
     public final Map<String, Object> bundle;
     public final Path bundleDir;
@@ -115,6 +117,54 @@ public final class World implements Net {
         return b;
     }
 
+    /** A mod on the fake Modrinth (tests/helpers.py's add_mod): project PRJ&lt;n&gt;, version VER&lt;n&gt;. -> the jar's bytes. */
+    public byte[] addMod(int n, String modid, String mc, String title, String clientSide, List<String> loaders, String display,
+                         List<Object> deps, String filename) {
+        String pid = String.format("PRJ%05d", n), vid = String.format("VER%05d", n);
+        byte[] data = jar(modid, display != null ? "displayName=\"" + display + "\"\n" : "");
+        String name = filename != null ? filename : modid + "-" + n + ".jar";
+        String url = "https://cdn.modrinth.com/data/" + pid + "/versions/" + vid + "/"
+                + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        blobs.put(url, data);
+        mrProjects.put(pid, Json.obj("id", pid, "title", title != null ? title : Character.toUpperCase(modid.charAt(0)) + modid.substring(1),
+                "client_side", clientSide));
+        mrVersions.put(vid, Json.obj("id", vid, "project_id", pid, "name", modid + " 1.0", "loaders", new ArrayList<Object>(loaders),
+                "game_versions", new ArrayList<Object>(List.of(mc)), "dependencies", new ArrayList<Object>(deps),
+                "files", new ArrayList<Object>(List.of(Json.obj("url", url, "filename", name, "primary", true, "size", (long) data.length,
+                        "hashes", Json.obj("sha512", Files2.hash(data, "sha512"), "sha1", Files2.hash(data, "sha1")))))));
+        return data;
+    }
+
+    public byte[] addMod(int n, String modid) {
+        return addMod(n, modid, "1.21.8", null, "required", List.of("neoforge"), null, List.of(), null);
+    }
+
+    @Override
+    public Object modrinth(String path, Object body) throws IOException {
+        calls.add("modrinth:" + path.split("\\?")[0]);
+        if (modrinthDown) throw new IOException("api.modrinth.com unreachable");
+        if (path.equals("version_files")) {
+            Map<String, Object> b = Json.map(body);
+            T.eq("sha512", b.get("algorithm"));
+            List<Object> want = Json.list(b.get("hashes"));
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map<String, Object> v : mrVersions.values())
+                for (Object f : Json.list(v.get("files"))) {
+                    Object h = Json.map(Json.map(f).get("hashes")).get("sha512");
+                    if (want.contains(h)) out.put((String) h, Json.copy(v));
+                }
+            return out;
+        }
+        int k = path.indexOf("?ids=");
+        String base = path.substring(0, k);
+        List<Object> ids = Json.list(Json.parse(java.net.URLDecoder.decode(path.substring(k + 5), StandardCharsets.UTF_8)));
+        Map<String, Map<String, Object>> src = base.equals("versions") ? mrVersions : mrProjects;
+        T.check(base.equals("versions") || base.equals("projects"), "a known Modrinth path: " + path);
+        List<Object> out = new ArrayList<>();
+        for (Object i : ids) if (src.containsKey(i)) out.add(Json.copy(src.get(i)));
+        return out;
+    }
+
     @Override
     public List<Object> githubReleases(String repo) {
         calls.add("releases:" + repo);
@@ -135,8 +185,10 @@ public final class World implements Net {
         for (int k = 0; k < over.length; k += 2) m.put((String) over[k], over[k + 1]);
         @SuppressWarnings("unchecked")
         List<String> w = (List<String>) m.get("worlds");
+        @SuppressWarnings("unchecked")
+        List<String> mods = (List<String>) m.getOrDefault("mods", List.of());
         return Invite.encode(new Invite.Invitation((String) m.get("name"), (String) m.get("uuid"), (String) m.get("mc"),
-                (String) m.get("neo"), (String) m.get("bundle"), (String) m.get("moddy"), w));
+                (String) m.get("neo"), (String) m.get("bundle"), (String) m.get("moddy"), w, mods));
     }
 
     // ── instance fixtures (tests/helpers.py's) ────────────────────────────────────────────────────────────────────

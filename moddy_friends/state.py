@@ -2,13 +2,18 @@
 and uninstall touch only that.
 
     {"schema": 1, "tool": "moddy-friends", "role": "host" | "guest", "bundle": id, "mc", "neoforge",
-     "host": {"name", "uuid"}, "moddy": version | null, "worlds": [...], "profile": launcher profile id | null,
+     "host": {"name", "uuid"}, "moddy": version | null, "worlds": [...], "mods": [Modrinth version id, ...],
+     "profile": launcher profile id | null,
      "files": [{"key", "name", "path": "mods/<name>", "url", "size", "sha256", "sha512"?, "ours": bool}],
      "replaced": [{"name", "sha256", "modids"}]}
 
 `replaced` lists the jars this installer moved from mods/ to mods-replaced/ (another copy of a mod it installs), so
 that uninstall can put them back. A state file written before it existed has no `replaced` key: uninstall then says it
 has no record, and puts nothing back.
+
+`mods` (F12): the host's other mods its invitation shares (host), or the invitation's list (guest); a state file written
+before it has none. A guest's shared mods are in `files` with the key `mod-<version id>`, so repair and uninstall cover
+them like any other file.
 
 `ours: false` marks a file that was already there, byte for byte, before this installer ran (the host's own copy of
 a pinned jar): repair keeps it in place, uninstall leaves it.

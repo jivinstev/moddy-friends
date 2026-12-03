@@ -72,6 +72,9 @@ def run(a, net=None, ask=None, log=print, **kw):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):    # a mod's name from Modrinth can be any text; a cp1252 console prints `?`
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     a = make_parser().parse_args(sys.argv[1:] if argv is None else argv)
     try:
         return run(a)

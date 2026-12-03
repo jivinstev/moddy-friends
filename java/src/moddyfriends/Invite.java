@@ -13,18 +13,22 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The invitation, format v1 (docs/DECISIONS.md, "Invitation format (v1)"): the contract with the website, the same
+ * The invitation, formats v1 and v2 (docs/DECISIONS.md, "Invitation format"): the contract with the website, the same
  * rules as moddy_friends/invite.py.
  *
  * <pre>https://www.moddythewishwatch.com/friends/join#i=&lt;code&gt;</pre>
  *
- * &lt;code&gt; is the unpadded base64url encoding of a UTF-8 JSON object, at most 1024 characters. An invitation is untrusted
+ * &lt;code&gt; is the unpadded base64url encoding of a UTF-8 JSON object: at most 1024 characters for v1, 8192 for v2. v2 is
+ * v1 plus {@code mods}, the Modrinth version ids of the host's other mods (F12); a host with none gets a v1 code. An
+ * invitation is untrusted
  * input: every field is checked against a pattern, an enum or the bundle it names, and nothing in it is ever used as a
  * URL, a path or a command. Checking is two steps: {@link #decode} (the shape) and {@link #checkAgainstBundle}.
  */
 public final class Invite {
     public static final String JOIN_URL = "https://www.moddythewishwatch.com/friends/join#i=";
-    public static final int MAX_CODE = 1024;
+    public static final int MAX_CODE = 8192;           // any code (v2's limit)
+    public static final int MAX_CODE_V1 = 1024;        // a v1 code
+    public static final int MAX_MODS = 300;
     public static final List<String> WORLDS = List.of("isle", "arena");
 
     public static final Pattern NAME_RE = Pattern.compile("[A-Za-z0-9_]{3,16}");
@@ -33,6 +37,7 @@ public final class Invite {
     public static final Pattern BUNDLE_RE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+");
     public static final Pattern MODDY_RE = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
     public static final Pattern CODE_RE = Pattern.compile("[A-Za-z0-9_-]+");
+    public static final Pattern MOD_ID_RE = Pattern.compile("[A-Za-z0-9]{8}");       // a Modrinth version id
     public static final Pattern MC_RE = Pattern.compile("[0-9]+(\\.[0-9]+)+");
     public static final String FLOOR = "1.21.1";       // the oldest Minecraft any bundle considers
 
@@ -40,9 +45,16 @@ public final class Invite {
     public static final class Invitation {
         public final String hostName, hostUuid, mc, neo, bundle, moddy;
         public final List<String> worlds;
+        /** The host's other mods (Modrinth version ids, sorted); empty for a v1 invitation. */
+        public final List<String> mods;
 
         public Invitation(String hostName, String hostUuid, String mc, String neo, String bundle, String moddy,
                           List<String> worlds) {
+            this(hostName, hostUuid, mc, neo, bundle, moddy, worlds, List.of());
+        }
+
+        public Invitation(String hostName, String hostUuid, String mc, String neo, String bundle, String moddy,
+                          List<String> worlds, List<String> mods) {
             this.hostName = hostName;
             this.hostUuid = hostUuid;
             this.mc = mc;
@@ -50,12 +62,20 @@ public final class Invite {
             this.bundle = bundle;
             this.moddy = moddy;
             this.worlds = List.copyOf(worlds);
+            this.mods = List.copyOf(mods == null ? List.of() : mods);
+        }
+
+        /** The format: 2 when it lists mods, else 1. */
+        public int version() {
+            return mods.isEmpty() ? 1 : 2;
         }
 
         /** In the order Python's decode() builds it (and `invite --decode` prints it). */
         public Map<String, Object> toMap() {
-            return Json.obj("v", 1L, "host", Json.obj("name", hostName, "uuid", hostUuid), "mc", mc, "neo", neo,
-                    "bundle", bundle, "moddy", moddy, "worlds", new ArrayList<Object>(worlds));
+            Map<String, Object> m = Json.obj("v", (long) version(), "host", Json.obj("name", hostName, "uuid", hostUuid), "mc", mc,
+                    "neo", neo, "bundle", bundle, "moddy", moddy, "worlds", new ArrayList<Object>(worlds));
+            if (!mods.isEmpty()) m.put("mods", new ArrayList<Object>(mods));
+            return m;
         }
 
         @Override
@@ -137,7 +157,12 @@ public final class Invite {
         Map<String, Object> d = Json.map(parsed);
         if (d == null) throw new Refuse.BadInvite("this is not an invitation");
         if (!d.containsKey("v")) throw new Refuse.BadInvite("this is not an invitation (it has no format version)");
-        if (!Long.valueOf(1).equals(d.get("v"))) throw new Refuse.BadInvite("this invitation needs a newer installer");
+        Object v = d.get("v");
+        if (!Long.valueOf(1).equals(v) && !Long.valueOf(2).equals(v))
+            throw new Refuse.BadInvite("this invitation needs a newer installer");
+        if (Long.valueOf(1).equals(v) && n > MAX_CODE_V1)
+            throw new Refuse.BadInvite("the invitation code is " + n + " characters long; an invitation of format 1 is at most "
+                    + MAX_CODE_V1);
         Map<String, Object> host = Json.map(d.get("host"));
         if (host == null) throw new Refuse.BadInvite("the invitation names no host");
         String name = Json.str(host.get("name")), uuid = Json.str(host.get("uuid"));
@@ -168,7 +193,29 @@ public final class Invite {
         if (!worlds.isEmpty() && moddy == null) throw new Refuse.BadInvite("the invitation names Moddy worlds without Moddy");
         List<String> ordered = new ArrayList<>();
         for (String x : WORLDS) if (worlds.contains(x)) ordered.add(x);
-        return new Invitation(name, uuid, mc, (String) neo, bundle, (String) moddy, ordered);
+        List<String> mods = Long.valueOf(2).equals(v) ? checkMods(d.get("mods")) : List.of();
+        return new Invitation(name, uuid, mc, (String) neo, bundle, (String) moddy, ordered, mods);
+    }
+
+    /** v2's {@code mods}: 1 to 300 Modrinth version ids, each exactly 8 letters or digits, sorted, no repeats. */
+    static List<String> checkMods(Object o) {
+        List<Object> l = Json.list(o);
+        if (l == null || l.stream().anyMatch(x -> !(x instanceof String)))
+            throw new Refuse.BadInvite("the invitation's mods are not a list of Modrinth version ids");
+        if (l.isEmpty()) throw new Refuse.BadInvite("the invitation's mod list is empty (an invitation without mods is format 1)");
+        if (l.size() > MAX_MODS)
+            throw new Refuse.BadInvite("the invitation lists " + l.size() + " mods; an invitation lists at most " + MAX_MODS);
+        List<String> out = new ArrayList<>();
+        for (Object x : l) {
+            if (!MOD_ID_RE.matcher((String) x).matches())
+                throw new Refuse.BadInvite("the invitation names a mod that is not a Modrinth version id (8 letters or digits)");
+            out.add((String) x);
+        }
+        if (new HashSet<>(out).size() != out.size()) throw new Refuse.BadInvite("the invitation names a mod twice");
+        List<String> sorted = new ArrayList<>(out);
+        java.util.Collections.sort(sorted);
+        if (!sorted.equals(out)) throw new Refuse.BadInvite("the invitation's mods are not in order (a changed invitation?)");
+        return out;
     }
 
     private static Refuse.BadInvite notACode() {
