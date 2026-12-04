@@ -28,9 +28,24 @@ class Committed(unittest.TestCase):
             b = B.load_local(bid)
             self.assertEqual(p.read_text(encoding="utf-8"), B.dumps(b), f"{p} is not in the canonical form")
             self.assertIn("1.21.8", b["versions"])
-            self.assertFalse(b["mods"]["automodpack"]["enabled"])
             for mc, v in b["versions"].items():
-                self.assertNotIn("automodpack", v["mods"])
+                self.assertEqual(sorted(v["mods"]), sorted(k for k, m in b["mods"].items() if m.get("enabled", True)))
+
+    def test_the_transport_moved_from_essential_to_e4all_and_automodpack(self):
+        old = B.load_local("2026-12-02.2")                   # F2: Essential; AutoModpack a disabled slot
+        self.assertIn("essential", old["mods"])
+        self.assertFalse(old["mods"]["automodpack"]["enabled"])
+        new = B.newest_local()                               # F13 and F17
+        self.assertNotIn("essential", new["mods"])
+        self.assertEqual(sorted(k for k, m in new["mods"].items() if m.get("enabled", True)),
+                         ["automodpack", "e4all", "voicechat"])
+        self.assertFalse(new["mods"]["moddyfriends"]["enabled"])
+        self.assertIn("why", new["mods"]["automodpack"])
+        for mc, v in new["versions"].items():
+            self.assertEqual(v["mods"]["automodpack"]["version_number"], "5.0.0-rc.7")
+            self.assertEqual(v["mods"]["automodpack"]["channel"], "beta")
+            self.assertNotIn("android", v["mods"]["e4all"]["version_number"])
+        self.assertIn("1.21.10", new["versions"])
 
 
     def test_the_newest_bundle_says_why_each_version_is_unsupported(self):
@@ -69,13 +84,20 @@ class Schema(helpers.Case):
         v = lambda b: b["versions"]["1.21.8"]
         self.bad(lambda b: b.update(schema=2), "schema")
         self.bad(lambda b: b.update(id="2026-12-02"), "id")
-        self.bad(lambda b: v(b)["mods"]["essential"].update(url="https://example.invalid/e.jar"), "cdn.modrinth.com")
-        self.bad(lambda b: v(b)["mods"]["essential"].update(sha512="ab"), "sha512")
-        self.bad(lambda b: v(b)["mods"]["essential"].update(channel="alpha"), "channel")
-        self.bad(lambda b: v(b)["mods"]["essential"].update(filename="../x.jar"), "filename")
+        self.bad(lambda b: v(b)["mods"]["e4all"].update(url="https://example.invalid/e.jar"), "cdn.modrinth.com")
+        self.bad(lambda b: v(b)["mods"]["e4all"].update(sha512="ab"), "sha512")
+        self.bad(lambda b: v(b)["mods"]["e4all"].update(channel="alpha"), "channel")
+        self.bad(lambda b: v(b)["mods"]["e4all"].update(filename="../x.jar"), "filename")
         self.bad(lambda b: v(b)["mods"].pop("voicechat"), "no pin for voicechat")
-        self.bad(lambda b: v(b)["mods"].update(automodpack=v(b)["mods"]["essential"]), "disabled slot")
-        self.bad(lambda b: b["mods"]["essential"].update(enabled=False), "missing or disabled")
+        self.bad(lambda b: v(b)["mods"].update(moddyfriends=v(b)["mods"]["e4all"]), "disabled slot")
+        self.bad(lambda b: b["mods"]["voicechat"].update(enabled=False), "missing or disabled")
+        self.bad(lambda b: b["mods"]["e4all"].update(enabled=False), "not exactly one transport")
+        self.bad(lambda b: b["mods"].update(essential={"name": "Essential", "modrinth": "essential"}),
+                 "not exactly one transport")
+        self.bad(lambda b: b["mods"]["moddyfriends"].update(enabled=True), "not installable by this installer yet")
+        self.bad(lambda b: b["mods"]["moddyfriends"].update(github="someone/else"), "this installer's repository")
+        self.bad(lambda b: b["mods"]["moddyfriends"].update(modrinth="x"), "not one provider")
+        self.bad(lambda b: b["mods"]["automodpack"].update(why=3), "why is not text")
         self.bad(lambda b: b["repositories"].update(moddy="someone/else"), "trusts")
         self.bad(lambda b: v(b)["moddy"]["release"].update(url=v(b)["moddy"]["release"]["url"].replace(
             "jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds")), "release asset")
@@ -91,15 +113,16 @@ class Schema(helpers.Case):
         b["summary"] = B.summarize(b)
         B.validate(b)
         self.assertEqual(b["summary"], {"supported": "1.21.1, 1.21.8, 26.3",
-                                        "unsupported": {"no Essential build for NeoForge": ["1.21.10"],
-                                                        "only an older Essential version (1.4.1.1)": ["1.21.3"]},
+                                        "unsupported": {"no AutoModpack 5.0.0-rc.7 build for NeoForge": ["1.21.9"],
+                                                        "no e4all build for NeoForge; no AutoModpack 5.0.0-rc.7 build "
+                                                        "for NeoForge": ["1.21.3"]},
                                         "without_moddy": ["1.21.1"]})
         self.bad(lambda b: b.update(summary={**B.summarize(b), "supported": "1.21.1"}), "summary: does not match")
-        self.bad(lambda b: b["unsupported"].update({"1.21.8": "no Essential build for NeoForge"}), "one the bundle supports")
+        self.bad(lambda b: b["unsupported"].update({"1.21.8": "no e4all build for NeoForge"}), "one the bundle supports")
         self.bad(lambda b: b["unsupported"].update({"1.21.9": "see https://example.invalid/"}), "short plain sentence")
         self.bad(lambda b: b.update(unsupported=["1.21.9"]), "unsupported: not an object")
         md = B.summary_markdown(b)
-        self.assertIn("- **Not supported, no Essential build for NeoForge:** 1.21.10.", md)
+        self.assertIn("- **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.9.", md)
         self.assertIn("Supported without Moddy** (Moddy has no full release there yet): 1.21.1.", md)
 
     def test_dumps_is_deterministic(self):
@@ -148,10 +171,12 @@ def gh_release(series, ver, mc, pre=False):
 
 class FakeWeb:
     def __init__(self):
-        self.ess = [mr_version("ess", "EssNew01", "1.5.2", ["1.21.8"], "release", "2026-11-02"),
-                    mr_version("ess", "EssNew02", "1.5.2", ["26.3"], "release", "2026-11-02"),
-                    mr_version("ess", "EssNew03", "1.5.2", ["1.21.1"], "release", "2026-11-02"),
-                    mr_version("ess", "EssOld01", "1.4.1", ["1.21.5"], "release", "2026-01-01")]
+        self.e4a = [mr_version("e4all", "E4aRel01", "2.5.5-neoforge", ["1.21.1", "1.21.5", "1.21.8", "26.3"], "release",
+                               "2026-11-02"),
+                    mr_version("e4all", "E4aAnd01", "2.5.6-neoforge-android", ["1.21.6", "1.21.8"], "release",
+                               "2026-11-20")]      # newer, but a build for Android: never pinned
+        self.amp = [mr_version("amp", "AmpRc007", "5.0.0-rc.7", ["1.21.1", "1.21.8", "26.3"], "beta", "2026-11-01"),
+                    mr_version("amp", "AmpNew01", "5.0.1", ["1.21.5", "1.21.8"], "release", "2026-11-25")]
         self.svc = [mr_version("svc", "SvcRel01", "2.6.22", ["1.21.8"], "release", "2026-10-01"),
                     mr_version("svc", "SvcBet01", "2.6.27", ["1.21.8"], "beta", "2026-11-20"),
                     mr_version("svc", "SvcBet02", "2.6.27", ["26.3"], "beta", "2026-11-20"),
@@ -189,7 +214,7 @@ class FakeWeb:
                 ("1.21.6", "release"),
                 ("1.21.8", "release"), ("1.21.9-rc1", "release"), ("26.3", "release"), ("26.4-snapshot-1", "snapshot"))]).encode()
         if "api.modrinth.com" in url:
-            pool = self.ess if "/essential/" in url else self.svc
+            pool = self.e4a if "/e4all/" in url else self.amp if "/automodpack/" in url else self.svc
             mc = None
             if "game_versions" in url:
                 mc = json.loads(urllib.parse.unquote(url.split("game_versions=")[1].split("&")[0]))[0]
@@ -248,29 +273,34 @@ class Pin(unittest.TestCase):
         self.assertEqual(b["versions"]["1.21.8"]["mods"]["voicechat"]["channel"], "release")
         self.assertEqual(b["versions"]["26.3"]["mods"]["voicechat"]["channel"], "beta")
 
-    def test_essential_is_current_line_only(self):
+    def test_automodpack_is_its_pinned_version_and_e4all_never_an_android_build(self):
         b, _ = self.build()
-        self.assertNotIn("1.21.5", b["versions"])        # only Essential 1.4.1 there, its newest is 1.5.2
+        self.assertNotIn("1.21.5", b["versions"])        # AutoModpack 5.0.1 only there, never its pinned 5.0.0-rc.7
+        v = b["versions"]["1.21.8"]["mods"]
+        self.assertEqual((v["automodpack"]["version_id"], v["automodpack"]["channel"]), ("AmpRc007", "beta"))
+        self.assertEqual(v["e4all"]["version_id"], "E4aRel01")
+        self.assertEqual(b["mods"]["automodpack"]["version"], "5.0.0-rc.7")
+        self.assertNotIn("skip", b["mods"]["e4all"])
 
     def test_every_left_out_version_carries_its_reason(self):
         b, _ = self.build()
         self.assertEqual(b["unsupported"], {
-            "1.21.5": "only an older Essential version (1.4.1)",
-            "1.21.6": "no Essential build for NeoForge; no Simple Voice Chat build for NeoForge"})
+            "1.21.5": "no AutoModpack 5.0.0-rc.7 build for NeoForge",
+            "1.21.6": "no e4all build for NeoForge; no Simple Voice Chat build for NeoForge; "
+                      "no AutoModpack 5.0.0-rc.7 build for NeoForge"})
         self.assertEqual(b["summary"]["supported"], "1.21.1, 1.21.8, 26.3")
         self.assertEqual(b["summary"]["without_moddy"], ["1.21.1"])
-        self.assertEqual(b["summary"]["unsupported"]["only an older Essential version (1.4.1)"], ["1.21.5"])
+        self.assertEqual(b["summary"]["unsupported"]["no AutoModpack 5.0.0-rc.7 build for NeoForge"], ["1.21.5"])
         self.assertNotIn("1.20.6", b["unsupported"])              # below the floor: never a candidate
         self.assertNotIn("1.21.9-rc1", b["unsupported"])
 
     def test_why_left_out(self):
         pin = {"version_number": "1.5.2"}
-        self.assertEqual(PIN.why_left_out({"essential": pin, "voicechat": pin}, {"essential": "1.5.2"}), "")
-        self.assertEqual(PIN.why_left_out({"essential": None, "voicechat": pin}, {"essential": "1.5.2"}),
-                         "no Essential build for NeoForge")
-        self.assertEqual(PIN.why_left_out({"essential": {"version_number": "1.4.1.1"}, "voicechat": None},
-                                          {"essential": "1.5.2"}),
-                         "only an older Essential version (1.4.1.1); no Simple Voice Chat build for NeoForge")
+        self.assertEqual(PIN.why_left_out({"e4all": pin, "voicechat": pin, "automodpack": pin}), "")
+        self.assertEqual(PIN.why_left_out({"e4all": None, "voicechat": pin, "automodpack": pin}),
+                         "no e4all build for NeoForge")
+        self.assertEqual(PIN.why_left_out({"automodpack": None, "voicechat": None, "e4all": pin}),
+                         "no Simple Voice Chat build for NeoForge; no AutoModpack 5.0.0-rc.7 build for NeoForge")
 
     def test_moddy_full_and_pre_and_null(self):
         b, _ = self.build()
@@ -297,10 +327,13 @@ class Pin(unittest.TestCase):
         b2, _ = self.build(worlds=False)
         self.assertIsNone(b2["versions"]["1.21.8"]["worlds"])
 
-    def test_autoModpack_is_a_disabled_slot(self):
+    def test_moddy_friends_is_a_disabled_slot(self):
         b, web = self.build()
-        self.assertFalse(b["mods"]["automodpack"]["enabled"])
-        self.assertFalse([u for u in web.urls if "/automodpack/" in u])
+        self.assertFalse(b["mods"]["moddyfriends"]["enabled"])
+        self.assertEqual(b["mods"]["moddyfriends"]["github"], B.FRIENDS_REPO)
+        self.assertFalse([u for u in web.urls if "moddy-friends" in u])
+        for v in b["versions"].values():
+            self.assertNotIn("moddyfriends", v["mods"])
 
     def test_only_the_named_hosts_are_contacted(self):
         _, web = self.build()

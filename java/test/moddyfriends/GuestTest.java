@@ -37,7 +37,7 @@ public class GuestTest extends Case {
     public void testJoinMakesANewProfileWithTheHostsSet() throws Exception {
         T.eq(0, join(w.code("worlds", List.of("isle"))));
         Path d = dir();
-        T.eq(List.of("essential-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "moddyisle-0.1.7+mc1.21.8.jar",
+        T.eq(List.of("automodpack-1.21.8.jar", "e4all-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "moddyisle-0.1.7+mc1.21.8.jar",
                 "voicechat-1.21.8.jar"), Case.names(d.resolve("mods")));
         T.eq(1, gameCalls.size());
         T.eq(List.of(mc.toString(), "1.21.8", "21.8.57", false), Arrays.asList(gameCalls.get(0)));
@@ -54,7 +54,10 @@ public class GuestTest extends Case {
         T.eq(List.of("guest", World.UUID, "1.0.9", List.of("isle")), List.of(st.get("role"), Json.map(st.get("host")).get("uuid"),
                 st.get("moddy"), st.get("worlds")));
         T.contains(out(), "pick the profile \"Play with ExamplePlayer\"");
-        T.contains(out(), "accept ExamplePlayer's friend request");
+        T.contains(out(), "Ask ExamplePlayer to add your Java name to their friends list");
+        T.contains(out(), "Direct Connection");
+        T.contains(out(), "ExamplePlayer's other mods and settings come from ExamplePlayer's game when you first join "
+                + "(AutoModpack); they stay in this profile, never in your own games.");
         T.contains(out(), "a guardian must allow multiplayer");
     }
 
@@ -107,7 +110,7 @@ public class GuestTest extends Case {
         Path theirs = d.resolve("mods/their-mod.jar");
         Files.write(theirs, World.jar("theirs", ""));
         Files.writeString(d.resolve("mods/moddingfromamod-1.0.9+mc1.21.8.jar"), "broken");
-        Files.delete(d.resolve("mods/essential-1.21.8.jar"));
+        Files.delete(d.resolve("mods/e4all-1.21.8.jar"));
         log.clear();
         T.eq(0, cli("repair", "--instance", d.toString(), "--yes"));
         for (Object fo : Json.list(State.read(d).get("files"))) {
@@ -125,9 +128,9 @@ public class GuestTest extends Case {
 
     public void testRepairFindsTheInstallByItself() throws Exception {
         join(w.code());
-        Files.delete(dir().resolve("mods/essential-1.21.8.jar"));
+        Files.delete(dir().resolve("mods/e4all-1.21.8.jar"));
         T.eq(0, cli(List.of(), null, "repair", "--minecraft-dir", mc.toString(), "--yes"));
-        T.check(Files.isRegularFile(dir().resolve("mods/essential-1.21.8.jar")), "put back");
+        T.check(Files.isRegularFile(dir().resolve("mods/e4all-1.21.8.jar")), "put back");
     }
 
     public void testUninstallLeavesWorldsAndOthersFiles() throws Exception {
@@ -139,7 +142,7 @@ public class GuestTest extends Case {
         Files.writeString(d.resolve("options.txt"), "fov:90\n");
         T.eq(0, cli("uninstall", "--instance", d.toString(), "--yes"));
         T.eq(List.of("their-mod.jar"), Case.names(d.resolve("mods")));
-        T.eq(List.of("essential-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "voicechat-1.21.8.jar"),
+        T.eq(List.of("automodpack-1.21.8.jar", "e4all-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "voicechat-1.21.8.jar"),
                 Case.names(d.resolve(Core.REMOVED)));
         T.eq("world", Files.readString(d.resolve("saves/Our World/level.dat")));
         T.check(Files.isRegularFile(d.resolve("options.txt")), "options kept");
@@ -180,10 +183,10 @@ public class GuestTest extends Case {
     }
 
     public void testAJoinForAnUnsupportedVersionGivesTheReason() throws Exception {
-        T.raises(Refuse.class, "invitation refused: Minecraft 1.21.10 is not supported: no Essential build for NeoForge 1.21.10",
-                () -> join(w.code("mc", "1.21.10", "neo", "21.10.64", "moddy", null)));
+        T.raises(Refuse.class, "invitation refused: Minecraft 1.21.9 is not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9",
+                () -> join(w.code("mc", "1.21.9", "neo", "21.9.16", "moddy", null)));
         T.eq(0, gameCalls.size());
-        T.check(!Files.exists(dir("1.21.10")), "nothing made");
+        T.check(!Files.exists(dir("1.21.9")), "nothing made");
     }
 
     public void testInviteDecodePrintsIt() throws Exception {

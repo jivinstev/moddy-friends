@@ -62,7 +62,7 @@ public class InteropTest extends Case {
         T.check(Arrays.equals(java, Files.readAllBytes(State.path(tmp.resolve("py")))), "Python rewrites Java's state file unchanged");
 
         Path e = World.curseforge(cf, "Other", "1.21.8", "21.8.57");
-        Files.write(e.resolve("mods/Essential-old.jar"), World.jar("essential", "# old"));
+        Files.write(e.resolve("mods/e4all-old.jar"), World.jar("e4all", "# old"));
         python(0, "host", "--instance", e.toString(), "--name", "exampleplayer", "--yes", "--worlds", "isle");
         byte[] py = Files.readAllBytes(State.path(e));
         State.write(tmp.resolve("java"), State.read(e));
@@ -91,9 +91,9 @@ public class InteropTest extends Case {
         byte[] old = World.jar("voicechat", "# old");
         Files.write(d.resolve("mods/voicechat-old.jar"), old);
         cli("host", "--instance", d.toString(), "--name", "exampleplayer", "--yes");
-        Files.delete(d.resolve("mods/essential-1.21.8.jar"));
+        Files.delete(d.resolve("mods/e4all-1.21.8.jar"));
         T.contains(python(0, "repair", "--instance", d.toString(), "--yes"), "Repaired.");
-        T.check(Files.isRegularFile(d.resolve("mods/essential-1.21.8.jar")), "Python put it back");
+        T.check(Files.isRegularFile(d.resolve("mods/e4all-1.21.8.jar")), "Python put it back");
         T.contains(python(0, "uninstall", "--instance", d.toString(), "--yes"), "put back voicechat-old.jar");
         T.eq(List.of("voicechat-old.jar"), Case.names(d.resolve("mods")));
         T.check(Arrays.equals(old, Files.readAllBytes(d.resolve("mods/voicechat-old.jar"))), "the same jar");
@@ -101,16 +101,16 @@ public class InteropTest extends Case {
 
     public void testPythonHostsThenJavaRepairsAndUninstalls() throws Exception {
         Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
-        byte[] old = World.jar("essential", "# old");
-        Files.write(d.resolve("mods/Essential-old.jar"), old);
+        byte[] old = World.jar("e4all", "# old");
+        Files.write(d.resolve("mods/e4all-old.jar"), old);
         python(0, "host", "--instance", d.toString(), "--name", "exampleplayer", "--yes", "--worlds", "isle");
         Files.writeString(d.resolve("mods/moddyisle-0.1.7+mc1.21.8.jar"), "broken");
         T.eq(0, cli("repair", "--instance", d.toString(), "--yes"));
         T.contains(out(), "1 file(s) missing or changed: moddyisle-0.1.7+mc1.21.8.jar");
         log.clear();
         T.eq(0, cli("uninstall", "--instance", d.toString(), "--yes"));
-        T.contains(out(), "put back Essential-old.jar (from mods-replaced/)");
-        T.eq(List.of("Essential-old.jar"), Case.names(d.resolve("mods")));
+        T.contains(out(), "put back e4all-old.jar (from mods-replaced/)");
+        T.eq(List.of("e4all-old.jar"), Case.names(d.resolve("mods")));
     }
 
     public void testAGuestOfOneToolIsRepairedByTheOther() throws Exception {
@@ -121,27 +121,46 @@ public class InteropTest extends Case {
         Files.delete(d.resolve("mods/voicechat-1.21.8.jar"));
         T.contains(python(0, "join", code, "--yes", "--minecraft-dir", mc.toString()), "already installed: this run repairs it");
         T.check(Files.isRegularFile(d.resolve("mods/voicechat-1.21.8.jar")), "Python's join repaired Java's guest");
-        Files.delete(d.resolve("mods/essential-1.21.8.jar"));
+        Files.delete(d.resolve("mods/e4all-1.21.8.jar"));
         log.clear();
         T.eq(0, cli("join", code, "--yes", "--minecraft-dir", mc.toString()));
         T.contains(out(), "already installed: this run repairs it");
-        T.check(Files.isRegularFile(d.resolve("mods/essential-1.21.8.jar")), "and Java's join repairs it back");
+        T.check(Files.isRegularFile(d.resolve("mods/e4all-1.21.8.jar")), "and Java's join repairs it back");
         T.contains(python(0, "uninstall", "--instance", d.toString(), "--yes"), "The launcher profile stays");
     }
 
-    /** A guest with the host's other mods (F12), made by Java: Python repairs a shared mod and uninstalls them all. */
-    public void testAGuestsSharedModsAreRepairedAndUninstalledByPython() throws Exception {
-        w.addMod(1, "sodium");
-        w.addMod(2, "jei");
-        writeFixtures();
-        Files.writeString(mc.resolve("launcher_profiles.json"), "{\"profiles\": {}, \"settings\": {}, \"version\": 3}");
-        T.eq(0, cli("join", w.code("mods", List.of("VER00001", "VER00002")), "--yes", "--minecraft-dir", mc.toString()));
-        Path d = mc.resolve("instances/moddy-friends-exampleplayer-1.21.8");
-        Files.delete(d.resolve("mods/jei-2.jar"));
-        T.contains(python(0, "repair", "--instance", d.toString(), "--yes"), "jei-2.jar");
-        T.check(Files.isRegularFile(d.resolve("mods/jei-2.jar")), "Python put the shared mod back");
+    /** The host's settings Java wrote: Python repairs e4all's Online Mode and AutoModpack's file, then removes them. */
+    public void testJavasHostSettingsAreRepairedAndUninstalledByPython() throws Exception {
+        Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
+        T.eq(0, cli("host", "--instance", d.toString(), "--name", "exampleplayer", "--yes"));
+        Path toml = d.resolve(Configs.E4ALL), amp = d.resolve(Configs.AMP);
+        T.eq(Configs.E4ALL_NEW, Files.readString(toml));
+        T.eq(Configs.AMP_NEW, Files.readString(amp));
+        Files.writeString(toml, Configs.E4ALL_NEW.replace("offlineMode = false", "offlineMode = true"));
+        Files.delete(amp);
+        python(0, "repair", "--instance", d.toString(), "--yes");
+        T.eq(Configs.E4ALL_NEW, Files.readString(toml));
+        T.eq(Configs.AMP_NEW, Files.readString(amp));
         python(0, "uninstall", "--instance", d.toString(), "--yes");
-        T.check(Files.isRegularFile(d.resolve("mods-removed-moddy-friends/sodium-1.jar")), "and moved it out on uninstall");
-        T.eq(List.of(), Case.names(d.resolve("mods")));
+        T.check(!Files.exists(toml) && !Files.exists(amp), "Python removed the settings files Java made, unchanged");
+    }
+
+    /** One friends list, either tool: Java adds, Python lists and rewrites it byte for byte, Python removes, Java lists. */
+    public void testTheFriendsListIsSharedByBothTools() throws Exception {
+        Path f = tmp.resolve("data/moddy-friends/friends.json");
+        T.eq(0, cli("friends", "add", "exampleplayer", "--friends-file", f.toString()));
+        T.contains(out(), "Added ExamplePlayer to your friends.");
+        byte[] java = Files.readAllBytes(f);
+        String listed = python(0, "friends", "list", "--friends-file", f.toString());
+        T.contains(listed, "Your friends (1): only they can join the games you host.\n  ExamplePlayer  " + World.UUID);
+        Object[] r = T.py(null, "-c", "import sys, pathlib\nsys.path.insert(0, '.')\nfrom moddy_friends import friendlist as FL\n"
+                + "p = pathlib.Path(sys.argv[1])\nFL.write(p, FL.read(p))\n", f.toString());
+        T.eq(0, r[0], (String) r[1]);
+        T.check(Arrays.equals(java, Files.readAllBytes(f)), "Python rewrites Java's friends list unchanged");
+        T.contains(python(0, "friends", "remove", "EXAMPLEPLAYER", "--friends-file", f.toString()),
+                "Removed ExamplePlayer from your friends.");
+        log.clear();
+        T.eq(0, cli("friends", "list", "--friends-file", f.toString()));
+        T.contains(out(), "Your friends list is empty");
     }
 }

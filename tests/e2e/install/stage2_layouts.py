@@ -192,11 +192,10 @@ def run_layout(kind, b, work, a):
     inv = E.V.decode(link) if link else None
     c(inv and inv["mc"] == MC and inv["neo"] == NEO, "the invitation names 1.21.8 / 21.8.57", inv)
     pin = b["versions"][MC]
-    want = {pin["mods"]["essential"]["filename"], pin["mods"]["voicechat"]["filename"],
-            pin["moddy"]["release"]["asset"]}
+    want = {pin["mods"][k]["filename"] for k in ("e4all", "voicechat", "automodpack")} | {pin["moddy"]["release"]["asset"]}
     after = tree(home)
     mods = {k.rsplit("/", 1)[1] for k in after if k.startswith(game.relative_to(home).as_posix() + "/mods/")}
-    c(want <= mods, "our three jars are in mods/", sorted(want - mods))
+    c(want <= mods, "our jars are in mods/", sorted(want - mods))
     gk = game.relative_to(home).as_posix() + "/"
     changed = [k for k in before if after.get(k) != before[k]]
     moved = []
@@ -211,7 +210,8 @@ def run_layout(kind, b, work, a):
       "only the host's own Simple Voice Chat was replaced", moved)
     added = sorted(set(after) - set(before))
     c(set(added) == {gk + "mods/" + n for n in want} | {gk + ".moddy-friends.json"} |
-      {gk + "mods-replaced/" + n for n in moved}, "nothing else was added", added)
+      {gk + "config/e4all/e4all.toml", gk + "automodpack/server.conf"} |
+      {gk + "mods-replaced/" + n for n in moved}, "nothing else was added (but e4all's and AutoModpack's settings)", added)
     st = json.loads((game / ".moddy-friends.json").read_text("utf-8"))
     c(st.get("role") == "host" and st.get("mc") == MC and st.get("neoforge") == NEO and st.get("moddy") ==
       pin["moddy"]["release"]["version"] and st["host"]["name"].lower() == a.name.lower(), "state file header",
@@ -228,7 +228,7 @@ def run_layout(kind, b, work, a):
     c(r2.returncode == 0 and tree(home) == snap, "a second host run changes no byte", (r2.stdout + r2.stderr)[-300:])
     c("downloading" not in r2.stdout, "the second run downloads nothing")
     # repair
-    ess = game / "mods" / pin["mods"]["essential"]["filename"]
+    ess = game / "mods" / pin["mods"]["e4all"]["filename"]
     vc = game / "mods" / pin["mods"]["voicechat"]["filename"]
     ess.unlink()
     vc.write_bytes(b"junk")

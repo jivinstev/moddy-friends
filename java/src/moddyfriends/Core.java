@@ -19,16 +19,17 @@ import java.util.regex.Pattern;
  * host, join, repair and uninstall (moddy_friends/core.py), with the same rules and words.
  *
  * <p>Writes only: jars named by the bundle into an instance's mods/ (a jar of the same mod id moved to mods-replaced/),
- * the state file next to mods/, and -- for a guest -- NeoForge, Minecraft's own files, the Launcher's Java and one new
- * launcher profile with its own game folder. Never launches the game, never handles an account token, never touches a
- * launcher's database.
+ * the state file next to mods/, for a host two settings files ({@link Configs}: e4all's Online Mode, AutoModpack's
+ * pack), and -- for a guest -- NeoForge, Minecraft's own files, the Launcher's Java and one new launcher profile with its
+ * own game folder. The host's other mods and settings reach a friend through AutoModpack when they join (F17), not
+ * through this installer. Never launches the game, never handles an account token, never touches a launcher's database.
  */
 public final class Core {
     public static final Pattern MODDY_JAR = Pattern.compile("moddingfromamod-([0-9]+\\.[0-9]+\\.[0-9]+)\\+mc([0-9.]+)\\.jar");
     public static final String REMOVED = "mods-removed-moddy-friends";
     public static final String REPLACED = "mods-replaced";
-    /** The progress step of looking up the host's other mods (F12). */
-    public static final String SHARE_TASK = "Your other mods";
+    public static final String AUTOMODPACK_LINE = "%1$s's other mods and settings come from %1$s's game when you first join "
+            + "(AutoModpack); they stay in this profile, never in your own games.";
     public static final String FAMILY = "On a player's Microsoft account in a family group, a guardian must allow multiplayer "
             + "once, in Microsoft Family Safety (family.microsoft.com: the player's Xbox settings, \"You can join multiplayer games\").";
 
@@ -56,7 +57,7 @@ public final class Core {
 
     /** The command line's options (friends.py's argparse). */
     public static final class Args {
-        public String cmd, instance, minecraftDir, name, worlds, bundle, code, decode;
+        public String cmd, instance, minecraftDir, name, worlds, bundle, code, decode, action, who, friendsFile;
         public boolean yes, dryRun, noModdy;
     }
 
@@ -72,12 +73,6 @@ public final class Core {
         public final String key, name, url, algo, hash;
         public final Long size;
         public final Boolean ours;
-        /** A shared mod's name as Modrinth gives it (F12); null for the bundle's files. */
-        public String title;
-        /** One of the host's other mods: a file that cannot be had is skipped, never the whole install. */
-        public boolean optional;
-        /** A shared mod Modrinth lists for other Minecraft versions only: "listed for 1.21.6" (F12). */
-        public String note;
 
         Spec(String key, String name, String url, Long size, String algo, String hash, Boolean ours) {
             this.key = key;
@@ -137,8 +132,7 @@ public final class Core {
         fb.log("  downloading " + s.name);
         byte[] data = net.get(s.url, Net.MAX_FILE, n -> fb.progress(s.name, n, s.size == null ? 0 : s.size));
         if (!Files2.hash(data, s.algo).equals(s.hash))
-            throw new Refuse(s.name + ": its " + s.algo + " does not match " + (s.optional ? "the one Modrinth gives" : "the bundle's pin")
-                    + " -- nothing was written");
+            throw new Refuse(s.name + ": its " + s.algo + " does not match the bundle's pin -- nothing was written");
         if (hit != null) {
             try {
                 Files.createDirectories(cache);
@@ -197,24 +191,13 @@ public final class Core {
             fb.checkCancel();
             Path dest = mods.resolve(s.name);
             boolean present = Files2.fileHas(dest, s.algo, s.hash);
-            byte[] blob;
-            String sha256;
+            byte[] blob = present ? Files.readAllBytes(dest) : fetchChecked(net, s, fb, cache);
+            String sha256 = Files2.hash(blob, "sha256");
             List<String> modids;
             try {
-                blob = present ? Files.readAllBytes(dest) : fetchChecked(net, s, fb, cache);
-                sha256 = Files2.hash(blob, "sha256");
-                try {
-                    modids = new ArrayList<>(new java.util.TreeSet<>(Files2.jarModids(blob)));
-                } catch (IOException | RuntimeException e) {
-                    throw new Refuse(s.name + ": not a readable mod jar -- nothing was written");
-                }
-            } catch (IOException | Refuse e) {
-                if (!s.optional || e instanceof Refuse.Cancelled) throw e;
-                String why = String.valueOf(e.getMessage()).replace(" -- nothing was written", "");
-                if (why.startsWith(s.name + ": ")) why = why.substring(s.name.length() + 2);
-                fb.log("  skipped " + s.name + ": " + why);
-                fb.fileSkipped(s.name, why);
-                continue;
+                modids = new ArrayList<>(new java.util.TreeSet<>(Files2.jarModids(blob)));
+            } catch (IOException | RuntimeException e) {
+                throw new Refuse(s.name + ": not a readable mod jar -- nothing was written");
             }
             data.put(s.name, blob);
             fb.fileDone(s.name);
@@ -359,7 +342,15 @@ public final class Core {
             if (ask.yes) throw new Refuse("--yes needs --name: your Minecraft Java Edition name");
             name = Invite.pyStrip(ask.read("Your Minecraft Java Edition name: "));
         }
-        if (!Invite.NAME_RE.matcher(name).matches())
+        return javaAccount(net, name, "your");
+    }
+
+    /**
+     * {"name" (as Mojang spells it), "uuid"} of the Java account {@code name}, checked with Mojang; {@code whose}
+     * ("your", "their") is whose in-game name the refusal says it is.
+     */
+    public static Map<String, Object> javaAccount(Net net, String name, String whose) {
+        if (name == null || !Invite.NAME_RE.matcher(name).matches())
             throw new Refuse(Json.repr(name) + " is not a Java Edition name (3-16 letters, digits or _)");
         Map<String, Object> prof;
         try {
@@ -369,7 +360,8 @@ public final class Core {
                     + "); check your connection and run this again");
         }
         if (prof == null)
-            throw new Refuse("there is no Java Edition account named " + Json.repr(name) + ": check the spelling (it is your in-game name)");
+            throw new Refuse("there is no Java Edition account named " + Json.repr(name) + ": check the spelling (it is "
+                    + whose + " in-game name)");
         String uid = String.valueOf(prof.getOrDefault("id", "")).toLowerCase(java.util.Locale.ROOT).replace("-", "");
         Object canon = prof.get("name");
         if (!Invite.UUID_RE.matcher(uid).matches() || !(canon instanceof String) || !Invite.NAME_RE.matcher((String) canon).matches())
@@ -398,8 +390,6 @@ public final class Core {
         public Map<String, Object> who;
         public List<Spec> specs;
         public Map<String, Object> prev;
-        /** The host's other mods (F12), once looked up: before the install for a dry run, after it otherwise. */
-        public Modrinth.Snapshot shared = new Modrinth.Snapshot();
 
         public String link() {
             return Invite.link(code);
@@ -449,28 +439,7 @@ public final class Core {
     public static void sign(HostPlan p, Map<String, Object> who) {
         p.who = who;
         p.code = Invite.encode(new Invite.Invitation((String) who.get("name"), (String) who.get("uuid"), p.mc, p.neoforge,
-                (String) p.bundle.get("id"), p.moddy, p.worlds, p.shared.ids()));
-    }
-
-    /**
-     * The host's other mods (F12): Modrinth.snapshot of the instance's mods/ less ours. {@code installed}: the state's
-     * files after an install (their jars' mod ids are excluded too); null before one (a dry run), when only the names the
-     * specs will use and Moddy's own mod id are known.
-     */
-    public static Modrinth.Snapshot shareMods(HostPlan p, Net net, List<Object> installed) {
-        Path mods = p.inst.gameDir.resolve("mods");
-        Set<String> names = new HashSet<>(), modids = new HashSet<>(List.of("moddingfromamod"));
-        for (Spec s : p.specs) names.add(s.name);
-        for (Object fo : installed == null ? List.<Object>of() : installed) {
-            String n = (String) Json.map(fo).get("name");
-            names.add(n);
-            try {
-                modids.addAll(Files2.jarModids(mods.resolve(n)));
-            } catch (IOException | RuntimeException e) {
-                // a jar that cannot be read declares nothing
-            }
-        }
-        return Modrinth.snapshot(mods, net, p.mc, names, modids, Modrinth.bundleProjects(p.bundle, p.mc));
+                (String) p.bundle.get("id"), p.moddy, p.worlds));
     }
 
     /** Writes the host's install. */
@@ -479,13 +448,29 @@ public final class Core {
         Installed got = installFiles(game, p.specs, net, fb, p.prev, cache);
         moveOut(game, stale(p.prev, got.files), fb);
         fb.checkCancel();
-        fb.progress(SHARE_TASK, 0, 0);
-        p.shared = shareMods(p, net, got.files);
-        sign(p, p.who);
+        List<Object> config = Configs.applyHost(game, fb, p.prev);
         State.write(game, Json.obj("role", "host", "bundle", p.bundle.get("id"), "mc", p.mc, "neoforge", p.neoforge,
-                "host", p.who, "moddy", p.moddy, "worlds", new ArrayList<Object>(p.worlds),
-                "mods", new ArrayList<Object>(p.shared.ids()), "mod_notes", p.shared.notes(), "profile", p.inst.profile,
-                "files", got.files, "replaced", mergeReplaced(p.prev, got.replaced)));
+                "host", p.who, "moddy", p.moddy, "worlds", new ArrayList<Object>(p.worlds), "profile", p.inst.profile,
+                "files", got.files, "replaced", mergeReplaced(p.prev, got.replaced), "config", config));
+    }
+
+    /** What the host does after {@code host}. */
+    public static List<String> hostNext(String name) {
+        return List.of("Send it to your friends: the page tells them how to install. Next steps for you:",
+                "  1. Add each friend to your friends list by their Java name: friends add NAME (or Friends in the window).",
+                "  2. Open your launcher, play \"" + name + "\", open a world and choose Open to LAN.",
+                "  3. Send your friends the address e4all puts in the chat: they join with it (Multiplayer, Direct Connection).",
+                "     When a friend first joins, AutoModpack gives them the rest of your mods and settings.");
+    }
+
+    /** What a friend does after {@code join}. */
+    public static List<String> guestNext(String profile, String hn) {
+        return List.of("Done. Next:",
+                "  1. Open the Minecraft Launcher, pick the profile \"" + profile + "\" and press Play (sign in if asked).",
+                "  2. Ask " + hn + " to add your Java name to their friends list, and for the address of their game.",
+                "  3. Choose Multiplayer, then Direct Connection, and paste the address. The first time, AutoModpack fetches",
+                "     " + hn + "'s other mods and settings and restarts the game once.",
+                "  " + FAMILY);
     }
 
     static List<Map<String, Object>> stale(Map<String, Object> prev, List<Object> files) {
@@ -510,15 +495,11 @@ public final class Core {
         fb.log("Plan: " + inst.name + " (" + inst.launcher + "), Minecraft " + p.mc + ", bundle " + b.get("id"));
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into " + inst.gameDir.resolve("mods") + " (other jars stay; an older copy of one of these is moved to mods-replaced/)");
-        fb.log("  then your other mods are looked up on Modrinth, so your friends get them too");
+        fb.log("  and the settings " + Configs.E4ALL + " (Online Mode on) and " + Configs.AMP + " (what AutoModpack sends your friends)");
         if (!p.neoforge.equals(inst.neoforge))
             fb.log("  your instance runs NeoForge " + inst.neoforge + "; your friends get " + p.neoforge + " (the bundle's). If the "
                     + "game refuses to start, update NeoForge in your launcher to that version.");
         if (a.dryRun) {
-            p.shared = shareMods(p, net, null);
-            sign(p, p.who);
-            fb.log("");
-            for (String line : Modrinth.hostLines(p.shared, p.mc)) fb.log(line);
             fb.log("");
             fb.log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):");
             fb.log("  " + p.link());
@@ -528,14 +509,9 @@ public final class Core {
         if (!ask.confirm("Install it?", true)) throw new Refuse("stopped: nothing was written");
         installHost(p, net, fb, ctx.cache);
         fb.log("");
-        for (String line : Modrinth.hostLines(p.shared, p.mc)) fb.log(line);
-        fb.log("");
         fb.log("Done. Your invitation link:");
         fb.log("  " + p.link());
-        fb.log("Send it to your friends: the page tells them how to install. Next steps for you:");
-        fb.log("  1. Open your launcher and play \"" + inst.name + "\".");
-        fb.log("  2. In Essential (its menu on the title screen), add each friend by their Java name.");
-        fb.log("  3. Open a world, choose Host/Invite in Essential's menu, and invite your friends.");
+        for (String line : hostNext(inst.name)) fb.log(line);
         if (p.moddy == null && !a.noModdy) fb.log("  (Moddy is not in this invitation; see the note above.)");
         return 0;
     }
@@ -572,8 +548,6 @@ public final class Core {
         public Target target;
         public Map<String, Object> prev;
         public List<Spec> specs;
-        /** The host's other mods (F12): those in {@link #specs}, and the lines about the rest. */
-        public Modrinth.Resolved extra = new Modrinth.Resolved();
     }
 
     /** The invitation's own checks only (no network): the window's "check it" step uses this first. */
@@ -604,10 +578,6 @@ public final class Core {
                 || !p.inv.hostUuid.equals(Json.mapOrEmpty(p.prev, "host").get("uuid"))))
             throw new Refuse(d + " belongs to another invitation -- refusing to touch it");
         p.specs = fileSpecs(p.bundle, p.inv.mc, p.inv.moddy, p.inv.worlds);
-        Set<String> taken = new HashSet<>();
-        for (Spec s : p.specs) taken.add(s.name);
-        p.extra = Modrinth.resolve(p.inv.mods, net, p.inv.mc, p.bundle, taken, p.prev, p.inv.hostName);
-        p.specs.addAll(p.extra.specs);
         return p;
     }
 
@@ -625,16 +595,9 @@ public final class Core {
         if (!prob.isEmpty()) throw new Refuse(String.join("; ", prob));
         State.write(d, Json.obj("role", "guest", "bundle", p.bundle.get("id"), "mc", inv.mc, "neoforge", inv.neo,
                 "host", Json.obj("name", inv.hostName, "uuid", inv.hostUuid), "moddy", inv.moddy,
-                "worlds", new ArrayList<Object>(inv.worlds), "mods", new ArrayList<Object>(inv.mods), "mod_notes", guestNotes(p.extra.specs),
-                "profile", p.target.profile,
+                "worlds", new ArrayList<Object>(inv.worlds), "profile", p.target.profile,
                 "files", got.files,
                 "replaced", mergeReplaced(p.prev, got.replaced)));
-    }
-
-    static Map<String, Object> guestNotes(List<Spec> specs) {
-        Map<String, Object> m = new TreeMap<>();
-        for (Spec s : specs) if (s.note != null) m.put(s.key.substring(Modrinth.KEY.length()), s.note);
-        return m;
     }
 
     public static int join(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {
@@ -647,13 +610,7 @@ public final class Core {
                 + (p.prev != null ? " (already installed: this run repairs it)" : ""));
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into a new launcher profile \"" + p.target.name + "\", game folder " + p.target.dir);
-        if (!inv.mods.isEmpty()) {
-            int n = p.extra.specs.size();
-            fb.log(hn + "'s other mods: " + n + " of " + inv.mods.size() + " from Modrinth" + (n > 0 ? ":" : "."));
-            for (Spec s : p.extra.specs) fb.log("  + " + Modrinth.withNote(s.title, s.note));
-        }
-        for (String line : p.extra.skipped) fb.log("NOTE: " + line);
-        for (String line : p.extra.deps) fb.log("NOTE: " + line);
+        fb.log("  " + String.format(AUTOMODPACK_LINE, hn));
         if (inv.moddy == null)
             fb.log(!Json.truthy(Json.mapOrEmpty(Bundle.version(p.bundle, inv.mc), "moddy").get("release"))
                     ? "NOTE: " + noModdyLine(inv.mc) : "NOTE: " + hn + " plays without Moddy, so this install has none.");
@@ -665,11 +622,7 @@ public final class Core {
         if (!ask.confirm("Install it?", true)) throw new Refuse("stopped: nothing was written");
         installJoin(p, net, fb, ctx);
         fb.log("");
-        fb.log("Done. Next:");
-        fb.log("  1. Open the Minecraft Launcher, pick the profile \"" + p.target.name + "\" and press Play (sign in if asked).");
-        fb.log("  2. In Essential (its menu on the title screen), accept " + hn + "'s friend request, or add " + hn + ".");
-        fb.log("  3. When " + hn + " invites you, join from Essential's invite.");
-        fb.log("  " + FAMILY);
+        for (String line : guestNext(p.target.name, hn)) fb.log(line);
         return 0;
     }
 
@@ -728,30 +681,39 @@ public final class Core {
         return State.read(d);
     }
 
+    /** The names of what repair would put back: missing or changed jars, then settings ({@link Configs#toFix}). */
+    public static List<String> toRepair(Path d, Map<String, Object> st) throws IOException {
+        List<String> names = new ArrayList<>();
+        for (Spec s : missing(d, st)) names.add(s.name);
+        names.addAll(Configs.toFix(d, st));
+        return names;
+    }
+
     /** Puts back what is missing or changed. -> how many files it put back. */
     public static int repairDir(Path d, Map<String, Object> st, Net net, Feedback fb, Path cache) throws IOException {
         List<Spec> todo = missing(d, st);
-        if (todo.isEmpty()) return 0;
-        Installed got = installFiles(d, todo, net, fb, st, cache);
-        if (!got.replaced.isEmpty()) {
-            Map<String, Object> n = new LinkedHashMap<>(st);
-            n.put("replaced", mergeReplaced(st, got.replaced));
-            State.write(d, n);
+        int cfg = Configs.toFix(d, st).size();
+        if (!todo.isEmpty()) {
+            Installed got = installFiles(d, todo, net, fb, st, cache);
+            if (!got.replaced.isEmpty()) {
+                Map<String, Object> n = new LinkedHashMap<>(st);
+                n.put("replaced", mergeReplaced(st, got.replaced));
+                State.write(d, n);
+            }
         }
-        return todo.size();
+        Configs.repair(d, st, fb);
+        return todo.size() + cfg;
     }
 
     public static int repair(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {
         Path d = findStateDir(a, ask, ctx);
         Map<String, Object> st = State.read(d);
-        List<Spec> todo = missing(d, st);
-        if (todo.isEmpty()) {
+        List<String> names = toRepair(d, st);
+        if (names.isEmpty()) {
             fb.log(d + ": every file is in place; nothing to do.");
             return 0;
         }
-        List<String> names = new ArrayList<>();
-        for (Spec s : todo) names.add(s.name);
-        fb.log(d + ": " + todo.size() + " file(s) missing or changed: " + String.join(", ", names));
+        fb.log(d + ": " + names.size() + " file(s) missing or changed: " + String.join(", ", names));
         if (a.dryRun) {
             fb.log("--dry-run: nothing was written.");
             return 0;
@@ -819,6 +781,7 @@ public final class Core {
         moveOut(d, ours, fb);
         List<Object> rec = st.get("replaced") == null ? List.of() : Json.list(st.get("replaced"));
         restoreReplaced(d, rec, fb);
+        Configs.uninstall(d, st, fb);
         Files.delete(State.path(d));
         if ("guest".equals(st.get("role")) && Json.truthy(st.get("profile")))
             fb.log("The launcher profile stays: delete \"Play with " + Json.mapOrEmpty(st, "host").get("name")
@@ -837,6 +800,55 @@ public final class Core {
         uninstallDir(d, st, fb);
         fb.log("Uninstalled.");
         return 0;
+    }
+
+    // ── the friends list ──────────────────────────────────────────────────────────────────────────────────────────
+
+    /** friends list | add NAME | remove NAME-OR-UUID ({@link FriendList}). {@code a.friendsFile}: null for this user's. */
+    public static int friends(Args a, Net net, Feedback fb) {
+        Path path = a.friendsFile != null ? Path.of(a.friendsFile) : FriendList.defaultPath();
+        if ("list".equals(a.action)) {
+            if (a.who != null) throw new Refuse("friends list takes no name (got " + Json.repr(a.who) + ")");
+            for (String line : friendsLines(FriendList.read(path), path)) fb.log(line);
+            return 0;
+        }
+        if (a.who == null)
+            throw new Refuse("friends " + a.action + " needs a friend's Java name: friends " + a.action + " NAME");
+        if ("add".equals(a.action)) {
+            Map<String, Object> who = javaAccount(net, Invite.pyStrip(a.who), "their");
+            String n = (String) who.get("name");
+            fb.log(addedLine(FriendList.add(path, (String) who.get("uuid"), n, null), n));
+            return 0;
+        }
+        Map<String, Object> e = FriendList.remove(path, a.who);
+        if (e == null) throw new Refuse(Json.repr(Invite.pyStrip(a.who)) + " is not on your friends list");
+        fb.log(removedLine(e));
+        return 0;
+    }
+
+    /** What adding {@code n} said ({@link FriendList#add}'s answer {@code got}), on the command line and in the window. */
+    public static String addedLine(String[] got, String n) {
+        return got[0].equals("added") ? "Added " + n + " to your friends."
+                : got[0].equals("already") ? n + " is already on your friends list."
+                : n + " is already on your friends list (as " + got[1] + "): the name is updated.";
+    }
+
+    public static String removedLine(Map<String, Object> e) {
+        return "Removed " + e.get("name") + " from your friends.";
+    }
+
+    /** {@code friends list}'s words. */
+    public static List<String> friendsLines(Map<String, Object> doc, Path path) {
+        List<Map<String, Object>> fl = FriendList.ordered(doc);
+        List<String> out = new ArrayList<>();
+        if (fl.isEmpty()) {
+            out.add("Your friends list is empty: add a friend by their Java name with: friends add NAME");
+        } else {
+            out.add("Your friends (" + fl.size() + "): only they can join the games you host.");
+            for (Map<String, Object> f : fl) out.add("  " + f.get("name") + "  " + f.get("uuid"));
+        }
+        out.add("(kept in " + path + ")");
+        return out;
     }
 
     static void unchecked(IOException e) {

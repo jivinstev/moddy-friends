@@ -18,6 +18,7 @@ import java.util.Set;
  * java -jar moddy-friends.jar repair [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar invite --decode &lt;code or link&gt;
+ * java -jar moddy-friends.jar friends list | add NAME | remove NAME
  * java -jar moddy-friends.jar java          which Javas this machine has, in the order the launchers try them
  * </pre>
  *
@@ -29,14 +30,16 @@ public final class Cli {
     public static final String USAGE = String.join("\n",
             "usage: moddy-friends <command> [options]",
             "",
-            "  host       add the pinned multiplayer mods (Essential, Simple Voice Chat) and Moddy to one of your NeoForge",
-            "             instances and print an invitation link for your friends",
+            "  host       add the pinned multiplayer mods (e4all, Simple Voice Chat, AutoModpack) and Moddy to one of your",
+            "             NeoForge instances, set e4all's Online Mode on and what AutoModpack sends, and print an",
+            "             invitation link for your friends",
             "             [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID]",
             "  join       make a new, separate Minecraft Launcher profile \"Play with <host>\" with the host's Minecraft,",
-            "             NeoForge and mods: join <code or link>",
+            "             NeoForge and the mods that connect it (AutoModpack brings the rest): join <code or link>",
             "  repair     put back any file this installer installed that is missing or changed   [--instance DIR]",
             "  uninstall  move this installer's files out of an instance                           [--instance DIR]",
             "  invite     print what an invitation says: invite --decode <code or link>",
+            "  friends    your friends list (only they can join the games you host): friends list | add NAME | remove NAME",
             "  java       list the Javas on this machine, in the order the launch scripts try them",
             "",
             "  every command: [--minecraft-dir DIR] [--yes|-y] [--dry-run]",
@@ -61,7 +64,7 @@ public final class Cli {
             case "repair": case "uninstall": valued = Set.of("--instance", "--minecraft-dir");
                 flags = Set.of("--yes", "-y", "--dry-run"); break;
             case "invite": valued = Set.of("--decode"); flags = Set.of(); break;
-            case "java": valued = Set.of(); flags = Set.of(); break;
+            case "java": case "friends": valued = Set.of(); flags = Set.of(); break;
             case "-h": case "--help": throw new Usage("");
             default: throw new Usage("invalid choice: '" + a.cmd + "'");
         }
@@ -111,6 +114,16 @@ public final class Cli {
                 }
             } else throw new Usage("unrecognized arguments: " + t);
         }
+        if (a.cmd.equals("friends")) {
+            if (pos.isEmpty()) throw new Usage("the following arguments are required: action");
+            if (!List.of("list", "add", "remove").contains(pos.get(0)))
+                throw new Usage("argument action: invalid choice: '" + pos.get(0) + "' (choose from 'list', 'add', 'remove')");
+            if (pos.size() > 2) throw new Usage("unrecognized arguments: " + String.join(" ", pos.subList(2, pos.size())));
+            a.action = pos.get(0);
+            a.who = pos.size() > 1 ? pos.get(1) : null;
+            a.friendsFile = hidden.get("--friends-file");
+            return a;
+        }
         if (a.cmd.equals("join")) {
             if (pos.size() != 1) throw new Usage(pos.isEmpty() ? "the following arguments are required: code"
                     : "unrecognized arguments: " + String.join(" ", pos.subList(1, pos.size())));
@@ -124,6 +137,7 @@ public final class Cli {
     public static int run(String[] argv, Net net, Ask ask, Feedback fb, Core.Context ctx, PrintStream err) {
         Map<String, String> hidden = new java.util.HashMap<>();
         hidden.put("--bundle-dir", null);          // the tests' bundles (default: the ones inside the jar)
+        hidden.put("--friends-file", null);        // the tests' friends list (default: this computer user's)
         Core.Args a;
         try {
             a = parse(argv, hidden);
@@ -163,6 +177,7 @@ public final class Cli {
             case "join": return Core.join(a, net, ask, fb, ctx);
             case "repair": return Core.repair(a, net, ask, fb, ctx);
             case "uninstall": return Core.uninstall(a, net, ask, fb, ctx);
+            case "friends": return Core.friends(a, net, fb);
             default: return 2;
         }
     }

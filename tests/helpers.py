@@ -32,19 +32,16 @@ class World:
         self.calls = []
         self.accounts = {"exampleplayer": {"id": UUID, "name": "ExamplePlayer"}}
         self.mojang_down = False
-        self.mr_versions = {}           # Modrinth: version id -> version object
-        self.mr_projects = {}           # project id -> project object
-        self.modrinth_down = False
         mods, versions = {}, {}
         for mc, neo, moddy in (("1.21.1", "21.1.268", None), ("1.21.8", "21.8.57", ("1.0.9", "1.0.16")),
                                ("26.3", "26.3.0.117", ("1.0.9", None))):
             vm = {}
-            for i, (k, modid) in enumerate((("essential", "essential"), ("voicechat", "voicechat"))):
+            for i, (k, modid) in enumerate((("e4all", "e4all"), ("voicechat", "voicechat"), ("automodpack", "automodpack"))):
                 name = f"{k}-{mc}.jar"
                 data = jar(modid, f"# {mc}")
                 url = mr_url(i, name)
                 self.blobs[url] = data
-                vm[k] = {"channel": "release", "version_id": ("V" + str(i)) * 4, "version_number": "1.0",
+                vm[k] = {"channel": "beta" if k == "automodpack" else "release", "version_id": ("V" + str(i)) * 4, "version_number": "1.0",
                          "filename": name, "size": len(data), "sha512": hashlib.sha512(data).hexdigest(), "url": url}
             md = None
             if moddy:
@@ -57,13 +54,14 @@ class World:
                                "unknown": None},
                       "arena": {"release": None, "prerelease": None, "unknown": None}}
             versions[mc] = {"neoforge": neo, "neoforge_from": "test", "mods": vm, "moddy": md, "worlds": wd}
-        mods = {"essential": {"name": "Essential", "modrinth": "essential"},
+        mods = {"e4all": {"name": "e4all", "modrinth": "e4all"},
                 "voicechat": {"name": "Simple Voice Chat", "modrinth": "simple-voice-chat"},
-                "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "enabled": False, "why": "F3"}}
+                "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "version": "5.0.0-rc.7", "why": "F17"},
+                "moddyfriends": {"name": "Moddy Friends", "github": B.FRIENDS_REPO, "enabled": False, "why": "F16"}}
         self.bundle = {"schema": 1, "id": "2026-12-02.1", "repositories": {"moddy": B.TRUSTED_REPOS[0],
                        "worlds": B.TRUSTED_REPOS[1]}, "mods": mods, "versions": versions,
-                       "unsupported": {"1.21.10": "no Essential build for NeoForge",
-                                       "1.21.3": "only an older Essential version (1.4.1.1)"}}
+                       "unsupported": {"1.21.9": "no AutoModpack 5.0.0-rc.7 build for NeoForge",
+                                       "1.21.3": "no e4all build for NeoForge; no AutoModpack 5.0.0-rc.7 build for NeoForge"}}
         B.validate(self.bundle)
         self.bundle_dir = self.tmp / "bundles"
         self.bundle_dir.mkdir()
@@ -77,40 +75,6 @@ class World:
         self.blobs[url] = data
         return {"version": ver, "tag": tag, "asset": asset, "url": url, "sha256": hashlib.sha256(data).hexdigest(),
                 "size": len(data), "sha256_source": "github-digest"}
-
-    def add_mod(self, n, modid, mc="1.21.8", title=None, client_side="required", loaders=("neoforge",),
-                display=None, deps=(), filename=None):
-        """A mod on the fake Modrinth: project PRJ<n>, version VER<n> (both 8 characters), one primary file. -> the
-        jar's bytes (also at its CDN URL)."""
-        pid, vid = f"PRJ{n:05d}", f"VER{n:05d}"
-        data = jar(modid, f'displayName="{display}"\n' if display else "")
-        name = filename or f"{modid}-{n}.jar"
-        url = f"https://cdn.modrinth.com/data/{pid}/versions/{vid}/{urllib.parse.quote(name)}"
-        self.blobs[url] = data
-        self.mr_projects[pid] = {"id": pid, "title": title or modid.title(), "client_side": client_side}
-        self.mr_versions[vid] = {"id": vid, "project_id": pid, "name": f"{modid} 1.0", "loaders": list(loaders),
-                                 "game_versions": [mc], "dependencies": [dict(d) for d in deps],
-                                 "files": [{"url": url, "filename": name, "primary": True, "size": len(data),
-                                            "hashes": {"sha512": hashlib.sha512(data).hexdigest(),
-                                                       "sha1": hashlib.sha1(data).hexdigest()}}]}
-        return data
-
-    def modrinth(self, path, body=None):
-        self.calls.append("modrinth:" + path.split("?")[0])
-        if self.modrinth_down:
-            raise OSError("api.modrinth.com unreachable")
-        if path == "version_files":
-            assert body["algorithm"] == "sha512"
-            out = {}
-            for v in self.mr_versions.values():
-                for f in v["files"]:
-                    if f["hashes"]["sha512"] in body["hashes"]:
-                        out[f["hashes"]["sha512"]] = json.loads(json.dumps(v))
-            return out
-        base, _, q = path.partition("?ids=")
-        ids = json.loads(urllib.parse.unquote(q))
-        src = {"versions": self.mr_versions, "projects": self.mr_projects}[base]
-        return [json.loads(json.dumps(src[i])) for i in ids if i in src]
 
     # the Net interface
     def get(self, url, headers=None):

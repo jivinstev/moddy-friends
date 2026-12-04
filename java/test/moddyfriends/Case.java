@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /** tests/helpers.py's Case: a fake world, a fake .minecraft, the CLI run against both, its output kept. */
 public abstract class Case extends T.Fixture {
@@ -49,7 +50,9 @@ public abstract class Case extends T.Fixture {
 
     /** The command line, with --yes's Ask unless {@code answers} are given; a refusal is thrown. */
     int cli(List<Instances.Root> r, List<String> answers, String... argv) throws Exception {
-        Core.Args a = Cli.parse(argv, new HashMap<>());
+        Map<String, String> hidden = new HashMap<>();
+        hidden.put("--friends-file", null);                 // the tests' friends list
+        Core.Args a = Cli.parse(argv, hidden);
         Ask ask;
         if (answers == null) ask = new Ask(a.yes, log::add, p -> {
             throw new AssertionError("asked " + p);

@@ -4,8 +4,10 @@
     python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--force] [--print]
 
 For each Minecraft release version from 1.21.1 up (Modrinth's own game-version list, never a fixed one):
-  * Essential (Modrinth `essential`) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
-    version, a release when there is one, else a beta (the channel is recorded). A version without both is left out.
+  * e4all (Modrinth `e4all`, F13) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
+    version, a release when there is one, else a beta (the channel is recorded); e4all's Android builds are skipped.
+    AutoModpack (`automodpack`, F17): its pinned version (`version`, with the reason in `why`), the one tested through
+    e4all. A version without all three is left out.
   * Moddy (jivinstev/ModdyTheWishWatch): the newest FULL release tagged moddingfromamod-<ver>-mc<mc>, and the newest
     pre-release, each with its jar's sha256 and where that came from (`sha256_source`: GitHub's asset digest, the
     release's SHA256SUMS, or computed here from the downloaded jar); `null` when Moddy has no release for the version.
@@ -18,9 +20,9 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     newest tag whose jar downloads is recorded under `unknown` (next to `release` and `prerelease`).
   * NeoForge: the version Moddy's full release was built on (neo_version in its gradle.properties at the tag), else
     the newest NeoForge release of that line on maven.neoforged.net (a beta only when the line has no release).
-  * Every candidate version left out is recorded with its reason (`unsupported`: "no Essential build for NeoForge",
-    "only an older Essential version (1.4.1.1)", ...), and `summary` says the same for the website (bundle.summarize()).
-  * AutoModpack: a disabled slot, not pinned (F3: not in V1).
+  * Every candidate version left out is recorded with its reason (`unsupported`: "no Simple Voice Chat build for
+    NeoForge", ...), and `summary` says the same for the website (bundle.summarize()).
+  * Moddy Friends (this repository's own mod, F16): a disabled slot until its first release.
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
 same (then nothing is written; --force writes anyway). The same inputs give the same bytes (sorted keys, no
@@ -36,13 +38,16 @@ from moddy_friends import bundle as B  # noqa: E402
 
 MODRINTH = "https://api.modrinth.com/v2"
 NEO_META = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
-# current_only: only Minecraft versions the mod's newest version still has a build for. Essential is a live network
-# service (friends, invites, the relay): a Minecraft version it stopped building for is not offered, even where an old
-# build exists (on 2026-12-02 that drops 1.21.3, 1.21.5 and 1.21.7, whose newest Essential is 1.4.1.1, not 1.5.2).
-MODS = {"essential": {"name": "Essential", "modrinth": "essential", "current_only": True},
+# version: one pinned version for every Minecraft version. skip: a word in version_number that marks a build for
+# another platform (e4all publishes Android builds under the same loader).
+MODS = {"e4all": {"name": "e4all", "modrinth": "e4all", "skip": "android"},
         "voicechat": {"name": "Simple Voice Chat", "modrinth": "simple-voice-chat"},
-        "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "enabled": False,
-                        "why": "F3: not in V1; added (labelled beta) once the spike proves it works through Essential's relay"}}
+        "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "version": "5.0.0-rc.7",
+                        "why": "F17: the version tested through e4all (2026-12-03), and the only one with a build for "
+                               "every supported Minecraft version, 26.3 included; a beta"},
+        "moddyfriends": {"name": "Moddy Friends", "github": B.FRIENDS_REPO, "enabled": False,
+                         "why": "F16: the join rule and Online Mode lock; enabled once it has a release in this "
+                                "repository's releases"}}
 MODDY_REPO, WORLDS_REPO = B.TRUSTED_REPOS
 TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)$")
 FLOOR = (1, 21, 1)
@@ -78,19 +83,14 @@ def game_versions(get):
     return sorted((v for v in vs if vkey(v) >= FLOOR), key=vkey)
 
 
-def modrinth_current(get, slug):
-    """The version_number of `slug`'s newest NeoForge release (by publication date)."""
-    q = urllib.parse.urlencode({"loaders": json.dumps(["neoforge"])})
-    vs = [v for v in jget(get, f"{MODRINTH}/project/{slug}/version?{q}") if v.get("version_type") == "release"]
-    vs.sort(key=lambda v: (v.get("date_published", ""), v["id"]), reverse=True)
-    return vs[0]["version_number"] if vs else None
-
-
-def modrinth_pin(get, slug, mc):
-    """The newest NeoForge build of `slug` for `mc`: a release, else a beta; None when there is neither."""
+def modrinth_pin(get, slug, mc, version=None, skip=None):
+    """The newest NeoForge build of `slug` for `mc`: a release, else a beta (only `version` when given; none whose
+    version_number contains `skip`); None when there is none."""
     q = urllib.parse.urlencode({"loaders": json.dumps(["neoforge"]), "game_versions": json.dumps([mc])})
     vs = [v for v in jget(get, f"{MODRINTH}/project/{slug}/version?{q}")
-          if mc in v.get("game_versions", []) and "neoforge" in v.get("loaders", [])]
+          if mc in v.get("game_versions", []) and "neoforge" in v.get("loaders", [])
+          and (version is None or v.get("version_number") == version)
+          and not (skip and skip in v.get("version_number", ""))]
     vs.sort(key=lambda v: (v.get("date_published", ""), v["id"]), reverse=True)
     for channel in ("release", "beta"):
         for v in vs:
@@ -108,16 +108,14 @@ def modrinth_pin(get, slug, mc):
     return None
 
 
-def why_left_out(pins, current):
-    """The reason a Minecraft version is not supported, from its pins ({key: pin or None}) and the current-only mods'
-    newest versions: "no Essential build for NeoForge", "only an older Essential version (1.4.1.1)", joined by "; "."""
+def why_left_out(pins):
+    """The reason a Minecraft version is not supported, from its pins ({key: pin or None}): "no Simple Voice Chat build
+    for NeoForge", "no AutoModpack 5.0.0-rc.7 build for NeoForge", joined by "; "."""
     out = []
     for k, p in sorted(pins.items(), key=lambda kv: list(MODS).index(kv[0])):
-        name = MODS[k]["name"]
         if p is None:
-            out.append(f"no {name} build for NeoForge")
-        elif k in current and p["version_number"] != current[k]:
-            out.append(f"only an older {name} version ({p['version_number']})")
+            m = MODS[k]
+            out.append(f"no {m['name']}{' ' + m['version'] if m.get('version') else ''} build for NeoForge")
     return "; ".join(out)
 
 
@@ -312,14 +310,13 @@ def build(get, bid, worlds=True, log=print, git=run_git):
     gh = GitHub(get, git, log)
     mcs = game_versions(get)
     neos = re.findall(r"<version>([^<]+)</version>", get(NEO_META).decode("utf-8", "replace"))
-    current = {k: modrinth_current(get, m["modrinth"]) for k, m in MODS.items() if m.get("current_only")}
     versions, unsupported = {}, {}
     for mc in mcs:
         mods = {}
         for k, m in MODS.items():
             if m.get("enabled", True):
-                mods[k] = modrinth_pin(get, m["modrinth"], mc)
-        why = why_left_out(mods, current)
+                mods[k] = modrinth_pin(get, m["modrinth"], mc, m.get("version"), m.get("skip"))
+        why = why_left_out(mods)
         if why:
             log(f"  {mc}: left out ({why})")
             unsupported[mc] = why
@@ -347,7 +344,7 @@ def build(get, bid, worlds=True, log=print, git=run_git):
                                                      for k, p in sorted(mods.items()))
             + f"; Moddy {pin_word(md)}" + ("; Worlds " + ", ".join(f"{w} {pin_word(e)}" for w, e in wd.items()) if wd else ""))
     b = {"schema": B.SCHEMA, "id": bid, "repositories": {"moddy": MODDY_REPO, "worlds": WORLDS_REPO},
-         "mods": MODS, "versions": versions, "unsupported": unsupported}
+         "mods": {k: {f: v for f, v in m.items() if f != "skip"} for k, m in MODS.items()}, "versions": versions, "unsupported": unsupported}
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 

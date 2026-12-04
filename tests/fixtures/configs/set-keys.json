@@ -1,0 +1,42 @@
+[
+  {
+    "why": "e4all's own file, first start: Online Mode off, welcome not shown",
+    "in": "# e4all settings\nofflineMode = true\nwelcomeShown = false\nport = 0\n\n[relay]\nenabled = true\n",
+    "out": "# e4all settings\nofflineMode = false\nwelcomeShown = true\nport = 0\n\n[relay]\nenabled = true\n"
+  },
+  {
+    "why": "already right, spacing and comments kept byte for byte",
+    "in": "offlineMode=false # on\nwelcomeShown   = true\n",
+    "out": "offlineMode=false # on\nwelcomeShown   = true\n"
+  },
+  {
+    "why": "missing keys added at the top",
+    "in": "port = 25565\n",
+    "out": "offlineMode = false\nwelcomeShown = true\nport = 25565\n"
+  },
+  {
+    "why": "Windows line endings kept",
+    "in": "offlineMode = true\r\nwelcomeShown = true\r\n",
+    "out": "offlineMode = false\r\nwelcomeShown = true\r\n"
+  },
+  {
+    "why": "a key inside a table is not ours",
+    "in": "[x]\nofflineMode = true\n",
+    "out": "offlineMode = false\nwelcomeShown = true\n[x]\nofflineMode = true\n"
+  },
+  {
+    "why": "an empty file",
+    "in": "",
+    "out": "offlineMode = false\nwelcomeShown = true\n"
+  },
+  {
+    "why": "an indented key that says something else is rewritten unindented",
+    "in": "  offlineMode = true\n",
+    "out": "welcomeShown = true\nofflineMode = false\n"
+  },
+  {
+    "why": "a value with a comment after it",
+    "in": "offlineMode = true # e4all default\nwelcomeShown = true\n",
+    "out": "offlineMode = false\nwelcomeShown = true\n"
+  }
+]
