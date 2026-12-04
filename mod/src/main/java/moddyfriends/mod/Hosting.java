@@ -68,7 +68,8 @@ public final class Hosting {
             return;
         }
         E4allBridge.LOG.info("moddyfriends: e4all domain {} -> endpoint {}:{}", d, ep.host(), ep.port());
-        if (!ModList.get().isLoaded("automodpack")) {
+        // AutoModpack's jar on NeoForge is a loader whose mod is "automodpack_mod" (the outer id never reaches ModList)
+        if (!ModList.get().isLoaded("automodpack_mod") && !ModList.get().isLoaded("automodpack")) {
             ready(server, ep, null, null);
             return;
         }
