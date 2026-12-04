@@ -268,7 +268,8 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     for s in specs:
         log(f"  {s['name']}")
     log(f"  into {game / 'mods'} (other jars stay; an older copy of one of these is moved to mods-replaced/)")
-    log(f"  and the settings {C.E4ALL} (Online Mode on) and {C.AMP} (what AutoModpack sends your friends)")
+    log(f"  and the settings {C.E4ALL} (Online Mode on), {C.AMP} (what AutoModpack sends your friends) and "
+        f"{C.AMP_CLIENT} (AutoModpack keeps Moddy Friends)")
     if inst["neoforge"] != v["neoforge"]:
         log(f"  your instance runs NeoForge {inst['neoforge']}; your friends get {v['neoforge']} (the bundle's). If the "
             "game refuses to start, update NeoForge in your launcher to that version.")
@@ -371,9 +372,10 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
     stale = [f for f in (prev or {}).get("files", []) if f.get("ours", True) and f["name"] not in {x["name"] for x in files}]
     move_out(d, stale, log)
     PI.add_profile(mcdir, target, vid, inv["mc"], False, log)
+    config = [C.apply_player(d, log, prev)]
     S.write(d, {"role": "guest", "bundle": b["id"], "mc": inv["mc"], "neoforge": inv["neo"], "host": inv["host"],
                 "moddy": inv["moddy"], "worlds": inv["worlds"], "profile": target["profile"], "files": files,
-                "replaced": merge_replaced(prev, replaced)})
+                "replaced": merge_replaced(prev, replaced), "config": config})
     log("")
     for line in guest_next(target["name"], hn):
         log(line)

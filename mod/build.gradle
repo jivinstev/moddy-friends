@@ -34,6 +34,7 @@ tasks.register('pureTest', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs)
     mainClass = 'moddyfriends.mod.core.TestMain'
+    workingDir = rootDir                                // the installers' shared fixtures: ../tests/fixtures
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(java_version as int) }
 }
 tasks.named('check') { dependsOn 'pureTest' }

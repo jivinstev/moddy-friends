@@ -18,9 +18,16 @@
   AutoModpack's own default, which it fills in when it starts; the per-session address (`advertised-endpoint-*`) is
   set by the Moddy Friends mod, never here (the mod also keeps the exclusion, each time it starts).
 
-The state file records each one under `config`: {"path", "kind": "keys" | "file", "created": bool, "sha256"} --
+* `automodpack/client.conf` (host and friend): `pinned-mod-ids: [moddyfriends]`, so AutoModpack's first install of a
+  host's pack keeps Moddy Friends in `mods/`. AutoModpack moves out of `mods/` every jar its pack does not carry unless
+  that jar's mod id is pinned, and the pack leaves Moddy Friends out (above). AutoModpack reads this file once, early
+  at start, before any other mod runs, so it is written here, before the first launch (the mod keeps it too, from the
+  next start). A missing file is written with just that key (AutoModpack fills in the rest with its defaults); in a
+  file that is there the id is added to its one-line `pinned-mod-ids` list (`amp_pin`), and every other byte stays.
+
+The state file records each one under `config`: {"path", "kind": "keys" | "file" | "pin", "created": bool, "sha256"} --
 `created` when this installer made the file, and `sha256` the bytes it wrote. Repair puts back our two e4all keys, the
-exclusion of Moddy Friends from the pack, and a missing file this installer had made; uninstall deletes only a file this
+exclusion of Moddy Friends from the pack, its pin in client.conf, and a missing file this installer had made; uninstall deletes only a file this
 installer made and nothing has changed since.
 """
 import hashlib, os, pathlib, re
@@ -51,8 +58,11 @@ modpack {
 }
 """
 OWN_JAR = "mods/moddyfriends*.jar"          # the Moddy Friends mod: every friend has it, so never in the pack
-PATHS = (E4ALL, AMP)
-KINDS = {E4ALL: "keys", AMP: "file"}
+AMP_CLIENT = "automodpack/client.conf"
+OWN_ID = "moddyfriends"                    # its mod id: pinned, so AutoModpack's first install keeps the jar
+AMP_CLIENT_NEW = "pinned-mod-ids: [moddyfriends]\n"
+PATHS = (E4ALL, AMP, AMP_CLIENT)
+KINDS = {E4ALL: "keys", AMP: "file", AMP_CLIENT: "pin"}
 
 
 def sha256(data):
@@ -117,6 +127,36 @@ def amp_exclude(text, globs):
     return "\n".join(lines) if changed else text
 
 
+def amp_pin(text, mod_id):
+    """`text` (AutoModpack's client.conf) with `mod_id` in its one-line `pinned-mod-ids: [...]` list (added, unquoted,
+    at the end; an id already there, quoted or not, is not added again), or the key added at the end when the file has
+    none; nothing else changes. -> the new text (the same string when nothing needed adding), or None when the list
+    spans several lines (left as the player has it). The mod's ConfigLines.ampPin and Configs.ampPin are the same."""
+    if not text:
+        return f"pinned-mod-ids: [{mod_id}]\n"
+    lines = text.split("\n")
+    found = changed = False
+    for i, line in enumerate(lines):
+        cr = line.endswith("\r")
+        bare = line[:-1] if cr else line
+        m = re.fullmatch(r"(\s*pinned-mod-ids\s*[:=]?\s*\[)(.*)(\]\s*)", bare)
+        if not m:
+            if re.fullmatch(r"\s*pinned-mod-ids\s*[:=\[].*", bare):
+                return None                         # a list over several lines
+            continue
+        found = True
+        inner = m.group(2)
+        if re.search(r'(?:^|,)\s*"?' + re.escape(mod_id) + r'"?\s*(?:,|$)', inner):
+            continue
+        inner = mod_id if not inner.strip() else inner.rstrip() + ", " + mod_id
+        lines[i] = m.group(1) + inner + m.group(3) + ("\r" if cr else "")
+        changed = True
+    if found:
+        return "\n".join(lines) if changed else text
+    nl = "\r\n" if "\r\n" in text else "\n"
+    return text + ("" if text.endswith("\n") else nl) + f"pinned-mod-ids: [{mod_id}]" + nl
+
+
 def amp_needs_fix(text):
     """True when server.conf can take the exclusion of Moddy Friends and does not have it yet."""
     new = amp_exclude(text, [OWN_JAR])
@@ -177,7 +217,34 @@ def apply_host(game, log=print, prev=None):
         write_atomic(p, data)
         log(f"  {AMP}: AutoModpack sends your friends every mod in your mods folder")
         out.append({"path": AMP, "kind": "file", "created": True, "sha256": sha256(data)})
+    out.append(apply_player(game, log, prev))
     return out
+
+
+def apply_player(game, log=print, prev=None):
+    """Pins Moddy Friends in AutoModpack's client.conf (host and friend alike). -> its state file `config` entry."""
+    game = pathlib.Path(game)
+    rec = {c["path"]: c for c in (prev or {}).get("config") or []}.get(AMP_CLIENT)
+    p = game / AMP_CLIENT
+    if p.is_file():
+        text = read_text(p)
+        new = amp_pin(text, OWN_ID) if text is not None else None
+        if new is None:
+            log(f"NOTE: {AMP_CLIENT} has no one-line pinned-mod-ids list: left as you have it, and AutoModpack may move "
+                "Moddy Friends out of mods/ the first time it installs a friend's pack (repair puts it back)")
+        elif new != text:
+            write_atomic(p, new.encode("utf-8"))
+            log(f"  {AMP_CLIENT}: AutoModpack keeps Moddy Friends in your mods folder; your other settings are kept")
+        return rec if rec else {"path": AMP_CLIENT, "kind": "pin", "created": False, "sha256": None}
+    data = AMP_CLIENT_NEW.encode("utf-8")
+    write_atomic(p, data)
+    log(f"  {AMP_CLIENT}: AutoModpack keeps Moddy Friends in your mods folder")
+    return {"path": AMP_CLIENT, "kind": "pin", "created": True, "sha256": sha256(data)}
+
+
+def pin_needs_fix(text):
+    new = amp_pin(text, OWN_ID)
+    return new is not None and new != text
 
 
 def to_fix(game, st):
@@ -197,6 +264,10 @@ def to_fix(game, st):
             text = read_text(p)
             if text is not None and amp_needs_fix(text):
                 out.append(c["path"])
+        elif c["path"] == AMP_CLIENT and p.is_file():
+            text = read_text(p)
+            if text is not None and pin_needs_fix(text):
+                out.append(c["path"])
     return out
 
 
@@ -211,6 +282,8 @@ def repair(game, st, log=print):
                 write_atomic(p, E4ALL_NEW.encode("utf-8"))
         elif path == AMP:
             write_atomic(p, (amp_exclude(read_text(p), [OWN_JAR]) if p.is_file() else AMP_NEW).encode("utf-8"))
+        elif path == AMP_CLIENT:
+            write_atomic(p, (amp_pin(read_text(p), OWN_ID) if p.is_file() else AMP_CLIENT_NEW).encode("utf-8"))
         log(f"  put back {path}")
 
 
@@ -225,7 +298,7 @@ def uninstall(game, st, log=print):
 
 
 def check_entry(c):
-    """A `config` entry is trusted only as far as this checks: one of the two paths, its kind, a hash or null."""
+    """A `config` entry is trusted only as far as this checks: one of the three paths, its kind, a hash or null."""
     return (isinstance(c, dict) and c.get("path") in PATHS and c.get("kind") == KINDS[c["path"]]
             and isinstance(c.get("created"), bool)
             and (c.get("sha256") is None or (isinstance(c["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", c["sha256"]))))

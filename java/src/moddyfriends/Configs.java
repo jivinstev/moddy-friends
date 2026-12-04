@@ -27,9 +27,13 @@ import java.util.regex.Pattern;
  * AutoModpack's factory pack with {@code auto-exclude-server-side-mods: DISABLED}, so every jar in the host's mods/
  * (e4all and Simple Voice Chat included) reaches the friends, except Moddy Friends ({@code mods/moddyfriends*.jar}),
  * which every friend has already. A file already there is the host's: only that exclusion is added ({@link #ampExclude}).
+ * <li>{@code automodpack/client.conf} (host and friend): {@code pinned-mod-ids: [moddyfriends]}, so AutoModpack's first
+ * install of a host's pack keeps Moddy Friends in mods/ (it moves out every jar its pack does not carry unless its mod
+ * id is pinned). AutoModpack reads it before any mod runs, so it is written before the first launch. A file already
+ * there gets only the id, in its one-line list ({@link #ampPin}).
  * </ul>
  *
- * The state file records each under {@code config}: {"path", "kind": "keys" | "file", "created", "sha256"}.
+ * The state file records each under {@code config}: {"path", "kind": "keys" | "file" | "pin", "created", "sha256"}.
  */
 public final class Configs {
     public static final String E4ALL = "config/e4all/e4all.toml";
@@ -60,13 +64,17 @@ public final class Configs {
             + "}\n";
     /** The Moddy Friends mod: every friend has it, so never in the pack. */
     public static final String OWN_JAR = "mods/moddyfriends*.jar";
-    public static final List<String> PATHS = List.of(E4ALL, AMP);
+    public static final String AMP_CLIENT = "automodpack/client.conf";
+    /** Its mod id: pinned, so AutoModpack's first install keeps the jar. */
+    public static final String OWN_ID = "moddyfriends";
+    public static final String AMP_CLIENT_NEW = "pinned-mod-ids: [moddyfriends]\n";
+    public static final List<String> PATHS = List.of(E4ALL, AMP, AMP_CLIENT);
     static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
     private Configs() {}
 
     static String kind(String path) {
-        return E4ALL.equals(path) ? "keys" : AMP.equals(path) ? "file" : null;
+        return E4ALL.equals(path) ? "keys" : AMP.equals(path) ? "file" : AMP_CLIENT.equals(path) ? "pin" : null;
     }
 
     /**
@@ -124,6 +132,43 @@ public final class Configs {
         }
         if (!found) return null;
         return changed ? String.join("\n", lines) : text;
+    }
+
+    /**
+     * {@code text} (AutoModpack's client.conf) with {@code id} in its one-line {@code pinned-mod-ids: [...]} list, or
+     * the key added at the end when the file has none; nothing else changes. Returns the same string when nothing
+     * needed adding, and null when the list spans several lines (configs.py {@code amp_pin}, byte for byte).
+     */
+    public static String ampPin(String text, String id) {
+        if (text == null || text.isEmpty()) return "pinned-mod-ids: [" + id + "]\n";
+        String[] lines = text.split("\n", -1);
+        boolean found = false, changed = false;
+        Pattern list = Pattern.compile("(\\s*pinned-mod-ids\\s*[:=]?\\s*\\[)(.*)(\\]\\s*)");
+        Pattern key = Pattern.compile("\\s*pinned-mod-ids\\s*[:=\\[].*");
+        Pattern has = Pattern.compile("(?:^|,)\\s*\"?" + Pattern.quote(id) + "\"?\\s*(?:,|$)");
+        for (int i = 0; i < lines.length; i++) {
+            boolean cr = lines[i].endsWith("\r");
+            String bare = cr ? lines[i].substring(0, lines[i].length() - 1) : lines[i];
+            Matcher m = list.matcher(bare);
+            if (!m.matches()) {
+                if (key.matcher(bare).matches()) return null;           // a list over several lines
+                continue;
+            }
+            found = true;
+            String inner = m.group(2);
+            if (has.matcher(inner).find()) continue;
+            inner = inner.strip().isEmpty() ? id : inner.stripTrailing() + ", " + id;
+            lines[i] = m.group(1) + inner + m.group(3) + (cr ? "\r" : "");
+            changed = true;
+        }
+        if (found) return changed ? String.join("\n", lines) : text;
+        String nl = text.contains("\r\n") ? "\r\n" : "\n";
+        return text + (text.endsWith("\n") ? "" : nl) + "pinned-mod-ids: [" + id + "]" + nl;
+    }
+
+    static boolean pinNeedsFix(String text) {
+        String n = ampPin(text, OWN_ID);
+        return n != null && !n.equals(text);
     }
 
     /** True when server.conf can take the exclusion of Moddy Friends and does not have it yet. */
@@ -206,7 +251,30 @@ public final class Configs {
             fb.log("  " + AMP + ": AutoModpack sends your friends every mod in your mods folder");
             out.add(entry(AMP, true, Files2.hash(AMP_NEW.getBytes(StandardCharsets.UTF_8), "sha256")));
         }
+        out.add(applyPlayer(game, fb, prev));
         return out;
+    }
+
+    /** Pins Moddy Friends in AutoModpack's client.conf (host and friend alike). -> its state file {@code config} entry. */
+    public static Map<String, Object> applyPlayer(Path game, Feedback fb, Map<String, Object> prev) throws IOException {
+        Map<String, Object> rec = null;
+        for (Map<String, Object> c : entries(prev)) if (AMP_CLIENT.equals(c.get("path"))) rec = c;
+        Path p = game.resolve(AMP_CLIENT);
+        if (Files.isRegularFile(p)) {
+            String text = readText(p);
+            String n = text == null ? null : ampPin(text, OWN_ID);
+            if (n == null) {
+                fb.log("NOTE: " + AMP_CLIENT + " has no one-line pinned-mod-ids list: left as you have it, and AutoModpack may move "
+                        + "Moddy Friends out of mods/ the first time it installs a friend's pack (repair puts it back)");
+            } else if (!n.equals(text)) {
+                write(p, n);
+                fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends in your mods folder; your other settings are kept");
+            }
+            return rec != null ? rec : entry(AMP_CLIENT, false, null);
+        }
+        write(p, AMP_CLIENT_NEW);
+        fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends in your mods folder");
+        return entry(AMP_CLIENT, true, Files2.hash(AMP_CLIENT_NEW.getBytes(StandardCharsets.UTF_8), "sha256"));
     }
 
     static List<Map<String, Object>> entries(Map<String, Object> st) {
@@ -230,6 +298,9 @@ public final class Configs {
             else if (AMP.equals(path) && Files.isRegularFile(p)) {
                 String text = readText(p);
                 if (text != null && ampNeedsFix(text)) out.add(path);
+            } else if (AMP_CLIENT.equals(path) && Files.isRegularFile(p)) {
+                String text = readText(p);
+                if (text != null && pinNeedsFix(text)) out.add(path);
             }
         }
         return out;
@@ -240,6 +311,7 @@ public final class Configs {
             Path p = game.resolve(path);
             if (path.equals(E4ALL)) write(p, Files.isRegularFile(p) ? setKeys(readText(p), E4ALL_KEYS) : E4ALL_NEW);
             else if (path.equals(AMP)) write(p, Files.isRegularFile(p) ? ampExclude(readText(p), List.of(OWN_JAR)) : AMP_NEW);
+            else if (path.equals(AMP_CLIENT)) write(p, Files.isRegularFile(p) ? ampPin(readText(p), OWN_ID) : AMP_CLIENT_NEW);
             fb.log("  put back " + path);
         }
     }
@@ -256,7 +328,7 @@ public final class Configs {
         }
     }
 
-    /** A {@code config} entry is trusted only as far as this checks: one of the two paths, its kind, a hash or null. */
+    /** A {@code config} entry is trusted only as far as this checks: one of the three paths, its kind, a hash or null. */
     public static boolean checkEntry(Object o) {
         Map<String, Object> c = Json.map(o);
         if (c == null || !(c.get("path") instanceof String) || !PATHS.contains(c.get("path"))) return false;

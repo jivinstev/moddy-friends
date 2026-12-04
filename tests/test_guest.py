@@ -3,7 +3,7 @@ import json, unittest
 
 import helpers
 from helpers import UUID
-from moddy_friends import core, state as S
+from moddy_friends import configs as C, core, state as S
 
 
 class Guest(helpers.Case):
@@ -39,6 +39,9 @@ class Guest(helpers.Case):
         self.assertTrue(list(self.mc.glob("launcher_profiles.json.*.bak")))
         st = S.read(d)
         self.assertEqual((st["role"], st["host"]["uuid"], st["moddy"], st["worlds"]), ("guest", UUID, "1.0.9", ["isle"]))
+        # AutoModpack's first install of the host's pack keeps Moddy Friends in mods/ (it reads this before any mod)
+        self.assertEqual((d / C.AMP_CLIENT).read_bytes().decode("utf-8"), C.AMP_CLIENT_NEW)
+        self.assertEqual([(c["path"], c["kind"], c["created"]) for c in st["config"]], [(C.AMP_CLIENT, "pin", True)])
         out = self.out()
         self.assertIn("pick the profile \"Play with ExamplePlayer\"", out)
         self.assertIn("Ask ExamplePlayer to add your Java name to their friends list", out)
@@ -63,6 +66,10 @@ class Guest(helpers.Case):
         self.assertEqual({p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in (d / "mods").iterdir()}, before)
         self.assertEqual(self.lp.read_bytes(), lp_before)
         self.assertEqual(len(self.w.calls), n)
+        self.assertEqual(S.read(d)["config"][0]["created"], True)   # still the file this installer made
+        (d / C.AMP_CLIENT).write_bytes(b"selected-modpack: \"x\"\npinned-mod-ids: []\n")   # AutoModpack rewrote it
+        self.join(code)
+        self.assertEqual((d / C.AMP_CLIENT).read_bytes(), b"selected-modpack: \"x\"\npinned-mod-ids: [moddyfriends]\n")
         (d / "mods" / "voicechat-1.21.8.jar").unlink()
         self.join(code)
         self.assertTrue((d / "mods" / "voicechat-1.21.8.jar").is_file())
@@ -136,6 +143,7 @@ class Guest(helpers.Case):
                           "voicechat-1.21.8.jar"])
         self.assertEqual((d / "saves" / "Our World" / "level.dat").read_bytes(), b"world")
         self.assertTrue((d / "options.txt").is_file())
+        self.assertFalse((d / C.AMP_CLIENT).exists())             # made by this installer, unchanged since
         self.assertFalse(S.path(d).exists())
         self.assertIn("The launcher profile stays", self.out())
         with self.assertRaisesRegex(core.Refuse, "installed nothing there"):
