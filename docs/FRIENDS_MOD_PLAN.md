@@ -16,9 +16,12 @@ What e4all does not do, and this repository adds:
    back on, hides the button and refuses the command, and the join rule above refuses made-up accounts in any case.
 3. **Guests get no commands.** "Allow Commands" is forced off for guests.
 4. **No Discord link** in a child's chat (e4all's first-hosting message).
+5. **AutoModpack works every session** (F17): it syncs the host's mods and settings to friends. Its server must be told
+   each session's new address, or a friend's rejoin after the sync fails; the mod does that, and gives the host a copyable
+   `address#amp1=<fingerprint>` that skips AutoModpack's certificate screen.
 
 These live in a small NeoForge mod of our own, **Moddy Friends** (`mod/`, mod id `moddyfriends`, MIT), installed by
-the installer next to e4all and Simple Voice Chat.
+the installer next to e4all, Simple Voice Chat and AutoModpack.
 
 ## The friends list
 
@@ -65,8 +68,8 @@ closed, never open.
 
 | | What | Where | Proof |
 |---|---|---|---|
-| **P1** | The mod on 1.21.8: friends file, join rule, Online Mode lock (config, command, buttons), no guest commands, welcome message off, an in-game Friends screen (list with faces, add by name, remove) from the pause menu | `mod/` | unit tests for every pure rule; a two-client run on a disposable VM: a friend joins, a real account not on the list is refused, a made-up account is refused with Online Mode forced off, a guest's `/e4all offlinemode` refused; screenshots of every screen for the owner |
-| **P2** | The installer: the Friends list in the window and the commands (`friends list/add/remove`, Python and Java alike); the host installs e4all, Simple Voice Chat and Moddy Friends instead of Essential; bundles and supported versions recomputed (F9) | `java/`, `moddy_friends/`, `friends.py`, `tools/pin-bundle.py` | both installers' tests and parity tests; screenshots of the new screen |
+| **P1** | The mod on 1.21.8: friends file, join rule, Online Mode lock (config, command, buttons), no guest commands, welcome message off, AutoModpack pointed at each session's address with a copyable invite, an in-game Friends screen (list with faces, add by name, remove) from the pause menu | `mod/` | unit tests for every pure rule; a two-client run on a disposable VM: a friend joins, a real account not on the list is refused, a made-up account is refused with Online Mode forced off, a guest's `/e4all offlinemode` refused; screenshots of every screen for the owner |
+| **P2** | The installer: the Friends list in the window and the commands (`friends list/add/remove`, Python and Java alike); host and guest get e4all, Simple Voice Chat, AutoModpack and Moddy Friends instead of Essential (AutoModpack brings the rest); bundles and supported versions recomputed (F9) | `java/`, `moddy_friends/`, `friends.py`, `tools/pin-bundle.py` | both installers' tests and parity tests; screenshots of the new screen |
 | **P3** | Sharing the session address (below) | mod, installer, the site | |
 | **P4** | The mod on every other supported version (1.21.1 … 26.3) | `mod/` | a boot and join test per version |
 | **P5** | Two real homes: two families' computers on different home internet | owner | |
@@ -77,9 +80,6 @@ closed, never open.
   stick). P3's proposal: the mod's "Copy invite" puts the address into the same join link the site already reads, so a
   family sends one link per session through their own messenger, and the installer's `join` opens Minecraft straight
   into the game.
-- **AutoModpack** (F17): the installer already gives friends the host's Modrinth mods from the invitation (F12).
-  AutoModpack would add CurseForge and homemade mods and changes during play, at the cost of its own screens, deleting
-  a guest's other mods, and a setting that must be redone every session. Owner's choice.
 - **The relays are e4mc's author's**, run free with no promise; e4all says it uses them and she is on e4all's Modrinth
   team. Upstream asks (a lock setting in e4all; a way to turn off the Discord line) are drafted for the owner to read
   before anything is posted.
