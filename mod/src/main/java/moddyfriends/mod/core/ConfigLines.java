@@ -83,6 +83,44 @@ public final class ConfigLines {
         return changed ? String.join("\n", lines) : text;
     }
 
+    /** This mod's id, which a friend's AutoModpack keeps loading from the game's own mods folder (pinned-mod-ids). */
+    public static final String OWN_MOD_ID = "moddyfriends";
+
+    /**
+     * AutoModpack's client.conf with {@code id} in its one-line {@code pinned-mod-ids: [...]} list: AutoModpack then
+     * leaves that mod's jar in the game's own mods folder (a first sync otherwise moves every jar the pack does not
+     * carry out of it). An id already there, quoted or not, is not added again; nothing else changes. No list at all:
+     * the key is added at the end (AutoModpack fills in every other setting with its default). Returns the same string
+     * when nothing needed adding, and null when the list spans several lines (then the caller changes nothing).
+     * moddy_friends/configs.py {@code amp_pin} is the same, byte for byte.
+     */
+    public static String ampPin(String text, String id) {
+        if (text == null || text.isEmpty()) return "pinned-mod-ids: [" + id + "]\n";
+        String[] lines = text.split("\n", -1);
+        boolean found = false, changed = false;
+        Pattern list = Pattern.compile("(\\s*pinned-mod-ids\\s*[:=]?\\s*\\[)(.*)(\\]\\s*)");
+        Pattern key = Pattern.compile("\\s*pinned-mod-ids\\s*[:=\\[].*");
+        for (int k = 0; k < lines.length; k++) {
+            String line = lines[k];
+            boolean cr = line.endsWith("\r");
+            String bare = cr ? line.substring(0, line.length() - 1) : line;
+            Matcher m = list.matcher(bare);
+            if (!m.matches()) {
+                if (key.matcher(bare).matches()) return null;           // a list over several lines: left alone
+                continue;
+            }
+            found = true;
+            String inner = m.group(2);
+            if (Pattern.compile("(?:^|,)\\s*\"?" + Pattern.quote(id) + "\"?\\s*(?:,|$)").matcher(inner).find()) continue;
+            inner = inner.strip().isEmpty() ? id : inner.stripTrailing() + ", " + id;
+            lines[k] = m.group(1) + inner + m.group(3) + (cr ? "\r" : "");
+            changed = true;
+        }
+        if (found) return changed ? String.join("\n", lines) : text;
+        String nl = text.contains("\r\n") ? "\r\n" : "\n";
+        return text + (text.endsWith("\n") ? "" : nl) + "pinned-mod-ids: [" + id + "]" + nl;
+    }
+
     /** The value of a top-level key (unquoted), or null. */
     public static String get(String text, String key) {
         Matcher m = keyLine(key).matcher(text == null ? "" : text);

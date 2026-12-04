@@ -8,8 +8,8 @@ and uninstall touch only that.
      "replaced": [{"name", "sha256", "modids"}],
      "config": [{"path", "kind", "created", "sha256"}]}
 
-`config` (a host's, since the move to e4all): the settings files it wrote or changed (moddy_friends/configs.py). A state
-file written before it has none.
+`config`: the settings files it wrote or changed (moddy_friends/configs.py): a host's e4all and AutoModpack files, and
+on both sides AutoModpack's client.conf. A state file written before it has none, or (a friend's) no client.conf entry.
 
 `replaced` lists the jars this installer moved from mods/ to mods-replaced/ (another copy of a mod it installs), so
 that uninstall can put them back. A state file written before it existed has no `replaced` key: uninstall then says it

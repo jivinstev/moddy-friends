@@ -1,4 +1,5 @@
-"""The settings the host's install writes (configs.py): e4all's two keys, AutoModpack's server.conf, and what repair
+"""The settings an install writes (configs.py): e4all's two keys and AutoModpack's server.conf (a host's), AutoModpack's
+client.conf pin (host and friend), and what repair
 and uninstall do with them. The expected bytes come from tests/fixtures/configs/, which the Java tests read too."""
 import json, unittest
 
@@ -47,6 +48,15 @@ class Keys(unittest.TestCase):
     def test_the_new_server_conf_leaves_moddy_friends_out(self):
         self.assertEqual(C.amp_exclude(C.AMP_NEW, [C.OWN_JAR]), C.AMP_NEW)
 
+    def test_the_shared_pin_fixtures(self):
+        cases = json.loads(fixture("amp-pin.json"))
+        self.assertTrue(cases)
+        for c in cases:
+            self.assertEqual(C.amp_pin(c["in"], C.OWN_ID), c["out"], c["why"])
+        same = cases[3]["in"]
+        self.assertIs(C.amp_pin(same, C.OWN_ID), same)            # unchanged: the same string, so no write
+        self.assertEqual(C.amp_pin("", C.OWN_ID), C.AMP_CLIENT_NEW)
+
     def test_entries(self):
         good = {"path": C.E4ALL, "kind": "keys", "created": True, "sha256": "0" * 64}
         self.assertTrue(C.check_entry(good))
@@ -70,8 +80,9 @@ class Host(helpers.Case):
         self.assertEqual(self.host(), 0)
         self.assertEqual((self.d / C.E4ALL).read_bytes().decode("utf-8"), C.E4ALL_NEW)
         self.assertEqual((self.d / C.AMP).read_bytes().decode("utf-8"), C.AMP_NEW)
+        self.assertEqual((self.d / C.AMP_CLIENT).read_bytes().decode("utf-8"), C.AMP_CLIENT_NEW)
         self.assertEqual([(c["path"], c["kind"], c["created"]) for c in S.read(self.d)["config"]],
-                         [(C.E4ALL, "keys", True), (C.AMP, "file", True)])
+                         [(C.E4ALL, "keys", True), (C.AMP, "file", True), (C.AMP_CLIENT, "pin", True)])
         self.assertIn("config/e4all/e4all.toml: Online Mode on", self.out())
         self.assertNotIn("mods", S.read(self.d))                  # F12's list is retired
 
@@ -143,6 +154,32 @@ class Host(helpers.Case):
         self.assertEqual((self.d / C.AMP).read_bytes().decode("utf-8"), C.AMP_NEW)
         self.assertIn("  put back config/e4all/e4all.toml", self.out())
         self.assertIn("  put back automodpack/server.conf", self.out())
+
+    def test_an_existing_client_conf_gets_only_the_pin_and_repair_keeps_it(self):
+        p = self.d / C.AMP_CLIENT
+        p.parent.mkdir(parents=True)
+        mine = "selected-modpack: \"x\"\r\npinned-mod-ids: [jei]\r\n"
+        p.write_bytes(mine.encode("utf-8"))
+        self.host()
+        want = "selected-modpack: \"x\"\r\npinned-mod-ids: [jei, moddyfriends]\r\n"
+        self.assertEqual(p.read_bytes().decode("utf-8"), want)
+        self.assertIn("  automodpack/client.conf: AutoModpack keeps Moddy Friends in your mods folder", self.out())
+        self.assertEqual(S.read(self.d)["config"][2], {"path": C.AMP_CLIENT, "kind": "pin", "created": False, "sha256": None})
+        p.write_bytes(mine.encode("utf-8"))                       # the player dropped it
+        self.log.clear()
+        self.assertEqual(self.run_cli(["repair", "--instance", str(self.d), "--yes"], roots=[("CurseForge", self.cf)]), 0)
+        self.assertEqual(p.read_bytes().decode("utf-8"), want)
+        self.assertIn("  put back automodpack/client.conf", self.out())
+        self.run_cli(["uninstall", "--instance", str(self.d), "--yes"], roots=[("CurseForge", self.cf)])
+        self.assertTrue(p.is_file())                              # the player's file: never deleted
+
+    def test_a_client_conf_list_over_several_lines_is_left_alone(self):
+        p = self.d / C.AMP_CLIENT
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b"pinned-mod-ids: [\n  jei\n]\n")
+        self.host()
+        self.assertEqual(p.read_bytes(), b"pinned-mod-ids: [\n  jei\n]\n")
+        self.assertIn("NOTE: automodpack/client.conf has no one-line pinned-mod-ids list", self.out())
 
     def test_uninstall_deletes_only_unchanged_files_it_made(self):
         self.host()

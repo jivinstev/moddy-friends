@@ -55,6 +55,34 @@ public class ConfigLinesTest {
         eq(null, ConfigLines.ampExclude(null, java.util.List.of("b")));
     }
 
+    /** The installers' own cases (tests/fixtures/configs/amp-pin.json): the mod writes the pin the same way, byte for byte. */
+    @SuppressWarnings("unchecked")
+    public void testTheInstallersSharedPinCases() throws Exception {
+        java.nio.file.Path f = java.nio.file.Path.of("..", "tests", "fixtures", "configs", "amp-pin.json");
+        java.util.List<Object> cases = (java.util.List<Object>) Json.parse(java.nio.file.Files.readString(f));
+        yes(!cases.isEmpty(), "the shared cases are there");
+        for (Object o : cases) {
+            java.util.Map<String, Object> c = (java.util.Map<String, Object>) o;
+            eq(c.get("out"), ConfigLines.ampPin((String) c.get("in"), ConfigLines.OWN_MOD_ID));
+        }
+    }
+
+    public void testAmpPinKeepsThisModInModsFolder() {
+        String amp = "# AutoModpack configuration\nplay-music: true\n# mod ids that keep loading from this instance's own mods folder\npinned-mod-ids: []\n";
+        String out = ConfigLines.ampPin(amp, ConfigLines.OWN_MOD_ID);
+        eq(amp.replace("pinned-mod-ids: []", "pinned-mod-ids: [moddyfriends]"), out);
+        yes(ConfigLines.ampPin(out, "moddyfriends") == out, "already there: the same text");
+        eq("pinned-mod-ids: [ jei, moddyfriends]\r\nx: 1\r\n", ConfigLines.ampPin("pinned-mod-ids: [ jei ]\r\nx: 1\r\n", "moddyfriends"));
+        String quoted = "pinned-mod-ids: [\"moddyfriends\", jei]\n";
+        yes(ConfigLines.ampPin(quoted, "moddyfriends") == quoted, "quoted counts too");
+        eq("pinned-mod-ids: [moddyfriends]\n", ConfigLines.ampPin(null, "moddyfriends"));     // no file yet
+        eq("play-music: true\r\npinned-mod-ids: [moddyfriends]\r\n", ConfigLines.ampPin("play-music: true\r\n", "moddyfriends"));
+        eq("a: 1\npinned-mod-ids: [moddyfriends]\n", ConfigLines.ampPin("a: 1", "moddyfriends"));
+        eq(null, ConfigLines.ampPin("pinned-mod-ids: [\n  jei\n]\n", "moddyfriends"));     // several lines: left alone
+        // a similar key is not the list
+        eq("pinned-mod-ids-old: [x]\npinned-mod-ids: [moddyfriends]\n", ConfigLines.ampPin("pinned-mod-ids-old: [x]\n", "moddyfriends"));
+    }
+
     public void testAmpEndpoint() {
         String conf = "bind-port: -1\nadvertised-endpoint-host: \"\"\nadvertised-endpoint-port: -1\n"
                 + "modpack: {\n  advertised-endpoint-host: inner\n}\n";

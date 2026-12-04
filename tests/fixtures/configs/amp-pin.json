@@ -1,0 +1,37 @@
+[
+ {
+  "why": "no file, or an empty one: just the key",
+  "in": "",
+  "out": "pinned-mod-ids: [moddyfriends]\n"
+ },
+ {
+  "why": "AutoModpack's own file: an empty list gets the id, every other byte stays",
+  "in": "# AutoModpack client\nselected-modpack: \"\"\npinned-mod-ids: []\nupdate-selected-modpack-on-launch: true\n",
+  "out": "# AutoModpack client\nselected-modpack: \"\"\npinned-mod-ids: [moddyfriends]\nupdate-selected-modpack-on-launch: true\n"
+ },
+ {
+  "why": "the player's own pins kept, ours appended",
+  "in": "pinned-mod-ids: [jei, \"sodium\"]\n",
+  "out": "pinned-mod-ids: [jei, \"sodium\", moddyfriends]\n"
+ },
+ {
+  "why": "already there, quoted, CRLF: unchanged",
+  "in": "pinned-mod-ids = [ \"moddyfriends\" ]\r\nx: 1\r\n",
+  "out": "pinned-mod-ids = [ \"moddyfriends\" ]\r\nx: 1\r\n"
+ },
+ {
+  "why": "a longer id that only starts with ours is another mod",
+  "in": "pinned-mod-ids: [moddyfriendsplus]\n",
+  "out": "pinned-mod-ids: [moddyfriendsplus, moddyfriends]\n"
+ },
+ {
+  "why": "no key: added at the end in the file's line ending; a commented line is not the key",
+  "in": "# pinned-mod-ids: [x]\r\nselected-modpack: \"\"",
+  "out": "# pinned-mod-ids: [x]\r\nselected-modpack: \"\"\r\npinned-mod-ids: [moddyfriends]\r\n"
+ },
+ {
+  "why": "a list over several lines: left as the player has it",
+  "in": "pinned-mod-ids: [\n  jei\n]\n",
+  "out": null
+ }
+]

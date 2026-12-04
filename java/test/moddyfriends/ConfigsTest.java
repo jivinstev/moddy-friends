@@ -65,6 +65,18 @@ public class ConfigsTest extends Case {
         T.eq(Configs.AMP_NEW, Configs.ampExclude(Configs.AMP_NEW, List.of(Configs.OWN_JAR)));
     }
 
+    public void testTheSharedPinFixtures() throws Exception {
+        List<Object> cases = Json.list(Json.parse(fixture("amp-pin.json")));
+        T.check(!cases.isEmpty(), "the shared cases are there");
+        for (Object o : cases) {
+            Map<String, Object> c = Json.map(o);
+            T.eq(c.get("out"), Configs.ampPin((String) c.get("in"), Configs.OWN_ID), (String) c.get("why"));
+        }
+        String same = (String) Json.map(cases.get(3)).get("in");
+        T.check(Configs.ampPin(same, Configs.OWN_ID) == same, "unchanged: the same string, so no write");
+        T.eq(Configs.AMP_CLIENT_NEW, Configs.ampPin("", Configs.OWN_ID));
+    }
+
     public void testEntries() {
         Map<String, Object> good = Json.obj("path", Configs.E4ALL, "kind", "keys", "created", true, "sha256", "0".repeat(64));
         T.check(Configs.checkEntry(good), "good");
@@ -101,7 +113,9 @@ public class ConfigsTest extends Case {
         T.eq(Configs.AMP_NEW, Files.readString(d.resolve(Configs.AMP)));
         List<Object> got = new ArrayList<>();
         for (Object c : config()) got.add(List.of(Json.map(c).get("path"), Json.map(c).get("kind"), Json.map(c).get("created")));
-        T.eq(List.of(List.of(Configs.E4ALL, "keys", true), List.of(Configs.AMP, "file", true)), got);
+        T.eq(Configs.AMP_CLIENT_NEW, Files.readString(d.resolve(Configs.AMP_CLIENT)));
+        T.eq(List.of(List.of(Configs.E4ALL, "keys", true), List.of(Configs.AMP, "file", true),
+                List.of(Configs.AMP_CLIENT, "pin", true)), got);
         T.contains(out(), "config/e4all/e4all.toml: Online Mode on");
         T.check(!State.read(d).containsKey("mods"), "F12's list is retired");
     }
@@ -180,6 +194,34 @@ public class ConfigsTest extends Case {
         T.eq(Configs.AMP_NEW, Files.readString(d.resolve(Configs.AMP)));
         T.contains(out(), "  put back config/e4all/e4all.toml");
         T.contains(out(), "  put back automodpack/server.conf");
+    }
+
+    public void testAnExistingClientConfGetsOnlyThePinAndRepairKeepsIt() throws Exception {
+        Path p = d.resolve(Configs.AMP_CLIENT);
+        Files.createDirectories(p.getParent());
+        String mine = "selected-modpack: \"x\"\r\npinned-mod-ids: [jei]\r\n";
+        Files.writeString(p, mine);
+        host();
+        String want = "selected-modpack: \"x\"\r\npinned-mod-ids: [jei, moddyfriends]\r\n";
+        T.eq(want, Files.readString(p));
+        T.contains(out(), "  automodpack/client.conf: AutoModpack keeps Moddy Friends in your mods folder");
+        T.eq(Json.obj("path", Configs.AMP_CLIENT, "kind", "pin", "created", false, "sha256", null), config().get(2));
+        Files.writeString(p, mine);                               // the player dropped it
+        log.clear();
+        T.eq(0, cli("repair", "--instance", d.toString(), "--yes"));
+        T.eq(want, Files.readString(p));
+        T.contains(out(), "  put back automodpack/client.conf");
+        cli("uninstall", "--instance", d.toString(), "--yes");
+        T.check(Files.isRegularFile(p), "the player's file: never deleted");
+    }
+
+    public void testAClientConfListOverSeveralLinesIsLeftAlone() throws Exception {
+        Path p = d.resolve(Configs.AMP_CLIENT);
+        Files.createDirectories(p.getParent());
+        Files.writeString(p, "pinned-mod-ids: [\n  jei\n]\n");
+        host();
+        T.eq("pinned-mod-ids: [\n  jei\n]\n", Files.readString(p));
+        T.contains(out(), "NOTE: automodpack/client.conf has no one-line pinned-mod-ids list");
     }
 
     public void testUninstallDeletesOnlyUnchangedFilesItMade() throws Exception {

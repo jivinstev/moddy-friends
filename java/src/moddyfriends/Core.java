@@ -495,7 +495,8 @@ public final class Core {
         fb.log("Plan: " + inst.name + " (" + inst.launcher + "), Minecraft " + p.mc + ", bundle " + b.get("id"));
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into " + inst.gameDir.resolve("mods") + " (other jars stay; an older copy of one of these is moved to mods-replaced/)");
-        fb.log("  and the settings " + Configs.E4ALL + " (Online Mode on) and " + Configs.AMP + " (what AutoModpack sends your friends)");
+        fb.log("  and the settings " + Configs.E4ALL + " (Online Mode on), " + Configs.AMP + " (what AutoModpack sends your friends) and "
+                + Configs.AMP_CLIENT + " (AutoModpack keeps Moddy Friends)");
         if (!p.neoforge.equals(inst.neoforge))
             fb.log("  your instance runs NeoForge " + inst.neoforge + "; your friends get " + p.neoforge + " (the bundle's). If the "
                     + "game refuses to start, update NeoForge in your launcher to that version.");
@@ -593,11 +594,12 @@ public final class Core {
         entries.put(p.target.profile, entry);
         List<String> prob = Game.addProfiles(p.mcdir, entries, false, fb, ctx.checkLauncher);
         if (!prob.isEmpty()) throw new Refuse(String.join("; ", prob));
+        List<Object> config = new ArrayList<>(List.of(Configs.applyPlayer(d, fb, p.prev)));
         State.write(d, Json.obj("role", "guest", "bundle", p.bundle.get("id"), "mc", inv.mc, "neoforge", inv.neo,
                 "host", Json.obj("name", inv.hostName, "uuid", inv.hostUuid), "moddy", inv.moddy,
                 "worlds", new ArrayList<Object>(inv.worlds), "profile", p.target.profile,
                 "files", got.files,
-                "replaced", mergeReplaced(p.prev, got.replaced)));
+                "replaced", mergeReplaced(p.prev, got.replaced), "config", config));
     }
 
     public static int join(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {

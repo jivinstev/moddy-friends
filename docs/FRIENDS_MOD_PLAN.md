@@ -85,14 +85,59 @@ closed, never open.
   before anything is posted.
 
 - **P1's run (2026-12-04, 1.21.8, one VM, two real accounts and a made-up one)**: every check passed except voice through
-  e4all's relay (also failing without our mod, in the e4all spike). Three things for the owner:
-  1. *A new address each session makes AutoModpack ask the friend "New server address: Refuse / Allow"*, then leave them
-     on the server list. The host side cannot prevent it. Proposal: Moddy Friends, already on the friend's game through
-     the pack, approves the new address when the pack's fingerprint matches the invite's. Not built: it writes to
-     AutoModpack's files on the friend's computer.
-  2. *AutoModpack's red "not found on Modrinth or CurseForge" warning* is about `moddyfriends.jar`. Publishing the mod on
-     Modrinth removes it.
+  e4all's relay (also failing without our mod, in the e4all spike). Three things for the owner, and what came of them:
+  1. *A new address each session made AutoModpack ask the friend "New server address: Refuse / Allow".* **Built**: on the
+     friend's game, a join with an invite (`domain#amp1=<fingerprint>`) adds the new address to the approved addresses
+     of each stored pack whose certificate pin is that same fingerprint, before AutoModpack's login check
+     (`core/AmpApproval`, the rule and its unit tests; `client/AmpInvite`, the file work, under AutoModpack's own lock
+     files, written atomically). No fingerprint, or a pack pinned to anything else: nothing is touched. Any doubt (a
+     lock held, a file that does not read, AutoModpack changed): nothing is touched, and AutoModpack's own screens stand.
+  2. *AutoModpack's red "not found on Modrinth or CurseForge" warning was about `moddyfriends.jar`.* **Built**: the host's
+     `server.conf` leaves `mods/moddyfriends*.jar` out of the pack (both installers, and the mod at each start, adding
+     only that one exclusion). Found on the way: AutoModpack's first install moves out of `mods/` every jar its pack does
+     not carry ("1 existing mod files will be removed"), unless that jar's mod id is in the client's
+     `automodpack/client.conf` `pinned-mod-ids`. AutoModpack reads that file before any other mod runs, so both
+     installers write `pinned-mod-ids: [moddyfriends]` before the first launch, adding only that id to a file that is
+     there (the mod keeps it too, from the next start).
   3. *AutoModpack runs before the join rule*, so a non-friend can download the pack and restart before being refused.
+     Unchanged.
+
+- **P1's second run (2026-12-04, the same VM recipe)**: the friend's first sync showed no red warning and no removal;
+  `mods/` kept one Moddy Friends (neither deleted nor doubled); a non-friend was refused and the host got "[Add as
+  friend]"; a made-up account was refused; the host's next session (a new domain) let the friend straight in with the
+  invite, no Refuse/Allow screen, and voice worked both ways after it (a tone each way, a silent control).
+  **Voice and hard networks** (the friend allowed only some traffic):
+
+  | Friend's network | Joins | Voice |
+  |---|---|---|
+  | open | yes, Dialtone direct | both ways |
+  | UDP blocked, TCP 8443 open | yes | both ways, over e4all's relay on port 8443 |
+  | only TCP 443, TCP 25565 and DNS | **no**: the game stays on "Connecting to the server..." | - |
+  | the same, Dialtone off | yes, over the e4mc relay | **no** |
+
+  The third row is e4all's own fault and happens without Moddy Friends: when its voice path (Dialtone) fails, e4all's
+  fallback to the e4mc relay throws an error inside the connection and the join hangs. The mod keeps Dialtone and voice
+  on (`dialtonePlayerEnabled`, `dialtoneHostEnabled`, `voiceP2PEnabled`), because without them there is no voice at all.
+  **Owner's decision**: keep Dialtone on (voice everywhere but on the hardest networks, where the friend cannot join),
+  or turn it off (everyone joins, nobody has voice). Two ways out, neither built: e4all fixing the fallback and offering
+  its relay on port 443 (an upstream ask, below); or carrying voice inside the Minecraft connection itself. Simple Voice
+  Chat lets an add-on supply its own socket (e4all does this for Dialtone), so a small add-on could send voice packets
+  as the game's own custom payloads: about 300 to 600 lines on both sides, and voice then shares the game's TCP
+  connection, adding the relay's round trip (about 150 to 200 ms measured) and stalling when a packet is lost. No
+  existing add-on was found that does this for Simple Voice Chat under a licence we can use.
+
+  **Measured, not shipped**: with e4all and Simple Voice Chat also left out of the pack, on a host with no other mods,
+  the friend saw no AutoModpack screen and no restart, and joined and talked as before. It would make the friend depend
+  on the installer's versions of those two mods matching the host's.
+
+- **Upstream asks, drafted for the owner, not posted:**
+  - *AutoModpack*: "An address that carries a pin (`host#amp1=<fingerprint>`) for a server whose stored pack is pinned to
+    that same certificate could be approved for that pack without the 'New server address' screen: the certificate
+    proves it is the same server. Hosts on tunnels such as e4mc get a new address every session." Until then, Moddy
+    Friends does this on the friend's game.
+  - *e4all*: "When Dialtone is on and the direct path and the relay on 8443 are both blocked, the fallback to the e4mc
+    relay fails inside the connection and the join hangs on 'Connecting to the server...'. Could the fallback join
+    without voice, and could the relay also be offered on port 443?"
 
 ## Versions (Modrinth, NeoForge, 2026-12-04)
 

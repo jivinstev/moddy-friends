@@ -9,7 +9,8 @@ What it does, on the host's own game:
   refused unless they are a real Minecraft account (a version 4 uuid) on the list; an unreadable list refuses every
   guest and tells the host. A real account that is refused shows the host a clickable "[Add as friend]".
 - **Online Mode stays on.** Before e4all reads `config/e4all/e4all.toml`, the mod sets `offlineMode = false` and
-  `welcomeShown = true` there (only those two lines). When a world opens and on each guest's login, e4all's running
+  `welcomeShown = true` there, and keeps Dialtone and voice on (`dialtonePlayerEnabled`, `dialtoneHostEnabled`,
+  `voiceP2PEnabled`; only those lines). When a world opens and on each guest's login, e4all's running
   value is checked (by reflection) and set back on. `/e4all offlinemode` (and `/e4mc`, and inside `/execute`) is
   refused for everyone, and e4all's Online Mode buttons are hidden.
 - **Guests get no commands**: opening to LAN never turns on "Allow Commands" for everyone (the button is shown off
@@ -19,10 +20,19 @@ What it does, on the host's own game:
   `/automodpack host restart` run; guests are asked to wait a few seconds until that is done. The host then gets the
   invite to copy, `domain#amp1=<fingerprint>` (AutoModpack's pinned address, so a friend sees no certificate screen),
   in chat and as "Copy invite" on the pause and Friends screens. Any failure is told to the host in plain words.
+- **Moddy Friends stays out of the pack and in `mods/`.** At each start the mod adds `mods/moddyfriends*.jar` to the
+  host's AutoModpack `exclude` lists (every friend has the jar already, and AutoModpack warns about a jar it cannot find
+  on Modrinth or CurseForge), and `moddyfriends` to `pinned-mod-ids` in `automodpack/client.conf`, so AutoModpack's
+  first install of a pack does not move the jar out of `mods/`. AutoModpack reads that file before any mod runs, so the
+  installers write it before the first launch; the mod keeps it.
+- **An invite lets a friend straight into the host's next session.** On the friend's game, joining
+  `domain#amp1=<fingerprint>` adds the new address to the approved addresses of each stored AutoModpack pack pinned to
+  that same certificate, before AutoModpack's own check, so it shows no "New server address" screen
+  (`core/AmpApproval`, `client/AmpInvite`). Anything else, or any doubt, changes nothing.
 - **The Friends screen** (pause menu and title screen): each friend's face and name, Remove, and Add by name through
   Minecraft's own profile lookup.
 
-It changes nothing inside e4all or AutoModpack, and contacts no host the game does not already use.
+It changes no code inside e4all or AutoModpack (only the settings and state files named above), and contacts no host the game does not already use.
 
 ## Build
 

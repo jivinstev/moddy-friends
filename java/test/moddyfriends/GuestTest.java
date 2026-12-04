@@ -53,6 +53,10 @@ public class GuestTest extends Case {
         Map<String, Object> st = State.read(d);
         T.eq(List.of("guest", World.UUID, "1.0.9", List.of("isle")), List.of(st.get("role"), Json.map(st.get("host")).get("uuid"),
                 st.get("moddy"), st.get("worlds")));
+        // AutoModpack's first install of the host's pack keeps Moddy Friends in mods/ (it reads this before any mod)
+        T.eq(Configs.AMP_CLIENT_NEW, Files.readString(d.resolve(Configs.AMP_CLIENT)));
+        T.eq(List.of(Json.obj("path", Configs.AMP_CLIENT, "kind", "pin", "created", true, "sha256",
+                Files2.hash(Configs.AMP_CLIENT_NEW.getBytes(java.nio.charset.StandardCharsets.UTF_8), "sha256"))), st.get("config"));
         T.contains(out(), "pick the profile \"Play with ExamplePlayer\"");
         T.contains(out(), "Ask ExamplePlayer to add your Java name to their friends list");
         T.contains(out(), "Direct Connection");
@@ -71,6 +75,9 @@ public class GuestTest extends Case {
         T.eq(0, join(code));
         T.check(Arrays.equals(lpBefore, Files.readAllBytes(lp)), "launcher_profiles.json untouched");
         T.eq(n, w.calls.size());
+        Files.writeString(d.resolve(Configs.AMP_CLIENT), "selected-modpack: \"x\"\npinned-mod-ids: []\n");   // AutoModpack rewrote it
+        join(code);
+        T.eq("selected-modpack: \"x\"\npinned-mod-ids: [moddyfriends]\n", Files.readString(d.resolve(Configs.AMP_CLIENT)));
         Files.delete(d.resolve("mods/voicechat-1.21.8.jar"));
         join(code);
         T.check(Files.isRegularFile(d.resolve("mods/voicechat-1.21.8.jar")), "put back");

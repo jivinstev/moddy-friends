@@ -47,14 +47,14 @@ public final class E4allBridge {
             if (text == null && !e4allInstalled) return;
             String fixed = ConfigLines.e4allLock(text == null ? "" : text);
             if (fixed.equals(text)) {
-                LOG.info("moddyfriends: e4all.toml already has Online Mode on and the welcome message off");
+                LOG.info("moddyfriends: e4all.toml already has Online Mode on, the welcome message off and Dialtone and voice on");
                 return;
             }
             Files.createDirectories(f.getParent());
             Path tmp = f.resolveSibling("e4all.toml.moddyfriends.tmp");
             Files.writeString(tmp, fixed, StandardCharsets.UTF_8);
             Files.move(tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            LOG.info("moddyfriends: e4all.toml set to offlineMode = false, welcomeShown = true{}",
+            LOG.info("moddyfriends: e4all.toml set to offlineMode = false, welcomeShown = true, dialtonePlayerEnabled, dialtoneHostEnabled and voiceP2PEnabled = true{}",
                     text != null && "true".equals(ConfigLines.get(text, "offlineMode")) ? " (Online Mode was OFF; turned back on)" : "");
         } catch (Exception e) {
             LOG.warn("moddyfriends: could not fix e4all.toml ({}); Online Mode is checked again when the world opens", e.toString());
