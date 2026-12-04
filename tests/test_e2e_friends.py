@@ -218,6 +218,15 @@ class HarnessSwitchesTest(unittest.TestCase):
             self.assertEqual([r["verdict"] for r in c.rows], ["PASS", "SKIP", "FAIL"])
             self.assertEqual([r["id"] for r in c.failed()], ["c"])
 
+    def test_a_refusal_is_seen_in_either_host_line(self):
+        a = ("[Server thread/INFO] [ServerLoginPacketListenerImpl/]: Disconnecting TestFriend (/[::1]:0): "
+             "You can't join this game.\n[Server thread/INFO]: TestFriend (/[::1]:0) lost connection: Disconnected")
+        b = "[Server thread/INFO]: TestFriend (/127.0.0.1:5) lost connection: You can't join this game."
+        self.assertTrue(self.H.refused_in(a, "TestFriend"))
+        self.assertTrue(self.H.refused_in(b, "TestFriend"))
+        self.assertFalse(self.H.refused_in(a, "TestHost"))
+        self.assertFalse(self.H.refused_in("TestFriend (/1.2.3.4:5) lost connection: Disconnected", "TestFriend"))
+
     def test_the_carrier_is_pinned_for_every_version_the_workflow_offers(self):
         wf = (ROOT / ".github/workflows/e2e.yml").read_text(encoding="utf-8")
         import re

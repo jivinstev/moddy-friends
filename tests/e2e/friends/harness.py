@@ -47,6 +47,15 @@ CARRIER_SHA256 = {"1.21.8": "77f8508d01b4cbeb15fe9687d8cc3231bf8db891c3afcae8721
 STUB_NAMES = {"host": "TestHost", "friend": "TestFriend", "madeup": "MadeUp"}
 PROD_LOBBY = "https://friends.moddythewishwatch.com"
 REFUSED = "You can't join this game."
+
+
+def refused_in(host_log, name):
+    """The host refused `name` with REFUSED. Two lines can say so: "Disconnecting NAME (...): REFUSED" is written
+    whenever the host refuses; "NAME (...) lost connection: REFUSED" only when the guest has not already closed the
+    connection itself (through e4all's relay it sometimes has, and that line then says "Disconnected")."""
+    n, r = re.escape(name), re.escape(REFUSED)
+    return bool(re.search(r"Disconnecting " + n + r" \(.*\): " + r, host_log)
+                or re.search(n + r" \(.*\) lost connection: " + r, host_log))
 # each game's own data home, named so no path in a log line spells a player's name (the F20 log rule)
 XDG_DIRS = {"host": "g1", "friend": "g2", "madeup": "g3"}
 DISPLAYS = {"host": 71, "friend": 72, "madeup": 73}
@@ -753,7 +762,7 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
             time.sleep(3)
             guest.shot(f"{label}-joined")
             return "joined"
-        if re.search(re.escape(name) + r" \(.*\) lost connection: " + re.escape(REFUSED), h):
+        if refused_in(h, name):
             time.sleep(2)
             guest.shot(f"{label}-refused")
             return "refused"
