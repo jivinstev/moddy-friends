@@ -42,7 +42,19 @@ import client as LC                             # noqa: E402  lobby/client.py
 # The Gate C carrier (mc-mod-version-upgrade, MIT): its playtest mode drives the host's game. Downloaded at run time
 # from that repository's release and checked against this sha256; never committed here.
 CARRIER_RELEASE = "https://github.com/jivinstev/mc-mod-version-upgrade/releases/download/gatec-carrier-v12/"
-CARRIER_SHA256 = {"1.21.8": "77f8508d01b4cbeb15fe9687d8cc3231bf8db891c3afcae87218d392d662c0e1"}
+# every gatec-carrier-<mc>.jar in that release, by the sha256 GitHub lists for its asset
+CARRIER_SHA256 = {
+    "1.21.1": "3cc0d1116f0a2410a8c2244bf11cb77bb2c5692243c62a639bcdace202743958",
+    "1.21.3": "948d4e341593cca68d09b16a2b69d3b3f9393f4c95e2070b1d034019105cfb7a",
+    "1.21.4": "2e7da96955db00b4f0a0346d51fb8177b95c42ba0bb7493a66dc267201dcf67f",
+    "1.21.5": "f3e3e730e015f0503836d3d8224f3b7d18a43f4f300b75b8ea1094c3ac49a619",
+    "1.21.8": "77f8508d01b4cbeb15fe9687d8cc3231bf8db891c3afcae87218d392d662c0e1",
+    "1.21.10": "0929eaa060c96c6295c26076e252c393f6c5b49af4225901b2c3a0cc488f59a1",
+    "1.21.11": "1efd2728a5b05b5417f7d7bd1588f76b9da0874070e07ada93ca6e161c494e40",
+    "26.1.2": "13605c230e71a849c2749a32a21e92b99a13bd3754819afe2e2d1150c0264ec2",
+    "26.2": "41126724da46593efa8f8e7873257ef80e16e33a0dd158009df4787091bb4177",
+    "26.3": "3d4be5af8390e3247c765ef564dd7deaee1fb5bc420ac6c5ade65f2447fec9a5",
+}
 
 STUB_NAMES = {"host": "TestHost", "friend": "TestFriend", "madeup": "MadeUp"}
 PROD_LOBBY = "https://friends.moddythewishwatch.com"
@@ -478,13 +490,40 @@ def run_installer(ctx, net, args):
     return rc, lines
 
 
+def bundle_pins_moddyfriends(b, mc):
+    """The bundle installs Moddy Friends for `mc`: enabled (the schema's default is on) and pinned for that version."""
+    return (b["mods"].get("moddyfriends") or {}).get("enabled", True) and "moddyfriends" in b["mods"] \
+        and "moddyfriends" in (b["versions"].get(mc) or {}).get("mods", {})
+
+
+def choose_bundle(mc, bid=None, folder=None):
+    """Bundle `bid`, or the newest bundle in bundles/ that lists Minecraft `mc` (an interim bundle may list fewer
+    versions than the one before it; a ladder rung can be tested before any bundle supports it)."""
+    folder = pathlib.Path(folder or ROOT / "bundles")
+    found = []
+    for p in folder.glob("*.json"):
+        d = json.loads(p.read_text(encoding="utf-8"))
+        found.append((tuple(int(x) for x in re.findall(r"[0-9]+", d["id"])), d))
+    found.sort(key=lambda t: t[0])
+    if bid:
+        b = next((d for _, d in found if d["id"] == bid), None)
+        if b is None:
+            raise SystemExit(f"no bundle {bid} in {folder}")
+        if mc not in b["versions"]:
+            raise SystemExit(f"bundle {bid} does not list Minecraft {mc}")
+        return b
+    b = next((d for _, d in reversed(found) if mc in d["versions"]), None)
+    if b is None:
+        raise SystemExit(f"no bundle lists Minecraft {mc}")
+    return b
+
+
 def install(ctx, acc, jar):
     """The installer, as players run it: the host's instance, then the friend's 'Play with' profile on another
     'computer' (its own Minecraft folder). Returns (host dir, friend dir)."""
     a, ck = ctx.a, ctx.checks
-    b = json.loads(sorted((ROOT / "bundles").glob("*.json"))[-1].read_text(encoding="utf-8"))
-    if a.mc not in b["versions"]:
-        raise SystemExit(f"bundle {b['id']} does not list Minecraft {a.mc}")
+    b = choose_bundle(a.mc, a.bundle)
+    print(f"  bundle {b['id']}", flush=True)
     v = b["versions"][a.mc]
     ctx.vid = f"neoforge-{v['neoforge']}"
     net = StandinNet(ctx.standin_url) if ctx.standin_url else Net()
@@ -511,7 +550,7 @@ def install(ctx, acc, jar):
         ck.add("install.host", "the installer makes the host's NeoForge instance", False, f"join exit {rc}")
         return None, None
     rc, lines = run_installer(ctx, net, ["host", "--instance", str(hdir), "--minecraft-dir", str(mc_host), "--name",
-                                         acc["host"]["name"], "--no-moddy", "--yes"])
+                                         acc["host"]["name"], "--no-moddy", "--bundle", b["id"], "--yes"])
     link = next((s.strip() for s in lines if "#i=" in s and not s.strip().startswith("Dry")), None)
     ck.add("install.host", "`host` installs the bundle into the host's instance and prints an invitation", rc == 0 and bool(link),
            f"exit {rc}, {time.time() - t:.0f} s")
@@ -536,14 +575,19 @@ def install(ctx, acc, jar):
            f"exit {rc}")
     if fdir is None:
         return None, None
-    # Moddy Friends: the bundle pins it once it is released (moddyfriends.enabled); until then the harness puts the
-    # jar under test into both games' mods/, as the installer will
-    enabled = (b["mods"].get("moddyfriends") or {}).get("enabled")
-    for d in (hdir, fdir):
-        if not enabled or not list((d / "mods").glob("moddyfriends*.jar")):
+    # Moddy Friends: with a jar under test (--moddyfriends, or --break's), that jar, replacing any copy the installer
+    # put there; without one, the installer's own copy from the bundle's pin is what runs
+    installed = sorted({p.name for d in (hdir, fdir) for p in (d / "mods").glob("moddyfriends*.jar")})
+    if jar is not None:
+        for d in (hdir, fdir):
             for old in (d / "mods").glob("moddyfriends*.jar"):
                 old.unlink()
             shutil.copyfile(jar, d / "mods" / pathlib.Path(jar).name)
+        print(f"  Moddy Friends: the jar under test, {pathlib.Path(jar).name}"
+              + (f" (replacing the installed {', '.join(installed)})" if installed else ""), flush=True)
+    else:
+        print(f"  Moddy Friends: the installed {', '.join(installed) or 'NOTHING'} (bundle {b['id']})", flush=True)
+    ctx.moddyfriends_jar = jar
     # a player who has started Minecraft before: past the first-start accessibility screen and the multiplayer warning
     for d in (hdir, fdir):
         opts = d / "options.txt"
@@ -818,11 +862,16 @@ def run(a):
     try:
         jar = pathlib.Path(a.moddyfriends).resolve() if a.moddyfriends else None
         if a.break_ == "join-rule":
-            jar = break_join_rule(ROOT / "mod", ctx.work)
+            jar = break_join_rule(pathlib.Path(a.mod_src) if a.mod_src else ROOT / "mod", ctx.work)
             print(f"NEGATIVE CONTROL: the join rule is OFF in {jar.name}", flush=True)
-        if not jar or not jar.is_file():
-            raise SystemExit("--moddyfriends JAR is required (gradle -p mod build)")
-        result["moddyfriends_jar"] = {"name": jar.name, "sha256": sha256(jar)}
+        if jar is not None and not jar.is_file():
+            raise SystemExit(f"--moddyfriends {jar}: no such file")
+        b = choose_bundle(a.mc, a.bundle)
+        if jar is None and not bundle_pins_moddyfriends(b, a.mc):
+            raise SystemExit(f"bundle {b['id']} installs no Moddy Friends for {a.mc}: give --moddyfriends JAR")
+        result["bundle"] = b["id"]
+        result["moddyfriends_jar"] = ({"name": jar.name, "sha256": sha256(jar), "source": "under test"} if jar
+                                      else {"source": f"installed from bundle {b['id']}"})
         start_services(ctx, acc)
         hdir, fdir = install(ctx, acc, jar)
         if hdir is None:
@@ -1085,7 +1134,10 @@ def make_parser():
     ap.add_argument("--lobby", choices=("local", "prod"), default="local")
     ap.add_argument("--credentials", help="--session real: the folder of mode-600 account files (credentials.py)")
     ap.add_argument("--path", choices=("relay", "lan"), default="relay")
-    ap.add_argument("--moddyfriends", help="the Moddy Friends jar under test")
+    ap.add_argument("--moddyfriends", help="a Moddy Friends jar under test, replacing the installed one (default: the "
+                    "jar the installer installs from the bundle's pin)")
+    ap.add_argument("--bundle", help="the bundle id to install (default: the newest in bundles/ that lists --mc)")
+    ap.add_argument("--mod-src", help="the mod/ folder --break builds from (default: this checkout's mod/)")
     ap.add_argument("--break", dest="break_", choices=("join-rule",), help="the negative control")
     ap.add_argument("--work", default=str(ROOT / "tests/e2e/friends/out/work"))
     ap.add_argument("--out", default=str(ROOT / "tests/e2e/friends/out/run"))
