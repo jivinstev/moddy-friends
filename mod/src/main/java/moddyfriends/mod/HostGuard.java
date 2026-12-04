@@ -81,8 +81,8 @@ public final class HostGuard {
                 PENDING.put(hex, new Pending(name, System.currentTimeMillis()));
                 MutableComponent add = Component.literal("[Add as friend]").setStyle(Style.EMPTY.withColor(ChatFormatting.GREEN)
                         .withUnderlined(true)
-                        .withClickEvent(new ClickEvent.RunCommand("/moddyfriends add " + hex))
-                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("Add " + name + " to your friends list"))));
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/moddyfriends add " + hex))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Add " + name + " to your friends list"))));
                 tellHost(server, Component.literal(name + " wants to join, but isn't on your friends list. ").append(add));
                 break;
             }

@@ -118,7 +118,7 @@ public final class LobbyClient {
     }
 
     static String mcVersion() {
-        return SharedConstants.getCurrentVersion().name();
+        return SharedConstants.getCurrentVersion().getName();
     }
 
     private static void hostTick(Minecraft mc, long now) {
