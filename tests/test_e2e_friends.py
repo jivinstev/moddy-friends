@@ -246,6 +246,19 @@ class HarnessSwitchesTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     self.H.choose_bundle(mc, bid, folder=t)
 
+    def test_whether_the_bundle_installs_moddy_friends(self):
+        # the schema's default for "enabled" is on: a pin with no key is installed
+        b = {"mods": {"moddyfriends": {"name": "Moddy Friends"}}, "versions": {"1.21.8": {"mods": {"moddyfriends": {}}},
+                                                                              "1.21.1": {"mods": {}}}}
+        self.assertTrue(self.H.bundle_pins_moddyfriends(b, "1.21.8"))
+        self.assertFalse(self.H.bundle_pins_moddyfriends(b, "1.21.1"))
+        b["mods"]["moddyfriends"]["enabled"] = False
+        self.assertFalse(self.H.bundle_pins_moddyfriends(b, "1.21.8"))
+        self.assertFalse(self.H.bundle_pins_moddyfriends({"mods": {}, "versions": {"1.21.8": {"mods": {}}}}, "1.21.8"))
+        real = self.H.choose_bundle("1.21.8", "2026-12-04.2")
+        self.assertTrue(self.H.bundle_pins_moddyfriends(real, "1.21.8"))
+        self.assertFalse(self.H.bundle_pins_moddyfriends(self.H.choose_bundle("1.21.1"), "1.21.1"))
+
     def test_a_carrier_is_pinned_for_the_ladders_versions(self):
         for mc in ("1.21.1", "1.21.4", "1.21.8", "1.21.11", "26.3"):
             self.assertRegex(self.H.CARRIER_SHA256[mc], r"^[0-9a-f]{64}$")

@@ -490,6 +490,12 @@ def run_installer(ctx, net, args):
     return rc, lines
 
 
+def bundle_pins_moddyfriends(b, mc):
+    """The bundle installs Moddy Friends for `mc`: enabled (the schema's default is on) and pinned for that version."""
+    return (b["mods"].get("moddyfriends") or {}).get("enabled", True) and "moddyfriends" in b["mods"] \
+        and "moddyfriends" in (b["versions"].get(mc) or {}).get("mods", {})
+
+
 def choose_bundle(mc, bid=None, folder=None):
     """Bundle `bid`, or the newest bundle in bundles/ that lists Minecraft `mc` (an interim bundle may list fewer
     versions than the one before it; a ladder rung can be tested before any bundle supports it)."""
@@ -569,16 +575,19 @@ def install(ctx, acc, jar):
            f"exit {rc}")
     if fdir is None:
         return None, None
-    # Moddy Friends: the jar under test, whatever the bundle pins (none, a pre-release or a release): the installer's
-    # copy, if any, is replaced, so the test is of that jar
-    result_jars = []
-    for d in (hdir, fdir):
-        for old in (d / "mods").glob("moddyfriends*.jar"):
-            result_jars.append(old.name)
-            old.unlink()
-        shutil.copyfile(jar, d / "mods" / pathlib.Path(jar).name)
-    if result_jars:
-        print(f"  replaced the bundle's {sorted(set(result_jars))[0]} with the jar under test", flush=True)
+    # Moddy Friends: with a jar under test (--moddyfriends, or --break's), that jar, replacing any copy the installer
+    # put there; without one, the installer's own copy from the bundle's pin is what runs
+    installed = sorted({p.name for d in (hdir, fdir) for p in (d / "mods").glob("moddyfriends*.jar")})
+    if jar is not None:
+        for d in (hdir, fdir):
+            for old in (d / "mods").glob("moddyfriends*.jar"):
+                old.unlink()
+            shutil.copyfile(jar, d / "mods" / pathlib.Path(jar).name)
+        print(f"  Moddy Friends: the jar under test, {pathlib.Path(jar).name}"
+              + (f" (replacing the installed {', '.join(installed)})" if installed else ""), flush=True)
+    else:
+        print(f"  Moddy Friends: the installed {', '.join(installed) or 'NOTHING'} (bundle {b['id']})", flush=True)
+    ctx.moddyfriends_jar = jar
     # a player who has started Minecraft before: past the first-start accessibility screen and the multiplayer warning
     for d in (hdir, fdir):
         opts = d / "options.txt"
@@ -855,9 +864,14 @@ def run(a):
         if a.break_ == "join-rule":
             jar = break_join_rule(pathlib.Path(a.mod_src) if a.mod_src else ROOT / "mod", ctx.work)
             print(f"NEGATIVE CONTROL: the join rule is OFF in {jar.name}", flush=True)
-        if not jar or not jar.is_file():
-            raise SystemExit("--moddyfriends JAR is required (gradle -p mod build)")
-        result["moddyfriends_jar"] = {"name": jar.name, "sha256": sha256(jar)}
+        if jar is not None and not jar.is_file():
+            raise SystemExit(f"--moddyfriends {jar}: no such file")
+        b = choose_bundle(a.mc, a.bundle)
+        if jar is None and not bundle_pins_moddyfriends(b, a.mc):
+            raise SystemExit(f"bundle {b['id']} installs no Moddy Friends for {a.mc}: give --moddyfriends JAR")
+        result["bundle"] = b["id"]
+        result["moddyfriends_jar"] = ({"name": jar.name, "sha256": sha256(jar), "source": "under test"} if jar
+                                      else {"source": f"installed from bundle {b['id']}"})
         start_services(ctx, acc)
         hdir, fdir = install(ctx, acc, jar)
         if hdir is None:
@@ -1120,7 +1134,8 @@ def make_parser():
     ap.add_argument("--lobby", choices=("local", "prod"), default="local")
     ap.add_argument("--credentials", help="--session real: the folder of mode-600 account files (credentials.py)")
     ap.add_argument("--path", choices=("relay", "lan"), default="relay")
-    ap.add_argument("--moddyfriends", help="the Moddy Friends jar under test")
+    ap.add_argument("--moddyfriends", help="a Moddy Friends jar under test, replacing the installed one (default: the "
+                    "jar the installer installs from the bundle's pin)")
     ap.add_argument("--bundle", help="the bundle id to install (default: the newest in bundles/ that lists --mc)")
     ap.add_argument("--mod-src", help="the mod/ folder --break builds from (default: this checkout's mod/)")
     ap.add_argument("--break", dest="break_", choices=("join-rule",), help="the negative control")

@@ -14,7 +14,7 @@ on:
         description: "Minecraft versions, comma-separated (each listed by the bundle used, with a pinned Gate C carrier)"
         default: "1.21.8"
       moddyfriends:
-        description: "The Moddy Friends jar to test: empty = built from mod/ (of mod_ref, or this ref); or a URL to a jar"
+        description: "Moddy Friends: empty = the jar the bundle installs (built from mod/ if it pins none); build = mod/ (of mod_ref or this ref); or a GitHub URL to a jar"
         default: ""
       mod_ref:
         description: "Build mod/ from this git ref instead of the run's (e.g. stable-1.21.8); empty = the run's ref"
@@ -118,9 +118,16 @@ jobs:
           SRC: ${{ inputs.moddyfriends }}
           MOD: ${{ steps.gv.outputs.dir }}
           MC: ${{ matrix.mc }}
+          BUNDLE: ${{ inputs.bundle }}
         run: |
           mkdir -p "$RUNNER_TEMP/jar"
           if [ -z "$SRC" ]; then
+            # the installer's own jar when the bundle pins Moddy Friends for this version; else mod/ is built
+            pinned=$(cd tests/e2e/friends && python3 -c 'import os, harness as H; b = H.choose_bundle(os.environ["MC"], os.environ.get("BUNDLE") or None); print("yes" if H.bundle_pins_moddyfriends(b, os.environ["MC"]) else "no")')
+            if [ "$pinned" = yes ]; then echo "the bundle's own Moddy Friends: nothing to build"; echo "path=" >> "$GITHUB_OUTPUT"; exit 0; fi
+            SRC=build
+          fi
+          if [ "$SRC" = build ]; then
             built="$(sed -n 's/^minecraft_version=//p' "$MOD/gradle.properties")"
             test "$built" = "$MC" \
               || { echo "mod/ builds for $built, not $MC: give mod_ref (e.g. stable-$MC) or a jar URL"; exit 1; }
@@ -143,8 +150,9 @@ jobs:
         run: |
           brk=""; [ "$CONTROL" = "broken-join-rule" ] && brk="--break join-rule --mod-src $MOD"
           bun=""; [ -n "$BUNDLE" ] && bun="--bundle $BUNDLE"
+          jar=""; [ -n "$JAR" ] && jar="--moddyfriends $JAR"
           python3 tests/e2e/friends/harness.py --mc "$MC" --session stub --lobby local --path "$NET_PATH" \
-            --moddyfriends "$JAR" $brk $bun --work "$RUNNER_TEMP/work" --out "$RUNNER_TEMP/out" \
+            $jar $brk $bun --work "$RUNNER_TEMP/work" --out "$RUNNER_TEMP/out" \
             && echo "verdict=PASS" > "$RUNNER_TEMP/verdict" || echo "verdict=FAIL" > "$RUNNER_TEMP/verdict"
           cat "$RUNNER_TEMP/out/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
       - name: The verdict (a control must fail on the join rule's checks)

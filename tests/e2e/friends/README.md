@@ -34,7 +34,7 @@ On a Linux machine with Java 21, Python 3.9+ and Gradle (the version in `mod/gra
 sudo apt-get install -y xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri pulseaudio ffmpeg
 python3 -m pip install numpy                      # only for the voice checks (tone-detect.py)
 gradle -p mod build                               # the Moddy Friends jar under test
-python3 tests/e2e/friends/harness.py --mc 1.21.8 --moddyfriends mod/build/libs/moddyfriends-1.21.8-*.jar \
+python3 tests/e2e/friends/harness.py --mc 1.21.8 --moddyfriends mod/build/libs/moddyfriends-*.jar \
     --work /tmp/e2e/work --out /tmp/e2e/out
 python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
 ```
@@ -46,8 +46,12 @@ python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
 - `--seed-minecraft DIR` hard-links a Minecraft directory that already holds 1.21.8 and NeoForge, to save the download.
 - `--bundle ID` installs that bundle (from `bundles/`). The default is the newest bundle that lists `--mc`, so a version
   an interim bundle leaves out (2026-12-04.2 lists only 1.21.8) is tested with the last bundle that has it
-  (2026-12-04.1 lists every supported version). Whatever the bundle says about `moddyfriends` (disabled, a
-  pre-release, a release), both games get the jar under test, `--moddyfriends JAR`.
+  (2026-12-04.1 lists every supported version).
+- **Which Moddy Friends runs.** `--moddyfriends JAR` is a jar under test: both games get it, replacing whatever the
+  installer installed, and the log says so. Without it, the jar the installer installed from the bundle's pin is what
+  runs (a 1.21.8 run with 2026-12-04.2 proves the pinned pre-release); a bundle that pins none for that version
+  (`enabled: false`, or no pin for the version) stops the run, asking for `--moddyfriends`. `--break join-rule`
+  always builds its own jar and replaces the installed one.
 - `--mod-src DIR` is the `mod/` folder `--break join-rule` builds from (default: this checkout's).
 - The Gate C carrier is pinned for every version its release has a jar for (`CARRIER_SHA256`: 1.21.1, 1.21.3, 1.21.4,
   1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3); another version stops the run before any game starts.
@@ -57,13 +61,15 @@ python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
 - `--out` gets both games' logs, screenshots, the playtest reports, `installer.log`, `result.json` and `summary.md`.
 
 In CI: Actions → **e2e** → Run workflow (`.github/workflows/e2e.yml`). Inputs: `versions` (comma-separated, default
-`1.21.8`; one job per version), `moddyfriends` (empty builds the jar from `mod/`; or a GitHub URL to a jar), `mod_ref`
+`1.21.8`; one job per version), `moddyfriends` (empty: the jar the bundle installs, or, when it pins none for that
+version, one built from `mod/`; `build`: built from `mod/` whatever the bundle pins; or a GitHub URL to a jar), `mod_ref`
 (build `mod/` from this ref instead of the run's), `bundle` (empty: the newest that lists the version), `control`
 (`none` or `broken-join-rule`) and `path`. It never runs on a push or a pull request. `mod/` builds one Minecraft version
 (`minecraft_version` in `mod/gradle.properties`), and a version it does not build needs a jar from somewhere else:
 
-- **1.21.8 once `main`'s `mod/` builds another version**: `mod_ref = stable-1.21.8` builds the 1.21.8 line's `mod/`, or
-  `moddyfriends =` the URL of its release jar (for example the pre-release `moddyfriends-0.1.0-mc1.21.8`'s asset). The
+- **1.21.8 once `main`'s `mod/` builds another version**: with `moddyfriends` empty the bundle's pinned jar runs and
+  nothing is built; to test the line's code, `moddyfriends = build` with `mod_ref = stable-1.21.8`, or `moddyfriends =`
+  the URL of a release jar (for example the pre-release `moddyfriends-0.1.0-mc1.21.8`'s asset). The
   control builds from `mod_ref` too.
 - **a ladder rung no bundle lists yet**: run on its branch (`mod/` builds that version), with `bundle` left empty or
   naming a bundle that lists the version. Every artifact passes
