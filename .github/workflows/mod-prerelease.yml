@@ -1,0 +1,92 @@
+# INTERIM (docs/DECISIONS.md F21, issue #10 "The plan, locked in", step 2). Delete this workflow once the version
+# ladder's Port CI releases Moddy Friends: from then on every Moddy Friends jar comes from that ladder.
+#
+# Builds the Moddy Friends mod (mod/) from the branch stable-1.21.8, the known-good 1.21.8, with the Gradle version
+# pinned in mod/gradle-version.txt, runs its tests (gradle build: the pure rules' tests too), and publishes the jar and
+# its sha512 as a GitHub PRE-release tagged moddyfriends-<mod_version>-mc<minecraft_version> (both read from
+# mod/gradle.properties), at the commit it built. It refuses any other ref, and a tag that exists already.
+#
+#   Actions > mod-prerelease > Run workflow, branch stable-1.21.8
+#   (gh workflow run mod-prerelease.yml --ref stable-1.21.8)
+#
+# The file is on main only so that it can be dispatched; a run on main refuses. Only the release job can write.
+name: mod-prerelease
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mod-prerelease
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Only the branch stable-1.21.8
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/stable-1.21.8" ]; then
+            echo "refused: this interim release builds only from stable-1.21.8 (got $GITHUB_REF)"; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - name: The tag and the asset, from mod/gradle.properties
+        id: v
+        run: |
+          prop() { sed -n "s/^$1=//p" mod/gradle.properties | tr -d '[:space:]'; }
+          ver=$(prop mod_version); mc=$(prop minecraft_version)
+          printf '%s' "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "mod_version is not X.Y.Z: $ver"; exit 1; }
+          printf '%s' "$mc" | grep -Eq '^[0-9]+(\.[0-9]+)+$' || { echo "minecraft_version is not a version: $mc"; exit 1; }
+          tag="moddyfriends-$ver-mc$mc"
+          { echo "ver=$ver"; echo "mc=$mc"; echo "tag=$tag"; echo "asset=moddyfriends-$ver+mc$mc.jar"; } >> "$GITHUB_OUTPUT"
+          echo "$tag"
+      - name: Refuse a tag or release that exists
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "refused: the tag $TAG exists"; exit 1; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "refused: a release $TAG exists"; exit 1; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: The pinned Gradle version
+        id: gv
+        run: echo "v=$(tr -d '[:space:]' < mod/gradle-version.txt)" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.gv.outputs.v }}
+      - name: Build and test
+        run: gradle -p mod --no-daemon build
+      - name: The jar and its sha512
+        env:
+          ASSET: ${{ steps.v.outputs.asset }}
+          VER: ${{ steps.v.outputs.ver }}
+          MC: ${{ steps.v.outputs.mc }}
+        run: |
+          mkdir dist
+          ls -l mod/build/libs
+          jar="mod/build/libs/moddyfriends-$MC-$VER.jar"
+          test -s "$jar" || { echo "no $jar"; exit 1; }
+          cp "$jar" "dist/$ASSET"
+          (cd dist && sha512sum "$ASSET" > "$ASSET.sha512" && sha512sum -c "$ASSET.sha512")
+          unzip -p "dist/$ASSET" META-INF/neoforge.mods.toml | grep -E '^(modId|version)'
+          ls -l dist
+      - name: Publish the pre-release
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          VER: ${{ steps.v.outputs.ver }}
+          MC: ${{ steps.v.outputs.mc }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Moddy Friends $VER for Minecraft $MC: an **interim pre-release**, built from the branch \`stable-1.21.8\` at
+          $GITHUB_SHA (docs/DECISIONS.md F21).
+
+          It is what the Play with Friends installer's interim bundle installs on 1.21.8 until the version ladder's
+          releases replace it. You do not need to download it yourself: the installer downloads it and checks its sha512.
+          EOF
+          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" --title "Moddy Friends $VER for Minecraft $MC (interim)" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" --json url,isPrerelease,tagName,assets --jq '.url, .isPrerelease, .tagName, (.assets[] | "\(.name) \(.size)")'
