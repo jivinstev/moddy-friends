@@ -233,6 +233,24 @@ class HarnessSwitchesTest(unittest.TestCase):
                "[e4all/]: connected to relay ca.e4mc.link\n")
         self.assertEqual(self.H.session_domains(log), ["lint-cabbie.na.e4mc.link", "subtitle-passport.ca.e4mc.link"])
 
+    def test_the_bundle_is_the_newest_that_lists_the_version_unless_named(self):
+        with tempfile.TemporaryDirectory() as t:
+            for bid, vs in (("2026-12-04.1", ["1.21.1", "1.21.8"]), ("2026-12-04.2", ["1.21.8"]),
+                            ("2026-12-10.1", ["1.21.8"])):
+                (pathlib.Path(t) / f"{bid}.json").write_text(
+                    json.dumps({"id": bid, "versions": {v: {} for v in vs}}), encoding="utf-8")
+            self.assertEqual(self.H.choose_bundle("1.21.8", folder=t)["id"], "2026-12-10.1")
+            self.assertEqual(self.H.choose_bundle("1.21.1", folder=t)["id"], "2026-12-04.1")
+            self.assertEqual(self.H.choose_bundle("1.21.8", "2026-12-04.1", folder=t)["id"], "2026-12-04.1")
+            for mc, bid in (("1.21.1", "2026-12-04.2"), ("1.21.4", None), ("1.21.8", "2026-01-01.1")):
+                with self.assertRaises(SystemExit):
+                    self.H.choose_bundle(mc, bid, folder=t)
+
+    def test_a_carrier_is_pinned_for_the_ladders_versions(self):
+        for mc in ("1.21.1", "1.21.4", "1.21.8", "1.21.11", "26.3"):
+            self.assertRegex(self.H.CARRIER_SHA256[mc], r"^[0-9a-f]{64}$")
+        self.assertEqual(len(set(self.H.CARRIER_SHA256.values())), len(self.H.CARRIER_SHA256))
+
     def test_the_carrier_is_pinned_for_every_version_the_workflow_offers(self):
         wf = (ROOT / ".github/workflows/e2e.yml").read_text(encoding="utf-8")
         import re
