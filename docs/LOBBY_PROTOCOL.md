@@ -1,6 +1,6 @@
 # The friends lobby: finding a friend's game without an invite link
 
-Status: **design for the owner's review (2026-12-04). Nothing is built.** Decisions: F18 and F19 in `DECISIONS.md`.
+Status: **approved by the owner (2026-12-04), building.** Decisions: F18 and F19 in `DECISIONS.md`.
 
 ## The problem it solves
 
@@ -170,11 +170,10 @@ Two things need measuring before F4 is retired:
 - whether AutoModpack keeps two hosts' packs apart in one profile;
 - what happens when a friend joins a host whose pack differs from the last host's.
 
-## Open questions for the owner
+## Decided (owner, 2026-12-04)
 
-1. **Rule M (mutual friends only):** recommended, because a stranger can't make a game appear on a child's screen.
-2. **The generic refusal at the host's door:** recommended, for the same no-leak rule.
-3. **Where it runs:** a separate small service `moddy-lobby` (recommended: its own log exclusion and nothing else in
-   it), or a route on the existing account service.
-4. **The Mojang check is made by the mod**, the way a server join is. Confirm that's acceptable. This repository's rule
-   "never handle account tokens" is kept: the token never leaves the game, and the installer never touches it.
+1. **Rule M:** a game is shown only to mutual friends.
+2. **The host's door** refuses everyone not on the list with the one generic line, "You can't join this game."; the host
+   is told privately, with [Add as friend].
+3. **A separate small service, `moddy-lobby`**, with its own log exclusion and nothing else in it.
+4. **The mod makes Mojang's server-join check**, as a server join does; the token never leaves the game.
