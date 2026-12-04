@@ -165,7 +165,7 @@ letter (Alt+letter presses it).
 
 CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`), two
 ways: it unpacks that system's release download and starts it with its launch script, and it pastes the line itself
-(the stamped bootstrap from a local web server, with a Java where the Minecraft Launcher keeps its own, checking on
+(the stamped bootstrap fetched by curl or irm, with a Java where the Minecraft Launcher keeps its own, checking on
 macOS that the kept jar has no quarantine attribute). Each time it drives the window with `java.awt.Robot` through
 Start, choosing a game, pasting an invitation and checking it, stopping before anything is installed. The driver is
 `java/drive/` (a Java agent, built by `java java/Build.java drive`, never part of the installer); its photographs of the

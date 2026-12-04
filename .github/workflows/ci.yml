@@ -144,9 +144,10 @@ jobs:
   # * download: this system's download, unpacked as a player would and started by its launch script (whose Java finder,
   #   on a runner, finds setup-java's JDK through JAVA_HOME or the PATH: the job says which);
   # * paste: the paste line itself, `curl -fsSL <url>/install.sh | sh` or `& ([scriptblock]::Create((irm
-  #   <url>/install.ps1)))` with no command, the stamped bootstrap served from a local web server, and the runner's Java
+  #   <url>/install.ps1)))` with no command, the stamped bootstrap read by curl from a file:// URL (macOS, Linux) or
+  #   served by a local web server (Windows, for irm), and the runner's Java
   #   copied to where the Minecraft Launcher keeps its runtime (the bootstrap must say it found it there). The
-  #   bootstrap downloads the jar over HTTP from that server (MODDY_FRIENDS_JAR; the stamped sha256 still decides) and
+  #   bootstrap downloads the jar the same way (MODDY_FRIENDS_JAR; the stamped sha256 still decides) and
   #   opens the window. On macOS the job then checks the kept jar carries no com.apple.quarantine attribute, on
   #   Windows no Zone.Identifier (Mark of the Web).
   # It photographs the window with its title bar; a run that captured nothing, or failed a step, fails the job. The
@@ -252,7 +253,7 @@ jobs:
           for ($i = 0; $i -lt 60; $i++) { try { Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8765/SHA256SUMS' | Out-Null; break } catch { Start-Sleep 1 } }
           $env:MODDY_FRIENDS_JAR = 'http://127.0.0.1:8765/moddy-friends.jar'
           $env:MODDY_FRIENDS_WHICH_JAVA = '1'
-          $which = (& ([scriptblock]::Create((irm 'http://127.0.0.1:8765/install.ps1'))) 6>&1 | Out-String).Trim()
+          $which = (& ([scriptblock]::Create((irm 'http://127.0.0.1:8765/install.ps1'))) 6>&1 | Out-String -Width 4096).Trim()
           Set-Content -LiteralPath "$t\which-java.txt" -Value $which
           Write-Host "which java: $which"
           Remove-Item Env:\MODDY_FRIENDS_WHICH_JAVA
@@ -273,10 +274,10 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
-          nohup python -m http.server 8765 --bind 127.0.0.1 --directory dist > http.log 2>&1 &
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8765/SHA256SUMS && break; sleep 1; done
-          export MODDY_FRIENDS_JAR=http://127.0.0.1:8765/moddy-friends.jar
-          line='curl -fsSL http://127.0.0.1:8765/install.sh | sh'
+          # curl reads the release's files from file:// URLs: no web server, which on macOS 15+ would raise a
+          # "find devices on local networks" prompt over the window
+          export MODDY_FRIENDS_JAR="file://$RUNNER_TEMP/dist/moddy-friends.jar"
+          line="curl -fsSL file://$RUNNER_TEMP/dist/install.sh | sh"
           MODDY_FRIENDS_WHICH_JAVA=1 sh -c "$line" | tee which-java.txt
           export MINECRAFT_DIR="$RUNNER_TEMP/mc"
           export JAVA_TOOL_OPTIONS="-javaagent:$RUNNER_TEMP/desktop-drive.jar=$RUNNER_TEMP/desktop-shots"
