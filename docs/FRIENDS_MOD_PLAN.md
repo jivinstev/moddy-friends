@@ -57,11 +57,17 @@ order:
 
 1. The host themself: always.
 2. A player whose uuid is not a real account's (Minecraft makes a made-up name's uuid from the name: version 3; a real
-   account's is version 4): refused, "This game only lets in real Minecraft accounts."
-3. A real account not on the host's list: refused with one generic line, "You can't join this game.", which names
-   nobody (F18, owner 2026-12-04; it was "<host> hasn't added you as a friend yet", which named the host to a
-   stranger). The host is told privately that the player tried, with [Add as friend].
-4. The list cannot be read: refused, and the host is told.
+   account's is version 4): refused.
+3. The list cannot be read: refused, and the host is told.
+4. A real account not on the host's list: refused. The host is told privately that the player tried, with
+   [Add as friend].
+
+Every refusal reads the same one line, "You can't join this game.", which names nobody and does not say why (F20,
+owner 2026-12-04; the not-on-the-list line once named the host to a stranger, and the other two once said why). The
+host's private chat line says why.
+
+The game's log never names a player, an account id, an address or an invite (F20): a join is logged as its verdict
+alone, and AutoModpack's approvals as counts.
 
 If Online Mode is ever off, e4all makes every guest look like a made-up account, so rule 2 refuses everyone: it fails
 closed, never open.

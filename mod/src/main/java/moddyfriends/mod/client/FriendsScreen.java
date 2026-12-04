@@ -123,7 +123,7 @@ public final class FriendsScreen extends Screen {
                     }
                     try {
                         FriendsFile.add(HostGuard.friendsFile(), FriendsFile.hex(r.id()), r.name(), Instant.now());
-                        E4allBridge.LOG.info("moddyfriends: added {} ({}) by name", r.name(), r.id());
+                        E4allBridge.LOG.info("moddyfriends: added a friend by name");
                         setStatus("Found " + r.name() + ". They're on your friends list now.", GREEN);
                         nameBox.setValue("");
                     } catch (IOException e) {
@@ -140,7 +140,7 @@ public final class FriendsScreen extends Screen {
     private void remove(FriendsFile.Friend f) {
         try {
             FriendsFile.remove(HostGuard.friendsFile(), f.uuid());
-            E4allBridge.LOG.info("moddyfriends: removed {} ({})", f.name(), f.uuid());
+            E4allBridge.LOG.info("moddyfriends: removed a friend");
             setStatus("Removed " + f.name() + ".", GREY);
         } catch (IOException e) {
             setStatus("Couldn't remove " + f.name() + ": " + e.getMessage(), RED);

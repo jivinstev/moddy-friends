@@ -147,7 +147,7 @@ final class FriendsPlaying {
         Minecraft mc = Minecraft.getInstance();
         boolean amp = ModList.get().isLoaded("automodpack_mod") || ModList.get().isLoaded("automodpack");
         String address = Lobby.joinAddress(game, amp);
-        AmpInvite.beforeConnect(address, false);
+        AmpInvite.beforeConnect(address);
         E4allBridge.LOG.info("moddyfriends: lobby: joining a friend's game");
         ServerData data = new ServerData(game.name(), address, ServerData.Type.OTHER);
         ConnectScreen.startConnecting(from, mc, ServerAddress.parseString(address), data, false, null);

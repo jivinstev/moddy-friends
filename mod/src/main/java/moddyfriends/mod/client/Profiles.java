@@ -46,7 +46,7 @@ final class Profiles {
                     mc.getSkinManager().getOrLoad(gp).thenAccept(o -> o.ifPresent(skin -> SKINS.put(uuidHex, skin)));
                     refreshName(uuidHex, gp.getName());
                 } catch (Exception e) {
-                    E4allBridge.LOG.info("moddyfriends: no profile for {} ({})", uuidHex, e.toString());
+                    E4allBridge.LOG.info("moddyfriends: a profile lookup failed ({})", e.getClass().getSimpleName());
                     ASKED.remove(uuidHex);
                 }
             });
@@ -61,7 +61,7 @@ final class Profiles {
             FriendsFile.Friend f = s.find(uuidHex);
             if (f != null && name != null && !name.equals(f.name()) && FriendsFile.validName(name)) {
                 FriendsFile.add(HostGuard.friendsFile(), uuidHex, name, Instant.now());
-                E4allBridge.LOG.info("moddyfriends: {} is now called {}", f.name(), name);
+                E4allBridge.LOG.info("moddyfriends: a friend's name changed");
             }
         } catch (Exception e) {
             // the old name stays; nothing else depends on it
@@ -93,7 +93,7 @@ final class Profiles {
             } catch (Exception e) {
                 got[0] = new Lookup(Found.UNREACHABLE, name, null);
             }
-            E4allBridge.LOG.info("moddyfriends: looked up '{}': {}", name, got[0].found());
+            E4allBridge.LOG.info("moddyfriends: looked up a name: {}", got[0].found());
             mc.execute(() -> answer.accept(got[0]));
         });
     }

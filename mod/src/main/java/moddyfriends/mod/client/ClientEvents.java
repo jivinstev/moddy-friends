@@ -73,7 +73,7 @@ public final class ClientEvents {
         if (invite == null) return;
         mc.keyboardHandler.setClipboard(invite);
         b.setMessage(Component.literal("Copied!"));
-        E4allBridge.LOG.info("moddyfriends: invite copied to the clipboard: {}", invite);
+        E4allBridge.LOG.info("moddyfriends: invite copied to the clipboard");
     }
 
     /** e4all's "Online Mode" buttons (Open to LAN and the options screens): hidden and inert, never removed. */
@@ -126,7 +126,7 @@ public final class ClientEvents {
                     try {
                         FriendsFile.add(HostGuard.friendsFile(), hex, name, Instant.now());
                         HostGuard.forget(hex);
-                        E4allBridge.LOG.info("moddyfriends: host added {} ({}) from chat", name, hex);
+                        E4allBridge.LOG.info("moddyfriends: host added a friend from chat");
                         ctx.getSource().sendSystemMessage(Component.literal(name + " is now your friend. They can join now.").withStyle(ChatFormatting.GREEN));
                         return 1;
                     } catch (IOException x) {

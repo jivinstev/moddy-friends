@@ -57,17 +57,15 @@ public final class HostGuard {
         }
         String waiting = Hosting.notReadyReason();
         if (waiting != null) {
-            E4allBridge.LOG.info("moddyfriends: held back {} ({}): {}", profile.getName(), profile.getId(), waiting);
+            E4allBridge.LOG.info("moddyfriends: held back a join: {}", waiting);
             return Component.literal(waiting);
         }
 
         UUID id = profile.getId();
         FriendsFile.Snapshot list = FriendsFile.read(friendsFile());
         JoinRule.Verdict v = JoinRule.decide(false, id, list);
-        GameProfile host = server.getSingleplayerProfile();
-        String hostName = host == null ? null : host.getName();
         String name = profile.getName();
-        E4allBridge.LOG.info("moddyfriends: join by {} ({}, uuid version {}): {}", name, id, id == null ? "-" : id.version(), v);
+        E4allBridge.LOG.info("moddyfriends: a join: {}", v);   // no name, uuid or address in a log (the owner's decision, 2026-12-04)
         switch (v) {
             case ADMIT:
                 return null;
@@ -91,7 +89,7 @@ public final class HostGuard {
             default:
                 break;
         }
-        return Component.literal(JoinRule.message(v, hostName, name));
+        return Component.literal(JoinRule.message(v));
     }
 
     /** A chat line for the host (the world's owner), on the server thread. */
@@ -100,7 +98,7 @@ public final class HostGuard {
             GameProfile host = server.getSingleplayerProfile();
             ServerPlayer p = host == null ? null : server.getPlayerList().getPlayer(host.getId());
             if (p != null) p.sendSystemMessage(msg);
-            else E4allBridge.LOG.info("moddyfriends: (host not in the world) {}", msg.getString());
+            else E4allBridge.LOG.info("moddyfriends: a message for the host was dropped (the host is not in the world)");
         });
     }
 }

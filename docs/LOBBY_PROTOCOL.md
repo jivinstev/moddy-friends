@@ -191,3 +191,14 @@ Two things need measuring before F4 is retired:
    is told privately, with [Add as friend].
 3. **A separate small service, `moddy-lobby`**, with its own log exclusion and nothing else in it.
 4. **The mod makes Mojang's server-join check**, as a server join does; the token never leaves the game.
+
+And after the review of the built lobby (owner, 2026-12-04, F20):
+
+5. **A one-sided listing stays as it is**: when a host lists a friend who has not listed the host, the lobby still
+   answers that friend with the advertisement, and rule M hides it in the friend's game. The lobby cannot tell the two
+   cases apart without learning the friend's list.
+6. **AutoModpack's own first-join screens stay.** They are its own and explain what it is about to download.
+7. **One refusal line at the host's door** for every reason (a made-up account, an unreadable list, not on the list):
+   "You can't join this game."
+8. **No name, account id, address or invite in the game's log.** Joins are logged as their verdict, AutoModpack's
+   approvals as counts.

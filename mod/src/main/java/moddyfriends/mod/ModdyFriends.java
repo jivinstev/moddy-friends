@@ -45,7 +45,7 @@ public final class ModdyFriends {
         e.setCanceled(true);
         CommandSourceStack src = pr.getContext().getSource();
         src.sendFailure(Component.literal("Online Mode always stays on in this game, so only real Minecraft accounts can join."));
-        E4allBridge.LOG.info("moddyfriends: refused '{}' from {}", pr.getReader().getString(), src.getTextName());
+        E4allBridge.LOG.info("moddyfriends: refused a command that would turn Online Mode off");
     }
 
     private static boolean touchesOfflineMode(CommandContextBuilder<CommandSourceStack> ctx) {

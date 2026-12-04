@@ -70,7 +70,7 @@ public final class Hosting {
         if (server.isDedicatedServer() || ++tick % 20 != 0) return;
         String d = E4allBridge.assignedDomain();
         if (d == null) {
-            if (domain != null) E4allBridge.LOG.info("moddyfriends: hosting stopped (was {})", domain);
+            if (domain != null) E4allBridge.LOG.info("moddyfriends: hosting stopped");
             domain = null;
             invite = null;
             session = null;
@@ -83,10 +83,10 @@ public final class Hosting {
         E4allBridge.keepOnlineModeOn();
         Invite.Endpoint ep = Invite.endpoint(d);
         if (ep == null) {
-            E4allBridge.LOG.warn("moddyfriends: e4all's domain {} is not a host name; no invite", d);
+            E4allBridge.LOG.warn("moddyfriends: e4all's domain is not a host name; no invite");
             return;
         }
-        E4allBridge.LOG.info("moddyfriends: e4all domain {} -> endpoint {}:{}", d, ep.host(), ep.port());
+        E4allBridge.LOG.info("moddyfriends: e4all gave this game an address");
         // AutoModpack's jar on NeoForge is a loader whose mod is "automodpack_mod" (the outer id never reaches ModList)
         if (!ModList.get().isLoaded("automodpack_mod") && !ModList.get().isLoaded("automodpack")) {
             ready(server, ep, null, null);
@@ -115,7 +115,7 @@ public final class Hosting {
                     Files.writeString(tmp, fixed, StandardCharsets.UTF_8);
                     Files.move(tmp, conf, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
-                E4allBridge.LOG.info("moddyfriends: AutoModpack advertised-endpoint set to {}:{}", ep.host(), ep.port());
+                E4allBridge.LOG.info("moddyfriends: AutoModpack advertised-endpoint set");
                 List<String> out = run(server, "automodpack config reload",
                         s -> s.contains("config reloaded") || s.contains("Error") || s.contains("failed"), 20_000);
                 if (out.stream().noneMatch(s -> s.contains("config reloaded"))) {
@@ -191,14 +191,14 @@ public final class Hosting {
             if (said.stream().anyMatch(done)) break;
             Thread.sleep(200);
         }
-        E4allBridge.LOG.info("moddyfriends: /{} -> {}", command, said);
+        E4allBridge.LOG.info("moddyfriends: /{} -> {} line(s)", command.split(" ", 2)[0], said.size());
         return said;
     }
 
     private static void ready(MinecraftServer server, Invite.Endpoint ep, String fingerprint, String problem) {
         invite = Invite.text(ep, fingerprint);
         session = new Session(ep.host(), ep.port(), Invite.fingerprint(fingerprint));
-        E4allBridge.LOG.info("moddyfriends: invite ready: {}{}", invite, problem == null ? "" : " (AutoModpack: " + problem + ")");
+        E4allBridge.LOG.info("moddyfriends: invite ready{}", problem == null ? "" : " (AutoModpack: " + problem + ")");
         if (problem != null) {
             HostGuard.tellHost(server, Component.literal("Friends who don't have your mods yet may not get them this time: "
                     + problem + ". Close the world and open it to friends again to retry.").withStyle(ChatFormatting.RED));
