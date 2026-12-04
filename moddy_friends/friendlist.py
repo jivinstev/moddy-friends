@@ -45,7 +45,7 @@ def default_path(env=None, platform=None, home=None):
         base = home / "Library" / "Application Support"
     else:
         x = env.get("XDG_DATA_HOME") or ""
-        base = pathlib.Path(x) if x and pathlib.PurePath(x).is_absolute() else home / ".local" / "share"
+        base = pathlib.Path(x) if x and pathlib.PurePosixPath(x).is_absolute() else home / ".local" / "share"
     return base / FOLDER / FILE
 
 

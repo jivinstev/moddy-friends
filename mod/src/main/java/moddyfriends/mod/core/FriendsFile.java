@@ -78,7 +78,8 @@ public final class FriendsFile {
             return Path.of(userHome, "Library", "Application Support", "moddy-friends", "friends.json");
         }
         String xdg = env.get("XDG_DATA_HOME");
-        Path base = xdg != null && !xdg.isEmpty() && Path.of(xdg).isAbsolute() ? Path.of(xdg) : Path.of(userHome, ".local", "share");
+        // judged as a POSIX path whatever the host OS (Path.of("/x").isAbsolute() is false on Windows)
+        Path base = xdg != null && xdg.startsWith("/") ? Path.of(xdg) : Path.of(userHome, ".local", "share");
         return base.resolve("moddy-friends").resolve("friends.json");
     }
 

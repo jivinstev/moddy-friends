@@ -63,7 +63,8 @@ public final class FriendList {
             base = home.resolve("Library").resolve("Application Support");
         } else {
             String x = env.getOrDefault("XDG_DATA_HOME", "");
-            base = !x.isEmpty() && Path.of(x).isAbsolute() ? Path.of(x) : home.resolve(".local").resolve("share");
+            // judged as a POSIX path whatever the host OS (Path.of("/x").isAbsolute() is false on Windows)
+            base = x.startsWith("/") ? Path.of(x) : home.resolve(".local").resolve("share");
         }
         return base.resolve("moddy-friends").resolve("friends.json");
     }
