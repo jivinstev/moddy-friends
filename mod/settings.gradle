@@ -1,0 +1,9 @@
+// Moddy Friends, the NeoForge mod (docs/FRIENDS_MOD_PLAN.md). Built with a pinned Gradle installed outside the
+// repository (no wrapper jar is kept here): see mod/README.md.
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+}
+rootProject.name = 'moddyfriends'
