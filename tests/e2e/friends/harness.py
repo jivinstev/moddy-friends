@@ -688,6 +688,12 @@ def host_ready(ctx, host):
     return wait_for(ready, 600) == "ok"
 
 
+def session_domains(host_log):
+    """The addresses e4all gave the host, oldest first: its chat line "World hosted! Domain: NAME.REGION.e4mc.link".
+    Only that line: e4all also logs the bare relay host (REGION.e4mc.link), which is no game's address."""
+    return re.findall(r"Domain: ([a-z0-9-]+(?:\.[a-z0-9-]+)+\.e4mc\.link)\b", host_log)
+
+
 def current_invite(ctx, host, after=None, timeout=180):
     """What the host sends a friend: `address#amp1=<fingerprint>`. (relay) the newest e4all address in the host's
     chat (e4all's own line; Moddy Friends logs none, F20), other than `after`; (lan) 127.0.0.1:25565. The fingerprint
@@ -696,7 +702,7 @@ def current_invite(ctx, host, after=None, timeout=180):
         addr = "127.0.0.1:25565"
     else:
         def newest():
-            m = re.findall(r"\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.e4mc\.link)\b", host.text())
+            m = session_domains(host.text())
             return m[-1] if m and m[-1] != after else None
         addr = wait_for(newest, timeout)
         if not addr:

@@ -226,6 +226,12 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertTrue(self.H.refused_in(b, "TestFriend"))
         self.assertFalse(self.H.refused_in(a, "TestHost"))
         self.assertFalse(self.H.refused_in("TestFriend (/1.2.3.4:5) lost connection: Disconnected", "TestFriend"))
+    def test_the_session_address_comes_from_e4alls_chat_line(self):
+        log = ("[CHAT] [e4all] World hosted!\\nDomain: lint-cabbie.na.e4mc.link\\nPort: 25565\\n[Copy] [Stop]\n"
+               "[e4all/]: connected to relay na.e4mc.link\n"
+               "[CHAT] [e4all] World hosted!\\nDomain: subtitle-passport.ca.e4mc.link\\nPort: 25565\n"
+               "[e4all/]: connected to relay ca.e4mc.link\n")
+        self.assertEqual(self.H.session_domains(log), ["lint-cabbie.na.e4mc.link", "subtitle-passport.ca.e4mc.link"])
 
     def test_the_carrier_is_pinned_for_every_version_the_workflow_offers(self):
         wf = (ROOT / ".github/workflows/e2e.yml").read_text(encoding="utf-8")
