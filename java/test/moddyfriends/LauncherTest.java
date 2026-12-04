@@ -130,6 +130,8 @@ public class LauncherTest extends T.Fixture {
         env.remove("JAVA_HOME");
         env.remove("MODDY_FRIENDS_HOME");
         env.remove("JAVA_TOOL_OPTIONS");
+        // CI runs the tests under PowerShell 7, whose module path hides Windows PowerShell's own modules
+        env.keySet().removeIf(k -> k.equalsIgnoreCase("PSModulePath"));
         return pb;
     }
 
@@ -196,6 +198,8 @@ public class LauncherTest extends T.Fixture {
                 "    s.append(\"exe=\").append(ProcessHandle.current().info().command().orElse(\"?\")).append('\\n');",
                 "    for (String x : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments())",
                 "      s.append(\"jvm=\").append(x).append('\\n');",
+                "    // macOS's java launcher takes -Xdock:name off the options and hands it on as APP_NAME_<pid>",
+                "    s.append(\"dock=\").append(System.getenv(\"APP_NAME_\" + ProcessHandle.current().pid())).append('\\n');",
                 "    for (String x : a) s.append(\"arg=\").append(x).append('\\n');",
                 "    Path out = Path.of(System.getenv(\"MODDY_TEST_REC\"));",
                 "    Path part = out.resolveSibling(out.getFileName() + \".part\");",
@@ -251,7 +255,7 @@ public class LauncherTest extends T.Fixture {
                 "it ran this Java from the Minecraft Launcher's folder: " + exe);
         if (WIN) T.check(exe.toLowerCase().endsWith("javaw.exe"), "javaw on Windows: " + exe);
         if (Files2.isMac()) {
-            T.contains(rec, "jvm=-Xdock:name=Moddy Friends");
+            T.contains(rec, "dock=Moddy Friends\n");                        // -Xdock:name, as the launcher hands it on
             T.contains(rec, "jvm=-Dapple.awt.application.name=Moddy Friends");
         }
         T.eq(sha256(Files.readAllBytes(jar)), sha256(Files.readAllBytes(cachedJar())), "the jar kept in installer/<tag>/");

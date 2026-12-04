@@ -227,7 +227,8 @@ class PasteLinePs1(unittest.TestCase):
         self._td.cleanup()
 
     def run_ps(self, *args):
-        env = {k: v for k, v in os.environ.items() if k != "JAVA_HOME"}
+        # PSModulePath: CI runs this under PowerShell 7, whose module path hides Windows PowerShell's own modules
+        env = {k: v for k, v in os.environ.items() if k.upper() not in ("JAVA_HOME", "PSMODULEPATH")}
         env.update({"USERPROFILE": str(self.home), "APPDATA": str(self.home / "AppData" / "Roaming"),
                     "LOCALAPPDATA": str(self.home / "AppData" / "Local"), "PATH": path_without_java(self.tmp),
                     "MODDY_FRIENDS_ZIP": str(self.out / "moddy-friends.zip"), "MODDY_FRIENDS_JAR": str(self.jar)})
