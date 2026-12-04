@@ -1,0 +1,143 @@
+# The friends end-to-end test, tier 1 (tests/e2e/friends/README.md): two real Minecraft games installed by this
+# repository's installer, a host and a friend, through e4all's relay, AutoModpack and the Moddy Friends join rule.
+# No account and no secret: the games sign in to a local stand-in for Mojang's session service (Online Mode stays on),
+# and the lobby runs locally from lobby/. On demand only, never on a push or a pull request; one job per Minecraft
+# version. Every artifact passes tools/secret-scan.py before it is uploaded.
+#
+#   control = broken-join-rule   the negative control: Moddy Friends built with its join rule turned off. That run must
+#                                go RED on the join-rule checks; a green control means the harness cannot see the bug.
+name: e2e
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Minecraft versions, comma-separated (each must be in the newest bundle and have Moddy Friends)"
+        default: "1.21.8"
+      moddyfriends:
+        description: "The Moddy Friends jar to test: empty = built from this ref; or a URL to a jar"
+        default: ""
+      control:
+        description: "none, or broken-join-rule (the negative control: the run must go red)"
+        type: choice
+        options: [none, broken-join-rule]
+        default: none
+      path:
+        description: "relay (through e4all's relay, the default) or lan (the host's LAN port)"
+        type: choice
+        options: [relay, lan]
+        default: relay
+  workflow_call:
+    inputs:
+      versions:
+        type: string
+        default: "1.21.8"
+      moddyfriends:
+        type: string
+        default: ""
+      control:
+        type: string
+        default: none
+      path:
+        type: string
+        default: relay
+permissions:
+  contents: read
+concurrency:
+  group: e2e-${{ github.ref }}-${{ inputs.control || 'none' }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.v.outputs.versions }}
+    steps:
+      - id: v
+        env:
+          VERSIONS: ${{ inputs.versions || '1.21.8' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          vs = [v.strip() for v in os.environ["VERSIONS"].split(",") if v.strip()]
+          assert vs and all(re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", v) for v in vs), vs
+          print("versions=" + json.dumps(vs))
+          PY
+  e2e:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ${{ fromJSON(needs.plan.outputs.versions) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The pinned Gradle version
+        id: gv
+        run: echo "v=$(tr -d '[:space:]' < mod/gradle-version.txt)" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.gv.outputs.v }}
+      - name: Packages (Xvfb, xdotool, ImageMagick, software OpenGL; PulseAudio, ffmpeg and numpy for the voice checks)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri pulseaudio pulseaudio-utils ffmpeg >/dev/null
+          python3 -m pip install -q numpy
+      - name: Moddy Friends under test
+        id: jar
+        env:
+          SRC: ${{ inputs.moddyfriends }}
+          MC: ${{ matrix.mc }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/jar"
+          if [ -z "$SRC" ]; then
+            test "$(sed -n 's/^minecraft_version=//p' mod/gradle.properties)" = "$MC" \
+              || { echo "mod/ builds for $(sed -n 's/^minecraft_version=//p' mod/gradle.properties), not $MC: give a jar"; exit 1; }
+            gradle -p mod --no-daemon build
+            cp mod/build/libs/moddyfriends-*.jar "$RUNNER_TEMP/jar/"
+          else
+            case "$SRC" in https://github.com/*|https://objects.githubusercontent.com/*) ;; *) echo "only a GitHub URL"; exit 1;; esac
+            curl -fsSL -o "$RUNNER_TEMP/jar/moddyfriends-under-test.jar" "$SRC"
+          fi
+          ls -l "$RUNNER_TEMP/jar"
+          echo "path=$(ls "$RUNNER_TEMP"/jar/*.jar | head -1)" >> "$GITHUB_OUTPUT"
+      - name: Tier 1 (stub session, local lobby)
+        env:
+          MC: ${{ matrix.mc }}
+          CONTROL: ${{ inputs.control || 'none' }}
+          NET_PATH: ${{ inputs.path || 'relay' }}
+          JAR: ${{ steps.jar.outputs.path }}
+        run: |
+          brk=""; [ "$CONTROL" = "broken-join-rule" ] && brk="--break join-rule"
+          python3 tests/e2e/friends/harness.py --mc "$MC" --session stub --lobby local --path "$NET_PATH" \
+            --moddyfriends "$JAR" $brk --work "$RUNNER_TEMP/work" --out "$RUNNER_TEMP/out" \
+            && echo "verdict=PASS" > "$RUNNER_TEMP/verdict" || echo "verdict=FAIL" > "$RUNNER_TEMP/verdict"
+          cat "$RUNNER_TEMP/out/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: The verdict (a control must fail on the join rule's checks)
+        env:
+          CONTROL: ${{ inputs.control || 'none' }}
+        run: |
+          python3 tests/e2e/friends/verdict.py --result "$RUNNER_TEMP/out/result.json" --control "$CONTROL" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Secret scan over the artifacts before upload
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          rm -rf "$RUNNER_TEMP/upload" && cp -r "$RUNNER_TEMP/out" "$RUNNER_TEMP/upload"
+          # every file, PNGs included (a token would be text inside one); a finding fails the job and nothing is uploaded
+          (cd "$RUNNER_TEMP/upload" && find . -type f -printf '%P\0' | sort -z \
+            | xargs -0 -r python3 "$GITHUB_WORKSPACE/tools/secret-scan.py" --repo . --) \
+            || { echo "a secret-scan finding (or the scan could not run): nothing is uploaded"; rm -rf "$RUNNER_TEMP/upload"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: e2e-${{ matrix.mc }}-${{ inputs.control || 'none' }}
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: warn
+          retention-days: 14

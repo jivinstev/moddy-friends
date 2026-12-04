@@ -1,0 +1,228 @@
+"""The friends end-to-end harness's own pieces, with no Minecraft (tests/e2e/friends/): the session stand-in, tier 2's
+credentials (read, masked, never printed, mode 600), the argument file, the negative control's patch, the harness's
+switches. The harness itself runs real games and is not run here.
+
+Every fake token is assembled at run time, so this file is not itself something the secret scan would report.
+"""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import stat
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+E2E = ROOT / "tests" / "e2e" / "friends"
+for p in (ROOT, ROOT / "lobby", E2E):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import credentials as CR  # noqa: E402
+import standin as SI  # noqa: E402
+
+POSIX = os.name != "nt"  # compat-ok: the mode-600 rule is POSIX-only
+
+
+def fake_token(n):
+    return "eyJ" + "hbGciOi" + "FAKE" + "x" * 20 + str(n)
+
+
+def write_creds(d, role, name, uid, token, mode=0o600):
+    p = pathlib.Path(d) / f"{role}.json"
+    p.write_text(json.dumps({"name": name, "uuid": uid, "access_token": token}), encoding="utf-8")
+    if POSIX:
+        os.chmod(str(p), mode)
+    return p
+
+
+class StandinTest(unittest.TestCase):
+    def test_real_players_get_stable_v4_uuids(self):
+        u = SI.real_uuid("TestFriend")
+        self.assertEqual(u, SI.real_uuid("testfriend"))
+        self.assertEqual(uuid.UUID(hex=u).version, 4)
+        self.assertNotEqual(u, SI.real_uuid("TestHost"))
+
+    def test_made_up_names_get_the_offline_v3_uuid(self):
+        u = SI.offline_uuid("MadeUp")
+        self.assertEqual(uuid.UUID(hex=u).version, 3)
+        # the uuid an offline game gives the name (Java's UUID.nameUUIDFromBytes("OfflinePlayer:MadeUp"))
+        import hashlib
+        h = bytearray(hashlib.md5(b"OfflinePlayer:MadeUp").digest())
+        h[6] = (h[6] & 0x0F) | 0x30
+        h[8] = (h[8] & 0x3F) | 0x80
+        self.assertEqual(u, bytes(h).hex())
+
+    def test_join_then_has_joined_over_http(self):
+        srv, acc = SI.serve(["TestFriend"], port=0)
+        base = "http://127.0.0.1:%d" % srv.server_address[1]
+        try:
+            uid = SI.real_uuid("TestFriend")
+
+            def get(path):
+                try:
+                    with urllib.request.urlopen(base + path, timeout=5) as r:
+                        return r.status, r.read()
+                except urllib.error.HTTPError as e:
+                    return e.code, b""
+
+            self.assertEqual(get("/session/minecraft/hasJoined?username=TestFriend&serverId=abc")[0], 204)
+            body = json.dumps({"accessToken": "0", "selectedProfile": uid, "serverId": "abc"}).encode("utf-8")
+            req = urllib.request.Request(base + "/session/minecraft/join", data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            self.assertEqual(urllib.request.urlopen(req, timeout=5).status, 204)
+            code, raw = get("/session/minecraft/hasJoined?username=TestFriend&serverId=abc")
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(raw)["id"], uid)
+            # used once, like Mojang's
+            self.assertEqual(get("/session/minecraft/hasJoined?username=TestFriend&serverId=abc")[0], 204)
+            # the installer's and the game's name lookups
+            self.assertEqual(json.loads(get("/users/profiles/minecraft/testfriend")[1]),
+                             {"id": uid, "name": "TestFriend"})
+            self.assertEqual(get("/users/profiles/minecraft/MadeUp")[0], 404)
+            self.assertEqual(json.loads(get("/minecraft/profile/lookup/name/TestFriend")[1])["id"], uid)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_join_expires(self):
+        now = [1000.0]
+        acc = SI.Accounts(["TestFriend"], clock=lambda: now[0])
+        acc.join(SI.real_uuid("TestFriend"), "s")
+        now[0] += SI.JOIN_TTL + 1
+        self.assertIsNone(acc.has_joined("TestFriend", "s"))
+
+    def test_another_profile_cannot_answer_for_a_name(self):
+        acc = SI.Accounts(["TestFriend", "TestHost"])
+        acc.join(SI.real_uuid("TestHost"), "s")
+        self.assertIsNone(acc.has_joined("TestFriend", "s"))
+
+
+class CredentialsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = pathlib.Path(self.tmp.name)
+        self.tokens = {"host": fake_token(1), "friend": fake_token(2)}
+        write_creds(self.d, "host", "TierTwoHost", "a" * 32, self.tokens["host"])
+        write_creds(self.d, "friend", "TierTwoFriend", "b" * 32, self.tokens["friend"])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_read_masks_every_token_first_and_never_prints_one(self):
+        masked = []
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            got = CR.read(self.d, mask=masked.append)
+            print(got["host"], repr(got["friend"]), got)
+        self.assertEqual(sorted(masked), sorted(self.tokens.values()))
+        self.assertEqual(got["host"].name, "TierTwoHost")
+        self.assertEqual(got["friend"].token(), self.tokens["friend"])
+        for t in self.tokens.values():
+            self.assertNotIn(t, out.getvalue() + err.getvalue())
+
+    def test_github_mask_only_on_actions(self):
+        s = io.StringIO()
+        old = os.environ.pop("GITHUB_ACTIONS", None)
+        try:
+            CR.github_mask(self.tokens["host"], stream=s)
+            self.assertEqual(s.getvalue(), "")
+            os.environ["GITHUB_ACTIONS"] = "true"
+            CR.github_mask(self.tokens["host"], stream=s)
+            self.assertEqual(s.getvalue(), "::add-mask::" + self.tokens["host"] + "\n")
+        finally:
+            os.environ.pop("GITHUB_ACTIONS", None)
+            if old is not None:
+                os.environ["GITHUB_ACTIONS"] = old
+
+    @unittest.skipUnless(POSIX, "file modes are POSIX")
+    def test_a_file_others_can_read_is_refused_without_its_token(self):
+        write_creds(self.d, "friend", "TierTwoFriend", "b" * 32, self.tokens["friend"], mode=0o644)
+        with self.assertRaises(CR.BadCredentials) as cm:
+            CR.read(self.d, mask=lambda t: None)
+        self.assertIn("600", str(cm.exception))
+        self.assertNotIn(self.tokens["friend"], str(cm.exception))
+
+    def test_bad_files_are_refused_without_their_token(self):
+        for doc in ({"name": "x y", "uuid": "b" * 32}, {"name": "Ok_Name", "uuid": "nothex"}):
+            write_creds(self.d, "friend", doc["name"], doc["uuid"], self.tokens["friend"])
+            with self.assertRaises(CR.BadCredentials) as cm:
+                CR.read(self.d, mask=lambda t: None)
+            self.assertNotIn(self.tokens["friend"], str(cm.exception))
+        (self.d / "friend.json").unlink()
+        with self.assertRaises(CR.BadCredentials):
+            CR.read(self.d, mask=lambda t: None)
+
+    def test_argfile_is_private_and_command_lines_are_redacted(self):
+        tok = self.tokens["host"]
+        args = ["cpw.mods.bootstraplauncher.BootstrapLauncher", "--username", "TierTwoHost", "--accessToken", tok]
+        p = CR.write_argfile(self.d / "a" / "host.args", args)
+        if POSIX:
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o600)
+        self.assertIn(tok, p.read_text(encoding="utf-8"))
+        CR.delete_argfile(p)
+        self.assertFalse(p.exists())
+        CR.delete_argfile(p)          # twice is fine
+        red = " ".join(CR.redact(["java", "@x"] + args, [tok]))
+        self.assertNotIn(tok, red)
+        self.assertIn("--accessToken ***", red)
+
+
+class HarnessSwitchesTest(unittest.TestCase):
+    def setUp(self):
+        import harness as H
+        self.H = H
+
+    def args(self, *a):
+        return self.H.make_parser().parse_args(list(a))
+
+    def test_tier_1_is_the_default(self):
+        a = self.args()
+        self.assertEqual((a.session, a.lobby, a.path), ("stub", "local", "relay"))
+        self.assertIsNone(self.H.check_args(a))
+
+    def test_tier_2_needs_credentials_and_the_real_lobby(self):
+        self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))
+        self.assertIn("--lobby prod", self.H.check_args(self.args("--session", "real", "--credentials", "d")))
+        self.assertIsNone(self.H.check_args(self.args("--session", "real", "--lobby", "prod", "--credentials", "d")))
+        self.assertIsNotNone(self.H.check_args(self.args("--credentials", "d")))
+        self.assertIsNotNone(self.H.check_args(self.args("--lobby", "prod")))
+
+    def test_the_negative_control_patch_turns_the_join_rule_off(self):
+        src = ROOT / "mod/src/main/java/moddyfriends/mod/core/JoinRule.java"
+        with tempfile.TemporaryDirectory() as t:
+            p = pathlib.Path(t) / "JoinRule.java"
+            p.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+            self.H.patch_join_rule(p)
+            s = p.read_text(encoding="utf-8")
+            self.assertIn("if (true) return Verdict.ADMIT;", s)
+            self.assertNotIn("if (isHost) return Verdict.ADMIT;", s)
+            with self.assertRaises(SystemExit):        # the anchor is gone: a second patch refuses
+                self.H.patch_join_rule(p)
+
+    def test_checks_record_skip_and_fail(self):
+        with tempfile.TemporaryDirectory() as t:
+            c = self.H.Checks(pathlib.Path(t))
+            with contextlib.redirect_stdout(io.StringIO()):
+                c.add("a", "A", True)
+                c.add("b", "B", False, skip="needs the relay")
+                c.add("c", "C", False, "it broke")
+            self.assertEqual([r["verdict"] for r in c.rows], ["PASS", "SKIP", "FAIL"])
+            self.assertEqual([r["id"] for r in c.failed()], ["c"])
+
+    def test_the_carrier_is_pinned_for_every_version_the_workflow_offers(self):
+        wf = (ROOT / ".github/workflows/e2e.yml").read_text(encoding="utf-8")
+        import re
+        m = re.search(r"default:\s*\"([0-9., ]+)\"", wf)
+        self.assertTrue(m, "e2e.yml's versions input has a default")
+        for v in (x.strip() for x in m.group(1).split(",") if x.strip()):
+            self.assertIn(v, self.H.CARRIER_SHA256)
+
+
+if __name__ == "__main__":
+    unittest.main()

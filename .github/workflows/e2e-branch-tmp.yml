@@ -1,0 +1,17 @@
+# TEMPORARY, removed before merge: e2e.yml is workflow_dispatch only, and GitHub dispatches only workflows on the default
+# branch, so this runs tier 1 and its negative control on pushes to the branch that adds them.
+name: e2e-branch-tmp
+on:
+  push:
+    branches: ["claude/e2e-tier1-*"]
+permissions:
+  contents: read
+jobs:
+  tier1:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      control: none
+  control:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      control: broken-join-rule
