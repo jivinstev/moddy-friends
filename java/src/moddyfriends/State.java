@@ -16,10 +16,13 @@ import java.util.regex.Pattern;
  * ({@code json.dumps(indent=2, sort_keys=True)} plus a newline), so the Python tool and this one read each other's.
  *
  * <pre>{"schema": 1, "tool": "moddy-friends", "role": "host" | "guest", "bundle", "mc", "neoforge", "host": {"name", "uuid"},
- *  "moddy": version | null, "worlds": [...], "mods": [Modrinth version id, ...] (F12),
- *  "mod_notes": {id: "listed for 1.21.6"}, "profile": id | null,
+ *  "moddy": version | null, "worlds": [...], "profile": id | null,
  *  "files": [{"key", "name", "path": "mods/&lt;name&gt;", "url", "size", "sha256", "sha512"?, "ours": bool}],
- *  "replaced": [{"name", "sha256", "modids"}]}</pre>
+ *  "replaced": [{"name", "sha256", "modids"}],
+ *  "config": [{"path", "kind", "created", "sha256"}]}</pre>
+ *
+ * {@code config} (a host's): the settings files it wrote or changed ({@link Configs}). {@code mods} and
+ * {@code mod_notes} (F12, retired) are read in a state file an older installer wrote, never written.
  */
 public final class State {
     public static final String NAME = ".moddy-friends.json";
@@ -62,6 +65,14 @@ public final class State {
                         && Bundle.SHA256.matcher((String) r.get("sha256")).matches();
                 if (!ok) throw new Refuse.BadState(p + ": a replaced-jar entry is not one this installer writes (" + clip(ro) + ")");
             }
+        }
+        Object cfg = s.get("config");
+        if (cfg != null) {
+            List<Object> l = Json.list(cfg);
+            if (l == null) throw new Refuse.BadState(p + ": `config` is not a list");
+            for (Object c : l)
+                if (!Configs.checkEntry(c))
+                    throw new Refuse.BadState(p + ": a settings entry is not one this installer writes (" + clip(c) + ")");
         }
         return s;
     }

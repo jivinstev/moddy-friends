@@ -80,7 +80,7 @@ public class InstancesTest extends Case {
         Instances.Instance i = Instances.identify(mr.resolve("new-style"), mc, roots);
         T.eq("new-style", i.name);
         T.eq(0, cli("host", "--instance", mr.resolve("new-style").toString(), "--name", "exampleplayer", "--yes"));
-        T.check(Files.isRegularFile(mr.resolve("new-style/mods/essential-1.21.8.jar")), "host into a database profile");
+        T.check(Files.isRegularFile(mr.resolve("new-style/mods/e4all-1.21.8.jar")), "host into a database profile");
     }
 
     public void testManyRowsLongValuesAndALaterColumn() throws Exception {

@@ -33,11 +33,17 @@ public class ShotsTest extends T.Fixture {
 
     /** A made-up skin: a face of a few colours and a hat band, so nearest-neighbour scaling is visible. */
     static byte[] skin() throws Exception {
+        return skin(0);
+    }
+
+    /** Skin {@code k}: the same face with another skin tone and hair (the friends list shows a few). */
+    static byte[] skin(int k) throws Exception {
+        int[] tone = {0xB98A62, 0xE0B48C, 0x8D5A3B, 0xF1C9A5}, hair = {0x6B4A2B, 0xD9A33A, 0x1E1A17, 0xA33A2A};
         BufferedImage s = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = s.createGraphics();
-        g.setColor(new Color(0xB98A62));
+        g.setColor(new Color(tone[k % 4]));
         g.fillRect(8, 8, 8, 8);
-        g.setColor(new Color(0x6B4A2B));
+        g.setColor(new Color(hair[k % 4]));
         g.fillRect(8, 8, 8, 2);
         g.setColor(Color.WHITE);
         g.fillRect(9, 12, 2, 1);
@@ -47,8 +53,8 @@ public class ShotsTest extends T.Fixture {
         g.fillRect(13, 12, 1, 1);
         g.setColor(new Color(0x7A4A30));
         g.fillRect(11, 14, 2, 1);
-        g.setColor(new Color(0xC0392B));
-        g.fillRect(40, 8, 8, 1);                                  // the hat layer: a red band over the hair
+        g.setColor(new Color(k == 0 ? 0xC0392B : k == 1 ? 0x2E86C1 : k == 2 ? 0x27AE60 : 0x8E44AD));
+        g.fillRect(40, 8, 8, 1);                                  // the hat layer: a band over the hair
         g.dispose();
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         ImageIO.write(s, "png", b);
@@ -73,20 +79,9 @@ public class ShotsTest extends T.Fixture {
         mc = tmp.resolve("minecraft");
         Path cf = tmp.resolve("curseforge"), pr = tmp.resolve("prism"), mr = tmp.resolve("modrinth/profiles");
         Path pack = World.curseforge(cf, "My Adventure Pack", "1.21.8", "21.8.57");
-        // the host's other mods (F12): five on the fake Modrinth, two that are not, one server-only
-        String[][] mods = {{"sodium", "Sodium"}, {"jei", "Just Enough Items"}, {"waystones", "Waystones"},
-                {"appleskin", "AppleSkin"}, {"jade", "Jade"}};
-        w.addMod(9, "balm", "1.21.8", "Balm", "required", List.of("neoforge"), null, List.of(), null);
-        for (int n = 0; n < mods.length; n++)
-            Files.write(pack.resolve("mods/" + mods[n][0] + ".jar"), w.addMod(n + 1, mods[n][0], "1.21.8", mods[n][1], "required",
-                    List.of("neoforge"), null, mods[n][0].equals("waystones") ? List.of(Json.obj("project_id", "PRJ00009",
-                            "version_id", null, "dependency_type", "required")) : List.of(), null));
-        Files.write(pack.resolve("mods/backups.jar"), w.addMod(6, "backups", "1.21.8", "Server Backups", "unsupported",
-                List.of("neoforge"), null, List.of(), null));
         Files.write(pack.resolve("mods/homemade.jar"), World.jar("homemade", "displayName=\"My Homemade Mod\"\n"));
-        Files.write(pack.resolve("mods/tweaks.jar"), World.jar("tweaks", "displayName=\"Pack Tweaks\"\n"));
         World.modrinthJson(mr, "Skyblock Tweaks", "1.21.1", "21.1.200");
-        World.prism(pr, "Old Survival", "1.21.10", "21.10.64");
+        World.prism(pr, "Old Survival", "1.21.9", "21.9.16");
         Path official = tmp.resolve("official");
         Files.createDirectories(official.resolve("mods"));
         Files.createDirectories(mc);
@@ -99,6 +94,7 @@ public class ShotsTest extends T.Fixture {
         ctx.checkLauncher = false;
         app = new App(w, ctx, mc);
         app.javaLine = "Running on Java 21 from your Minecraft Launcher. Nothing else to install.";
+        app.friendsFile = tmp.resolve("friends/friends.json");
         // Fix my setup lists what this installer made: the host's pack and a guest profile
         State.write(pack, Json.obj("role", "host", "bundle", "2026-12-02.2", "mc", "1.21.8", "neoforge", "21.8.57",
                 "host", Json.obj("name", "ExamplePlayer", "uuid", World.UUID), "moddy", "1.0.9", "worlds", List.of(),
@@ -192,7 +188,7 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "My Adventure Pack");
         T.contains(s, "Full support");
         T.contains(s, "Friends only, no Moddy");
-        T.contains(s, "Not supported: no Essential build for NeoForge 1.21.10");
+        T.contains(s, "Not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
         shot(2, "host-choose-your-game");
 
         set("chosen", find("My Adventure Pack"));
@@ -204,37 +200,36 @@ public class ShotsTest extends T.Fixture {
         s = screen();
         T.contains(s, "Found");
         T.contains(s, "Moddy the Wish Watch 1.0.9");
-        T.contains(s, "Needs Moddy 1.0.12 or newer");          // the real bundle's Worlds for 1.21.8 need a newer Moddy
+        T.contains(s, "Moddy Worlds: the Isle");
         shot(3, "host-name-and-mods");
 
         Core.HostPlan plan = Core.planHost(Bundle.newestLocal(Bundle.folder(T.root().resolve("bundles"))), find("My Adventure Pack"),
                 true, List.of(), x -> {});
         Core.sign(plan, Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
         set("hostPlan", plan);
-        plan.shared = Core.shareMods(plan, w, null);
-        Core.sign(plan, plan.who);
-        T.eq(5, plan.shared.shared.size());
         app.show(App.HOST_INSTALL);
         App.Progress pr = progress();
         pr.fileDone(plan.specs.get(0).name);
         pr.fileDone(plan.specs.get(1).name);
-        pr.progress(plan.specs.get(2).name, 21L << 20, 31L << 20);
+        pr.fileDone(plan.specs.get(2).name);
+        pr.progress(plan.specs.get(3).name, 21L << 20, 31L << 20);
         s = screen();
         T.contains(s, "Adding friend play to My Adventure Pack");
-        T.contains(s, "Essential 1.5.2 downloaded and verified");
+        T.contains(s, "e4all 2.5.5 downloaded and verified");
+        T.contains(s, "AutoModpack 5.0.0-rc.7 downloaded and verified");
+        T.contains(s, "Set e4all's Online Mode and what AutoModpack sends");
         T.contains(s, "Downloading Moddy: 21 of 31 MB");
         shot(4, "host-installing");
 
         app.show(App.HOST_DONE);
         T.contains(screen(), plan.link());
-        T.contains(screen(), "Open your launcher and play My Adventure Pack.");
-        T.contains(screen(), "Your friends get your 5 other mods too");
-        T.contains(screen(), "Waystones needs Balm, which isn't in your link.");
-        T.contains(screen(), "These 2 mods aren't on Modrinth, so your friends need to add them themselves: My Homemade Mod, Pack Tweaks.");
+        T.contains(screen(), "Open your launcher, play My Adventure Pack, open a world and choose Open to LAN.");
+        T.contains(screen(), "Open Your friends");
+        T.contains(screen(), "AutoModpack gives them the rest of your mods and settings.");
         shot(5, "host-invite-friends");
 
-        String code = Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8", "21.8.57", "2026-12-02.2", "1.0.17",
-                List.of("isle"), plan.shared.ids()));
+        String code = Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8", "21.8.57", "2026-12-04.1", "1.0.19",
+                List.of("isle")));
         set("pasted", Invite.link(code));
         app.show(App.JOIN_PASTE);
         T.contains(screen(), "Paste the link your friend sent you");
@@ -247,30 +242,25 @@ public class ShotsTest extends T.Fixture {
         app.show(App.JOIN_CHECK);
         s = screen();
         T.contains(s, "ExamplePlayer");
-        T.contains(s, "Essential 1.5.2: friends, invites and the connection");
+        T.contains(s, "e4all 2.5.5: joins ExamplePlayer's game");
+        T.contains(s, "AutoModpack 5.0.0-rc.7: brings ExamplePlayer's other mods");
         T.contains(s, "Moddy Worlds: the Isle");
         T.contains(s, "First time: about");
-        T.contains(s, "5 other mods from ExamplePlayer's game");
-        T.notContains(s, "Waystones");
+        T.contains(s, "your own games, worlds and mods stay as they are");
         shot(7, "join-check-it");
-        @SuppressWarnings("unchecked")
-        Map<String, javax.swing.JPanel> screens = (Map<String, javax.swing.JPanel>) get("screens");
-        T.check(click(screens.get(App.JOIN_CHECK), "Show the list"), "a Show the list link");
-        T.contains(screen(), "Waystones");
-        shot(14, "join-check-it-mods-list");
 
         app.show(App.JOIN_INSTALL);
         pr = progress();
         pr.progress("Minecraft's files", 2, 2);
         pr.progress("The Launcher's Java", 61, 137);
-        T.contains(screen(), "5 other mods from ExamplePlayer's game");
-        T.notContains(screen(), "Waystones");
+        T.contains(screen(), "AutoModpack 5.0.0-rc.7");
         T.contains(screen(), "The Launcher's Java: 61 of 137 files");
         shot(8, "join-setting-up");
 
         app.show(App.JOIN_DONE);
         T.contains(screen(), "Play with ExamplePlayer");
-        T.contains(screen(), "accept ExamplePlayer's friend request");
+        T.contains(screen(), "Ask ExamplePlayer to add your Java name to their friends list");
+        T.contains(screen(), "Direct Connection");
         shot(9, "join-all-set");
 
         set("badLink", explain("the invitation code is cut short (copy the whole code, or the whole link)"));
@@ -278,9 +268,10 @@ public class ShotsTest extends T.Fixture {
         T.contains(screen(), "This link is cut off");
         shot(10, "join-broken-link");
 
-        set("badLink", explain("Minecraft 1.21.10 is not supported: no Essential build for NeoForge 1.21.10. Bundle 2026-12-02.2 covers 1.21.1, 1.21.4, 1.21.8"));
+        set("badLink", explain("Minecraft 1.21.9 is not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9. Bundle "
+                + "2026-12-04.1 covers 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3"));
         app.show(App.JOIN_BAD);
-        T.contains(screen(), "no Essential build for NeoForge 1.21.10");
+        T.contains(screen(), "no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
         shot(11, "join-unsupported-version");
 
     State.write(mc.resolve("instances/moddy-friends-exampleplayer-1.21.8"), Json.obj("role", "guest", "bundle", "2026-12-02.2",
@@ -297,6 +288,51 @@ public class ShotsTest extends T.Fixture {
         app.show(App.FIX);
         T.contains(screen(), "Simple Voice Chat was missing and is back.");
         shot(13, "fix-my-setup-done");
+
+        // Your friends: empty, then a list with faces, a name typed and found, and what Add said
+        app.show(App.START);
+        T.contains(screen(), "Your friends");
+        app.show(App.FRIENDS);
+        s = screen();
+        T.contains(s, "Only the friends on this list can join the games you host.");
+        T.contains(s, "No friends yet.");
+        shot(17, "friends-empty");
+        Path ff = app.friendsFile;
+        String[][] pals = {{"BlockBuilder42", "11111111111111111111111111111111", "2026-11-28T16:02:11Z"},
+                {"ExamplePlayer", World.UUID, "2026-12-01T09:30:00Z"},
+                {"skycrafter_7", "22222222222222222222222222222222", "2026-12-03T18:45:52Z"}};
+        @SuppressWarnings("unchecked")
+        Map<String, BufferedImage> faces = (Map<String, BufferedImage>) get("faces");
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> asked = (java.util.Set<String>) get("facesAsked");
+        for (int k = 0; k < pals.length; k++) {
+            FriendList.add(ff, pals[k][1], pals[k][0], pals[k][2]);
+            faces.put(pals[k][1], Skins.faceOf(skin(k)));
+            asked.add(pals[k][1]);
+        }
+        set("friendText", "RedstoneRuby");
+        set("friendWho", Json.obj("name", "RedstoneRuby", "uuid", "33333333333333333333333333333333"));
+        set("friendFace", Skins.faceOf(skin(3)));
+        set("friendState", 2);
+        set("friendsSaid", new String[]{"done", "Added skycrafter_7 to your friends."});
+        set("friendChosen", "22222222222222222222222222222222");
+        app.show(App.FRIENDS);
+        s = screen();
+        T.contains(s, "3 friends");
+        T.contains(s, "BlockBuilder42");
+        T.contains(s, "On your list since 2026-12-03");
+        T.contains(s, "Found");
+        T.contains(s, "Added skycrafter_7 to your friends.");
+        shot(18, "friends-list");
+        set("friendText", "Skycrafterr");
+        set("friendWho", null);
+        set("friendFace", null);
+        set("friendState", 3);
+        set("friendsSaid", null);
+        set("friendChosen", null);
+        app.show(App.FRIENDS);
+        T.contains(screen(), "No Java account has this name");
+        shot(19, "friends-no-such-account");
         System.out.println("      screenshots: " + OUT.toAbsolutePath());
     }
 
@@ -357,7 +393,9 @@ public class ShotsTest extends T.Fixture {
         set("chosen", find("My Adventure Pack"));
         set("who", Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
         set("nameState", 2);
-        for (String sc : List.of(App.START, App.HOST_PICK, App.HOST_NAME, App.JOIN_PASTE, App.FIX)) {
+        set("friendState", 2);
+        set("friendWho", Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
+        for (String sc : List.of(App.START, App.HOST_PICK, App.HOST_NAME, App.JOIN_PASTE, App.FIX, App.FRIENDS)) {
             app.show(sc);
             Component card = null;
             for (Component c : app.root().getComponents()) if (c.isVisible()) card = c;

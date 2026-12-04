@@ -123,8 +123,8 @@ def jar_ids(mods_dir):
 
 def loaded(text):
     """Mod ids the log shows loaded: MMVU's reading (FML's Mod List, `mod/<id>` packs) plus every id of a
-    comma-joined pack (`mod/voicechat,voicechat_api`), which that reading stops short of. Essential loads through its
-    own loader, so it shows only as the `mod/essential` pack, never in FML's Mod List."""
+    comma-joined pack (`mod/voicechat,voicechat_api`), which that reading stops short of. (Essential, in the bundles up
+    to 2026-12-02.2, loaded through its own loader and showed only as the `mod/essential` pack.)"""
     out = set(RI.loaded_mods(text))
     for m in re.finditer(r"Reloading ResourceManager: (.*)", text):
         for grp in re.findall(r"\bmod/([a-z0-9_.,-]+)", m.group(1)):
@@ -134,7 +134,7 @@ def loaded(text):
 
 def expected_ids(inv):
     """The mod ids an install of invitation `inv` must load."""
-    ids = ["essential", "voicechat"] + (["moddingfromamod"] if inv["moddy"] else [])
+    ids = ["e4all", "voicechat", "automodpack"] + (["moddingfromamod"] if inv["moddy"] else [])
     return ids + [{"isle": "moddyisle", "arena": "moddyarena"}[w] for w in inv["worlds"]]
 
 

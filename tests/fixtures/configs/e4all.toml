@@ -1,0 +1,4 @@
+# Moddy: Play with Friends keeps these two: Online Mode on (only real Minecraft accounts can join) and no
+# welcome message. e4all adds its other settings when it starts.
+offlineMode = false
+welcomeShown = true

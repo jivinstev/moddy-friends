@@ -35,7 +35,9 @@ public final class Bundle {
     public static final List<String> CHANNELS = List.of("release", "beta");
     public static final List<String> SLOTS = List.of("release", "prerelease", "unknown");
     public static final List<String> SHA_SOURCES = List.of("github-digest", "sha256sums", "computed");
-    public static final List<String> REQUIRED_MODS = List.of("essential", "voicechat");
+    public static final List<String> REQUIRED_MODS = List.of("voicechat");
+    /** One of them, enabled: Essential in the bundles up to 2026-12-02.2 (F2), e4all after (F13). */
+    public static final List<String> TRANSPORTS = List.of("essential", "e4all");
     static final Pattern JAR_NAME = Pattern.compile("[\\w.+-]+\\.jar", Pattern.UNICODE_CHARACTER_CLASS);
     static final Pattern REASON = Pattern.compile("[A-Za-z0-9 .,;:()'+-]{3,120}");
 
@@ -99,13 +101,27 @@ public final class Bundle {
             need(mods.containsKey(k) && m != null && Boolean.TRUE.equals(m.getOrDefault("enabled", true)), "mods." + k,
                     "missing or disabled");
         }
+        int transports = 0;
+        for (String k : TRANSPORTS) {
+            Map<String, Object> m = Json.map(mods.get(k));
+            if (m != null && Boolean.TRUE.equals(m.getOrDefault("enabled", true))) transports++;
+        }
+        need(transports == 1, "mods", "not exactly one transport (essential or e4all)");
         for (Map.Entry<String, Object> e : mods.entrySet()) {
             String k = e.getKey();
             Map<String, Object> m = Json.map(e.getValue());
             need(k.matches("[a-z0-9_]+") && m != null, "mods." + k, "bad entry");
-            need(m.get("modrinth") instanceof String && m.get("name") instanceof String, "mods." + k, "no name or slug");
+            need(m.get("name") instanceof String, "mods." + k, "no name");
+            need((m.get("modrinth") instanceof String) != m.containsKey("github"), "mods." + k,
+                    "not one provider (modrinth or github)");
+            need(FRIENDS_REPO.equals(m.getOrDefault("github", FRIENDS_REPO)), "mods." + k,
+                    "github is not this installer's repository");
             Object en = m.getOrDefault("enabled", true);
             need(Boolean.TRUE.equals(en) || Boolean.FALSE.equals(en), "mods." + k, "enabled is not true/false");
+            need(!m.containsKey("github") || Boolean.FALSE.equals(m.get("enabled")), "mods." + k,
+                    "a mod from GitHub releases is not installable by this installer yet (a newer installer?)");
+            for (String f : List.of("why", "version"))
+                need(!m.containsKey(f) || m.get(f) instanceof String, "mods." + k, f + " is not text");
         }
         Map<String, Object> vs = Json.map(b.get("versions"));
         need(vs != null && !vs.isEmpty(), "versions", "empty");

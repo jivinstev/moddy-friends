@@ -5,15 +5,20 @@ and uninstall touch only that.
      "host": {"name", "uuid"}, "moddy": version | null, "worlds": [...], "mods": [Modrinth version id, ...],
      "profile": launcher profile id | null,
      "files": [{"key", "name", "path": "mods/<name>", "url", "size", "sha256", "sha512"?, "ours": bool}],
-     "replaced": [{"name", "sha256", "modids"}]}
+     "replaced": [{"name", "sha256", "modids"}],
+     "config": [{"path", "kind", "created", "sha256"}]}
+
+`config` (a host's, since the move to e4all): the settings files it wrote or changed (moddy_friends/configs.py). A state
+file written before it has none.
 
 `replaced` lists the jars this installer moved from mods/ to mods-replaced/ (another copy of a mod it installs), so
 that uninstall can put them back. A state file written before it existed has no `replaced` key: uninstall then says it
 has no record, and puts nothing back.
 
-`mods` (F12): the host's other mods its invitation shares (host), or the invitation's list (guest); a state file written
-before it has none. A guest's shared mods are in `files` with the key `mod-<version id>`, so repair and uninstall cover
-them like any other file. `mod_notes` ({version id: "listed for 1.21.6"}) marks a shared mod whose Modrinth listing
+`mods` (F12, retired): the host's other mods an older installer's invitation shared (host), or that invitation's list
+(guest). This installer no longer writes it (AutoModpack brings the host's mods now, F17), but still reads it. A
+guest's shared mods are in `files` with the key `mod-<version id>`, so repair and uninstall cover them like any other
+file. `mod_notes` ({version id: "listed for 1.21.6"}) marks a shared mod whose Modrinth listing
 does not name this Minecraft: it is shared all the same, because the host runs that exact file here.
 
 `ours: false` marks a file that was already there, byte for byte, before this installer ran (the host's own copy of
@@ -21,7 +26,7 @@ a pinned jar): repair keeps it in place, uninstall leaves it.
 """
 import json, os, pathlib, re
 
-from . import bundle as B
+from . import bundle as B, configs as C
 
 NAME = ".moddy-friends.json"
 SCHEMA = 1
@@ -58,6 +63,13 @@ def read(game_dir):
                     and r["name"] not in (".jar",) and isinstance(r.get("sha256"), str)
                     and B.HEX["sha256"].fullmatch(r["sha256"])):
                 raise BadState(f"{p}: a replaced-jar entry is not one this installer writes ({str(r)[:120]})")
+    cfg = s.get("config")
+    if cfg is not None:
+        if not isinstance(cfg, list):
+            raise BadState(f"{p}: `config` is not a list")
+        for c in cfg:
+            if not C.check_entry(c):
+                raise BadState(f"{p}: a settings entry is not one this installer writes ({str(c)[:120]})")
     return s
 
 

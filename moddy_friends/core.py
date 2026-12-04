@@ -1,19 +1,23 @@
 """host, join, repair and uninstall.
 
 Writes only: jars named by the bundle into an instance's mods/ (a jar of the same mod id moved to mods-replaced/, as
-the vendored player-install does), the state file next to mods/, and -- for a guest -- NeoForge, Minecraft's own
-files, the Launcher's Java and one new launcher profile with its own game folder (all through the vendored
-player-install). Never launches the game, never handles an account token, never touches a launcher's database.
+the vendored player-install does), the state file next to mods/, for a host two settings files (configs.py: e4all's
+Online Mode, AutoModpack's pack), and -- for a guest -- NeoForge, Minecraft's own files, the Launcher's Java and one new
+launcher profile with its own game folder (all through the vendored player-install). The host's other mods and settings
+reach a friend through AutoModpack when they join (F17), not through this installer. Never launches the game, never
+handles an account token, never touches a launcher's database.
 """
 import hashlib, os, pathlib, re
 
-from . import bundle as B, instances as I, invite as V, modrinth as M, state as S
+from . import bundle as B, configs as C, friendlist as FL, instances as I, invite as V, state as S
 from .mmvu import FM, IP, PI, RI
 
 Refuse = PI.Refuse
 MODDY_JAR = re.compile(r"moddingfromamod-([0-9]+\.[0-9]+\.[0-9]+)\+mc([0-9.]+)\.jar")
 REMOVED = "mods-removed-moddy-friends"
 REPLACED = "mods-replaced"         # where the vendored place() moves a jar of the same mod id (install-port's name)
+AUTOMODPACK_LINE = ("{host}'s other mods and settings come from {host}'s game when you first join (AutoModpack); they stay "
+                    "in this profile, never in your own games.")
 FAMILY = ("On a player's Microsoft account in a family group, a guardian must allow multiplayer once, in Microsoft "
           "Family Safety (family.microsoft.com: the player's Xbox settings, \"You can join multiplayer games\").")
 
@@ -56,40 +60,30 @@ def fetch_checked(net, spec):
     data = net.get(spec["url"])
     got = hashlib.new(spec["algo"], data).hexdigest()
     if got != spec["hash"]:
-        pin = "the one Modrinth gives" if spec.get("optional") else "the bundle's pin"
-        raise Refuse(f"{spec['name']}: its {spec['algo']} does not match {pin} -- nothing was written")
+        raise Refuse(f"{spec['name']}: its {spec['algo']} does not match the bundle's pin -- nothing was written")
     return data
 
 
 def install_files(game_dir, specs, net, log=print, prev=None):
     """Every jar of `specs` into <game_dir>/mods: all downloaded and checked first, then placed by the vendored
     player-install `place` (a jar already there byte for byte is left alone; a jar with one of the same mod ids is
-    moved to mods-replaced/). A spec marked `optional` (one of the host's other mods, F12) that cannot be downloaded,
-    checked or read is skipped with a line, never the whole install. -> (the state file's `files`, the jars moved to
-    mods-replaced/: `replaced`)."""
+    moved to mods-replaced/). -> (the state file's `files`, the jars moved to mods-replaced/: `replaced`)."""
     mods = pathlib.Path(game_dir) / "mods"
     was_ours = {f["name"] for f in (prev or {}).get("files", []) if f.get("ours", True)}
     data, jars, files = {}, [], []
     for s in specs:
         dest = mods / s["name"]
         present = dest.is_file() and RI.sha_file(dest, s["algo"]) == s["hash"]
+        if present:
+            blob = dest.read_bytes()
+        else:
+            log(f"  downloading {s['name']}")
+            blob = fetch_checked(net, s)
+        sha256 = hashlib.sha256(blob).hexdigest()
         try:
-            if present:
-                blob = dest.read_bytes()
-            else:
-                log(f"  downloading {s['name']}")
-                blob = fetch_checked(net, s)
-            sha256 = hashlib.sha256(blob).hexdigest()
-            try:
-                modids = sorted(IP.jar_modids(blob))
-            except Exception:
-                raise Refuse(f"{s['name']}: not a readable mod jar -- nothing was written")
-        except (OSError, Refuse) as e:
-            if not s.get("optional"):
-                raise
-            why = str(e).replace(" -- nothing was written", "")
-            log(f"  skipped {s['name']}: {why[len(s['name']) + 2:] if why.startswith(s['name'] + ': ') else why}")
-            continue
+            modids = sorted(IP.jar_modids(blob))
+        except Exception:
+            raise Refuse(f"{s['name']}: not a readable mod jar -- nothing was written")
         data[s["name"]] = blob
         jars.append({"name": s["name"], "sha256": sha256, "modids": modids})
         ours = s.get("ours", (not present) or s["name"] in was_ours)
@@ -214,6 +208,12 @@ def host_name(net, name, ask):
         if ask.yes:
             raise Refuse("--yes needs --name: your Minecraft Java Edition name")
         name = ask._read("Your Minecraft Java Edition name: ").strip()
+    return java_account(net, name, "your")
+
+
+def java_account(net, name, whose):
+    """{"name" (as Mojang spells it), "uuid"} of the Java account `name`, checked with Mojang; `whose` ("your",
+    "their") is whose in-game name the refusal says it is."""
     if not V.NAME_RE.fullmatch(name or ""):
         raise Refuse(f"{name!r} is not a Java Edition name (3-16 letters, digits or _)")
     try:
@@ -221,27 +221,11 @@ def host_name(net, name, ask):
     except (OSError, ValueError) as e:
         raise Refuse(f"Mojang's name lookup could not be reached ({e}); check your connection and run this again")
     if prof is None:
-        raise Refuse(f"there is no Java Edition account named {name!r}: check the spelling (it is your in-game name)")
+        raise Refuse(f"there is no Java Edition account named {name!r}: check the spelling (it is {whose} in-game name)")
     uid, canon = str(prof.get("id", "")).lower().replace("-", ""), prof.get("name")
     if not (V.UUID_RE.fullmatch(uid) and V.NAME_RE.fullmatch(canon or "")):
         raise Refuse("Mojang's answer for that name was not a Java account")
     return {"name": canon, "uuid": uid}
-
-
-def share_mods(game, net, mc, b, specs, installed=None):
-    """The host's other mods (F12): M.snapshot of `game`'s mods/ less ours. `installed`: the state's files after an
-    install (their jars' mod ids are excluded too); before one (a dry run), only the names `specs` will use and Moddy's
-    own mod id are known."""
-    mods = pathlib.Path(game) / "mods"
-    names = {s["name"] for s in specs}
-    modids = {"moddingfromamod"}
-    for f in installed or []:
-        names.add(f["name"])
-        try:
-            modids |= set(IP.jar_modids((mods / f["name"]).read_bytes()))
-        except Exception:
-            pass
-    return M.snapshot(mods, net, mc, names, modids, M.bundle_projects(b, mc))
 
 
 def host(a, net, ask, log=print, roots=None, bundle_dir=None):
@@ -284,17 +268,13 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     for s in specs:
         log(f"  {s['name']}")
     log(f"  into {game / 'mods'} (other jars stay; an older copy of one of these is moved to mods-replaced/)")
-    log("  then your other mods are looked up on Modrinth, so your friends get them too")
+    log(f"  and the settings {C.E4ALL} (Online Mode on) and {C.AMP} (what AutoModpack sends your friends)")
     if inst["neoforge"] != v["neoforge"]:
         log(f"  your instance runs NeoForge {inst['neoforge']}; your friends get {v['neoforge']} (the bundle's). If the "
             "game refuses to start, update NeoForge in your launcher to that version.")
     inv = {"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds}
+    code = V.encode(inv)
     if a.dry_run:
-        shared = share_mods(game, net, mc, b, specs)
-        code = V.encode({**inv, "mods": [c["id"] for c in shared["shared"]]})
-        log("")
-        for line in M.host_lines(shared, mc):
-            log(line)
         log("")
         log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):")
         log(f"  {V.link(code)}")
@@ -305,27 +285,37 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     files, replaced = install_files(game, specs, net, log, prev)
     stale = [f for f in (prev or {}).get("files", []) if f.get("ours", True) and f["name"] not in {x["name"] for x in files}]
     move_out(game, stale, log)
-    shared = share_mods(game, net, mc, b, specs, files)
-    mods = [c["id"] for c in shared["shared"]]
-    code = V.encode({**inv, "mods": mods})
+    config = C.apply_host(game, log, prev)
     S.write(game, {"role": "host", "bundle": b["id"], "mc": mc, "neoforge": v["neoforge"], "host": who,
-                   "moddy": moddy, "worlds": worlds, "mods": mods,
-                   "mod_notes": {c["id"]: c["note"] for c in shared["shared"] if c.get("note")},
-                   "profile": inst.get("profile"), "files": files,
-                   "replaced": merge_replaced(prev, replaced)})
-    log("")
-    for line in M.host_lines(shared, mc):
-        log(line)
+                   "moddy": moddy, "worlds": worlds, "profile": inst.get("profile"), "files": files,
+                   "replaced": merge_replaced(prev, replaced), "config": config})
     log("")
     log("Done. Your invitation link:")
     log(f"  {V.link(code)}")
-    log("Send it to your friends: the page tells them how to install. Next steps for you:")
-    log(f"  1. Open your launcher and play \"{inst['name']}\".")
-    log("  2. In Essential (its menu on the title screen), add each friend by their Java name.")
-    log("  3. Open a world, choose Host/Invite in Essential's menu, and invite your friends.")
+    for line in host_next(inst["name"]):
+        log(line)
     if not moddy and not a.no_moddy:
         log("  (Moddy is not in this invitation; see the note above.)")
     return 0
+
+
+def host_next(name):
+    """What the host does after `host`."""
+    return ["Send it to your friends: the page tells them how to install. Next steps for you:",
+            "  1. Add each friend to your friends list by their Java name: friends add NAME (or Friends in the window).",
+            f"  2. Open your launcher, play \"{name}\", open a world and choose Open to LAN.",
+            "  3. Send your friends the address e4all puts in the chat: they join with it (Multiplayer, Direct Connection).",
+            "     When a friend first joins, AutoModpack gives them the rest of your mods and settings."]
+
+
+def guest_next(profile, hn):
+    """What a friend does after `join`."""
+    return ["Done. Next:",
+            f"  1. Open the Minecraft Launcher, pick the profile \"{profile}\" and press Play (sign in if asked).",
+            f"  2. Ask {hn} to add your Java name to their friends list, and for the address of their game.",
+            "  3. Choose Multiplayer, then Direct Connection, and paste the address. The first time, AutoModpack fetches",
+            f"     {hn}'s other mods and settings and restarts the game once.",
+            "  " + FAMILY]
 
 
 # ── join ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -358,23 +348,13 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
         raise Refuse(f"{d} belongs to another invitation -- refusing to touch it")
     specs = file_specs(b, inv["mc"], inv["moddy"], inv["worlds"])
     hn = inv["host"]["name"]
-    extra = M.resolve(inv.get("mods") or [], net, inv["mc"], b, {s["name"] for s in specs}, prev, hn)
-    specs += extra["specs"]
     log("")
     log(f"Invitation from {hn}: Minecraft {inv['mc']}, NeoForge {inv['neo']}, bundle {b['id']}"
         + (" (already installed: this run repairs it)" if prev else ""))
     for s in specs:
         log(f"  {s['name']}")
     log(f"  into a new launcher profile \"{target['name']}\", game folder {d}")
-    if inv.get("mods"):
-        n = len(extra["specs"])
-        log(f"{hn}'s other mods: {n} of {len(inv['mods'])} from Modrinth" + (":" if n else "."))
-        for s in extra["specs"]:
-            log(f"  + {M.with_note(s['title'], s.get('note'))}")
-    for line in extra["skipped"]:
-        log(f"NOTE: {line}")
-    for line in extra["deps"]:
-        log(f"NOTE: {line}")
+    log(f"  {AUTOMODPACK_LINE.format(host=hn)}")
     if inv["moddy"] is None:
         log("NOTE: " + no_moddy_line(inv["mc"]) if not (b["versions"][inv["mc"]].get("moddy") or {}).get("release")
             else f"NOTE: {hn} plays without Moddy, so this install has none.")
@@ -392,16 +372,11 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
     move_out(d, stale, log)
     PI.add_profile(mcdir, target, vid, inv["mc"], False, log)
     S.write(d, {"role": "guest", "bundle": b["id"], "mc": inv["mc"], "neoforge": inv["neo"], "host": inv["host"],
-                "moddy": inv["moddy"], "worlds": inv["worlds"], "mods": inv.get("mods") or [],
-                "mod_notes": {s["key"][len(M.KEY):]: s["note"] for s in extra["specs"] if s.get("note")},
-                "profile": target["profile"], "files": files,
+                "moddy": inv["moddy"], "worlds": inv["worlds"], "profile": target["profile"], "files": files,
                 "replaced": merge_replaced(prev, replaced)})
     log("")
-    log("Done. Next:")
-    log(f"  1. Open the Minecraft Launcher, pick the profile \"{target['name']}\" and press Play (sign in if asked).")
-    log(f"  2. In Essential (its menu on the title screen), accept {hn}'s friend request, or add {hn}.")
-    log(f"  3. When {hn} invites you, join from Essential's invite.")
-    log("  " + FAMILY)
+    for line in guest_next(target["name"], hn):
+        log(line)
     return 0
 
 
@@ -438,16 +413,19 @@ def repair(a, net, ask, log=print, roots=None):
         raise Refuse(str(e))
     todo = [s for s in specs_from_state(st)
             if not ((d / "mods" / s["name"]).is_file() and RI.sha_file(d / "mods" / s["name"], s["algo"]) == s["hash"])]
-    if not todo:
+    cfg = C.to_fix(d, st)
+    if not todo and not cfg:
         log(f"{d}: every file is in place; nothing to do.")
         return 0
-    log(f"{d}: {len(todo)} file(s) missing or changed: {', '.join(s['name'] for s in todo)}")
+    log(f"{d}: {len(todo) + len(cfg)} file(s) missing or changed: {', '.join([s['name'] for s in todo] + cfg)}")
     if a.dry_run:
         log("--dry-run: nothing was written.")
         return 0
-    _files, replaced = install_files(d, todo, net, log, st)
-    if replaced:
-        S.write(d, {**st, "replaced": merge_replaced(st, replaced)})
+    if todo:
+        _files, replaced = install_files(d, todo, net, log, st)
+        if replaced:
+            S.write(d, {**st, "replaced": merge_replaced(st, replaced)})
+    C.repair(d, st, log)
     log("Repaired.")
     return 0
 
@@ -505,9 +483,50 @@ def uninstall(a, net, ask, log=print, roots=None):
         raise Refuse("stopped: nothing was changed")
     move_out(d, ours, log)
     restore_replaced(d, rec or [], log)
+    C.uninstall(d, st, log)
     S.path(d).unlink()
     if st.get("role") == "guest" and st.get("profile"):
         log(f"The launcher profile stays: delete \"Play with {(st.get('host') or {}).get('name')}\" in the Minecraft Launcher if you no longer want it "
             f"(its game folder, with any worlds, is {d}).")
     log("Uninstalled.")
     return 0
+
+
+# ── the friends list ───────────────────────────────────────────────────────────────────────────────────────────────
+def friends_cmd(a, net, log=print, friends_file=None):
+    """friends list | add NAME | remove NAME-OR-UUID (friendlist.py). `friends_file`: the file (default: this computer
+    user's, FL.default_path())."""
+    path = pathlib.Path(friends_file) if friends_file else FL.default_path()
+    try:
+        if a.action == "list":
+            if a.who is not None:
+                raise Refuse(f"friends list takes no name (got {a.who!r})")
+            for line in friends_lines(FL.read(path), path):
+                log(line)
+            return 0
+        if a.who is None:
+            raise Refuse(f"friends {a.action} needs a friend's Java name: friends {a.action} NAME")
+        if a.action == "add":
+            who = java_account(net, a.who.strip(), "their")
+            got, old = FL.add(path, who["uuid"], who["name"])
+            log({"added": f"Added {who['name']} to your friends.",
+                 "already": f"{who['name']} is already on your friends list.",
+                 "renamed": f"{who['name']} is already on your friends list (as {old}): the name is updated."}[got])
+            return 0
+        e = FL.remove(path, a.who)
+        if e is None:
+            raise Refuse(f"{a.who.strip()!r} is not on your friends list")
+        log(f"Removed {e['name']} from your friends.")
+        return 0
+    except FL.BadFriends as e:
+        raise Refuse(str(e))
+
+
+def friends_lines(doc, path):
+    """`friends list`'s words."""
+    fl = FL.ordered(doc)
+    if not fl:
+        return ["Your friends list is empty: add a friend by their Java name with: friends add NAME",
+                f"(kept in {path})"]
+    return ([f"Your friends ({len(fl)}): only they can join the games you host."]
+            + [f"  {e['name']}  {e['uuid']}" for e in fl] + [f"(kept in {path})"])

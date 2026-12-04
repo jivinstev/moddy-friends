@@ -255,6 +255,13 @@ public final class Json {
         return b.toString();
     }
 
+    /** {@code json.dumps(v, sort_keys=True)}: one line, Python's default separators (", " and ": "), ASCII only. */
+    public static String oneLine(Object v) {
+        StringBuilder b = new StringBuilder();
+        write(b, v, -2, false, true, true);
+        return b.toString();
+    }
+
     @SuppressWarnings("unchecked")
     private static void write(StringBuilder b, Object v, int indent, boolean pretty, boolean sort, boolean ascii) {
         if (v == null) b.append("null");
@@ -272,12 +279,12 @@ public final class Json {
             b.append('{');
             boolean first = true;
             for (Map.Entry<String, Object> e : mm.entrySet()) {
-                if (!first) b.append(',');
+                if (!first) b.append(indent == -2 ? ", " : ",");
                 if (pretty) newline(b, indent + 1);
                 first = false;
                 quote(b, e.getKey(), ascii);
-                b.append(pretty ? ": " : ":");
-                write(b, e.getValue(), indent + 1, pretty, sort, ascii);
+                b.append(pretty || indent == -2 ? ": " : ":");
+                write(b, e.getValue(), pretty ? indent + 1 : indent, pretty, sort, ascii);
             }
             if (pretty) newline(b, indent);
             b.append('}');
@@ -290,10 +297,10 @@ public final class Json {
             b.append('[');
             boolean first = true;
             for (Object o : l) {
-                if (!first) b.append(',');
+                if (!first) b.append(indent == -2 ? ", " : ",");
                 if (pretty) newline(b, indent + 1);
                 first = false;
-                write(b, o, indent + 1, pretty, sort, ascii);
+                write(b, o, pretty ? indent + 1 : indent, pretty, sort, ascii);
             }
             if (pretty) newline(b, indent);
             b.append(']');

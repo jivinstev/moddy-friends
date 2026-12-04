@@ -51,15 +51,15 @@ public class MiscTest extends Case {
         Core.Args a = Cli.parse(new String[]{"host", "--instance", d.toString(), "--name", "exampleplayer", "--yes"}, new HashMap<>());
         Cli.dispatch(a, w, new Ask(true, log::add, null), log::add, c);
         long downloads = w.calls.stream().filter(x -> x.startsWith("https://")).count();
-        T.eq(3L, downloads);
-        T.eq(3, Case.names(c.cache).size());
+        T.eq(4L, downloads);
+        T.eq(4, Case.names(c.cache).size());
         Path e = World.curseforge(cf, "Second", "1.21.8", "21.8.57");
         Path tampered = c.cache.resolve(Case.names(c.cache).get(0));
         Files.writeString(tampered, "not what its name says");
         a = Cli.parse(new String[]{"host", "--instance", e.toString(), "--name", "exampleplayer", "--yes"}, new HashMap<>());
         log.clear();
         Cli.dispatch(a, w, new Ask(true, log::add, null), log::add, c);
-        T.eq(4L, w.calls.stream().filter(x -> x.startsWith("https://")).count());     // only the tampered one again
+        T.eq(5L, w.calls.stream().filter(x -> x.startsWith("https://")).count());     // only the tampered one again
         T.contains(out(), "from the download cache");
         for (Object fo : Json.list(State.read(e).get("files"))) {
             Map<String, Object> f = Json.map(fo);

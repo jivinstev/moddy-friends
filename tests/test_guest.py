@@ -28,8 +28,8 @@ class Guest(helpers.Case):
         self.assertEqual(self.join(self.code(worlds=["isle"])), 0)
         d = self.dir()
         names = sorted(p.name for p in (d / "mods").iterdir())
-        self.assertEqual(names, ["essential-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "moddyisle-0.1.7+mc1.21.8.jar",
-                                 "voicechat-1.21.8.jar"])
+        self.assertEqual(names, ["automodpack-1.21.8.jar", "e4all-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar",
+                                 "moddyisle-0.1.7+mc1.21.8.jar", "voicechat-1.21.8.jar"])
         self.assertEqual(self.game_calls, [(str(self.mc), "1.21.8", "21.8.57", False)])
         lp = json.loads(self.lp.read_text(encoding="utf-8"))
         p = lp["profiles"]["moddy-friends-exampleplayer-1.21.8"]
@@ -41,7 +41,12 @@ class Guest(helpers.Case):
         self.assertEqual((st["role"], st["host"]["uuid"], st["moddy"], st["worlds"]), ("guest", UUID, "1.0.9", ["isle"]))
         out = self.out()
         self.assertIn("pick the profile \"Play with ExamplePlayer\"", out)
-        self.assertIn("accept ExamplePlayer's friend request", out)
+        self.assertIn("Ask ExamplePlayer to add your Java name to their friends list", out)
+        self.assertIn("Direct Connection", out)
+        self.assertIn("ExamplePlayer's other mods and settings come from ExamplePlayer's game when you first join "
+                      "(AutoModpack); they stay in this profile, never in your own games.", out)
+        self.assertNotIn("Essential", out)
+        self.assertNotIn("mods", st)
         self.assertIn("a guardian must allow multiplayer", out)
         self.assertIn("On a player's Microsoft account", out)
         self.assertNotRegex(out, r"\b(child|parent)")
@@ -97,7 +102,7 @@ class Guest(helpers.Case):
         theirs = d / "mods" / "their-mod.jar"
         theirs.write_bytes(helpers.jar("theirs"))
         (d / "mods" / "moddingfromamod-1.0.9+mc1.21.8.jar").write_bytes(b"broken")
-        (d / "mods" / "essential-1.21.8.jar").unlink()
+        (d / "mods" / "e4all-1.21.8.jar").unlink()
         self.log.clear()
         self.assertEqual(self.run_cli(["repair", "--instance", str(d), "--yes"]), 0)
         st = S.read(d)
@@ -113,9 +118,9 @@ class Guest(helpers.Case):
 
     def test_repair_finds_the_install_by_itself(self):
         self.join(self.code())
-        (self.dir() / "mods" / "essential-1.21.8.jar").unlink()
+        (self.dir() / "mods" / "e4all-1.21.8.jar").unlink()
         self.assertEqual(self.run_cli(["repair", "--minecraft-dir", str(self.mc), "--yes"], roots=[]), 0)
-        self.assertTrue((self.dir() / "mods" / "essential-1.21.8.jar").is_file())
+        self.assertTrue((self.dir() / "mods" / "e4all-1.21.8.jar").is_file())
 
     def test_uninstall_leaves_worlds_and_others_files(self):
         self.join(self.code())
@@ -127,7 +132,8 @@ class Guest(helpers.Case):
         self.assertEqual(self.run_cli(["uninstall", "--instance", str(d), "--yes"]), 0)
         self.assertEqual(sorted(p.name for p in (d / "mods").iterdir()), ["their-mod.jar"])
         self.assertEqual(sorted(p.name for p in (d / core.REMOVED).iterdir()),
-                         ["essential-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar", "voicechat-1.21.8.jar"])
+                         ["automodpack-1.21.8.jar", "e4all-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar",
+                          "voicechat-1.21.8.jar"])
         self.assertEqual((d / "saves" / "Our World" / "level.dat").read_bytes(), b"world")
         self.assertTrue((d / "options.txt").is_file())
         self.assertFalse(S.path(d).exists())
@@ -163,11 +169,22 @@ class Guest(helpers.Case):
         self.assertIsNone(S.read(self.dir()))
 
     def test_a_join_for_an_unsupported_version_gives_the_reason(self):
-        with self.assertRaisesRegex(core.Refuse, "invitation refused: Minecraft 1.21.10 is not supported: "
-                                                 "no Essential build for NeoForge 1.21.10"):
-            self.join(self.code(mc="1.21.10", neo="21.10.64", moddy=None))
+        with self.assertRaisesRegex(core.Refuse, "invitation refused: Minecraft 1.21.9 is not supported: "
+                                                 "no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9"):
+            self.join(self.code(mc="1.21.9", neo="21.9.16", moddy=None))
         self.assertEqual(self.game_calls, [])
-        self.assertFalse(self.dir("1.21.10").exists())
+        self.assertFalse(self.dir("1.21.9").exists())
+
+    def test_an_older_link_with_the_hosts_mods_installs_only_the_bundle(self):
+        """A v2 link (F12) still reads; its mod list is not installed: AutoModpack brings the host's mods now."""
+        code = self.code(mods=["AANobbMI", "hmsBwSPX"])
+        self.assertEqual(helpers.V.decode(code)["v"], 2)
+        self.assertEqual(self.join(code), 0)
+        self.assertEqual(sorted(p.name for p in (self.dir() / "mods").iterdir()),
+                         ["automodpack-1.21.8.jar", "e4all-1.21.8.jar", "moddingfromamod-1.0.9+mc1.21.8.jar",
+                          "voicechat-1.21.8.jar"])
+        self.assertFalse([c for c in self.w.calls if "modrinth.com/v2" in c or c.startswith("modrinth:")])
+        self.assertIn("come from ExamplePlayer's game when you first join (AutoModpack)", self.out())
 
     def test_invite_decode_prints_it(self):
         self.assertEqual(self.run_cli(["invite", "--decode", self.code()]), 0)

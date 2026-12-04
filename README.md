@@ -6,32 +6,41 @@ Goal: make playing modded Minecraft Java Edition (NeoForge) with friends close t
 their own instance, shares an invitation link, and each friend gets a matching, isolated instance with the same mods,
 plus voice chat, without port forwarding.
 
-It does not build a launcher, a relay, a voice system, a friends list or a background service. Transport, friends,
-invites and voice come from [Essential](https://modrinth.com/mod/essential) and
-[Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), downloaded from Modrinth at install time and never
-bundled here. Moddy (the wish watch) is added by default, from its GitHub releases. The installer never starts the
-game, never handles an account token and runs nothing in the background.
+It does not build a launcher, a relay, a voice system or a background service. The connection comes from
+[e4all](https://modrinth.com/mod/e4all) (Open to LAN reachable by friends over the internet), voice from
+[Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), and the host's other mods and settings reach the
+friends through [AutoModpack](https://modrinth.com/mod/automodpack), all downloaded from Modrinth at install time and
+never bundled here (`docs/DECISIONS.md` F13, F17). Who may join is the host's **friends list** (F15), kept by this
+installer and read by Moddy Friends, our own small mod (F16, not released yet). Moddy (the wish watch) is added by
+default, from its GitHub releases. The installer never starts the game, never handles an account token and runs
+nothing in the background.
 
 ## What it does
 
 - **The host** runs `host`: it finds the host's NeoForge instances (the official Minecraft Launcher, Prism/MultiMC,
   the Modrinth App, CurseForge), adds the pinned mods for that instance's Minecraft version to its `mods/` folder
-  (other mods stay; an older copy of one of these mods is moved to `mods-replaced/`), looks up the host's Java name,
-  and prints an invitation link.
-- **The host's other mods come too** ("Keep your mods", F12): after installing, `host` looks up the instance's other
-  enabled mods on Modrinth by their sha512 (one request; nothing is uploaded) and puts the ones Modrinth has as
-  NeoForge files into the link, by their Modrinth version ids (a file Modrinth lists for another Minecraft version is
-  shared all the same, since the host runs it on this one, and marked "listed for ..."). Server-only mods stay with the
-  host, and a shared mod's required dependency that is not shared is named to the host.
-  A mod Modrinth does not have (a CurseForge-only mod, a homemade one) cannot be shared this way, and `host` lists those
-  by name: the friends add them themselves.
+  (other mods stay; an older copy of one of these mods is moved to `mods-replaced/`), writes two settings files, looks
+  up the host's Java name, and prints an invitation link:
+  - `config/e4all/e4all.toml`: `offlineMode = false` (Online Mode on: only real Minecraft accounts can join, F14) and
+    `welcomeShown = true`. Only those two keys are the installer's; every other line of an existing file stays as it is.
+  - `automodpack/server.conf`, only when the instance has none: AutoModpack's own factory pack with one change,
+    `auto-exclude-server-side-mods: DISABLED`, so every jar in the host's `mods/` (e4all, Simple Voice Chat and Moddy
+    Friends included) reaches the friends. A file already there is the host's and is left alone.
+- **The friends list.** `friends add NAME` (or **Your friends** in the window) adds a friend by their Java name, once
+  Mojang confirms it; only the friends on the list can join the games the host opens (F15). One file per computer user,
+  shared with the game: `%APPDATA%\moddy-friends\friends.json` (Windows),
+  `~/Library/Application Support/moddy-friends/friends.json` (macOS), `$XDG_DATA_HOME/moddy-friends/friends.json`
+  (Linux; default `~/.local/share/moddy-friends/friends.json`). The installer re-reads the file and changes only the
+  entry it adds or removes, writes atomically, and never overwrites a file it cannot read (it says so).
 - **A friend** runs `join <code>`: it makes a new, separate Minecraft Launcher profile "Play with <host>", with its own
-  game folder, the same Minecraft and NeoForge versions and the same mods, the host's other mods included (each from
-  cdn.modrinth.com, checked against Modrinth's sha512; one that is gone or does not fit is skipped with a line, never the
-  whole join). Running it again repairs it. When the host's mods change, the host runs `host` again for a new link and
-  the friend runs `join` with it: what is new is added, and a shared mod no longer listed moves to
-  `mods-removed-moddy-friends/`.
-- Then both open the game, and the host invites the friend in Essential.
+  game folder, the same Minecraft and NeoForge versions, and the mods that connect it to the host: e4all, Simple Voice
+  Chat, AutoModpack, and Moddy and Moddy Worlds when the invitation names them. Running it again repairs it.
+- **The host's other mods come through AutoModpack**, on the friend's first join: it fetches the host's mods and
+  settings into that profile's own game folder and restarts the game once. **AutoModpack never touches the player's own
+  game**: each host gets its own isolated profile (F4), and AutoModpack's changes stay there. When the host's mods
+  change, the friend gets them on the next join, with no new link.
+- Then the host opens a world to LAN, e4all puts an address in the chat, and the friend joins it (Multiplayer, Direct
+  Connection). The address is new every session.
 
 ## Commands
 
@@ -41,20 +50,27 @@ python3 friends.py join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
 python3 friends.py repair [--instance DIR] [--yes] [--dry-run]
 python3 friends.py uninstall [--instance DIR] [--yes] [--dry-run]
 python3 friends.py invite --decode <code or link>
+python3 friends.py friends list | add NAME | remove NAME
 ```
 
 - `host`: asks which instance (or `--instance`), refuses a Minecraft version the bundle does not cover (with the
-  reason, naming the ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs and
-  prints the link. `--dry-run` prints the link it would produce, labelled as a dry run, and writes nothing.
-  `--worlds` adds Moddy Worlds (they need Moddy); `--no-moddy` leaves Moddy out.
+  reason, naming the ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs,
+  writes the two settings files and prints the link. `--dry-run` prints the link it would produce, labelled as a dry
+  run, and writes nothing. `--worlds` adds Moddy Worlds (they need Moddy); `--no-moddy` leaves Moddy out.
 - `join`: checks the invitation strictly (formats v1 and v2, `docs/DECISIONS.md`) and against its bundle before downloading
   anything, installs Minecraft's files, the Launcher's Java and NeoForge (headless, with NeoForge's own installer),
-  the mods, and the profile. Close the Minecraft Launcher first: it rewrites its profiles file.
-- `repair` puts back any file this installer installed that is missing or changed; `uninstall` moves them to
-  `mods-removed-moddy-friends/`, and moves back into `mods/` any jar `host` or `join` had moved to `mods-replaced/`
-  (recorded in the state file; an install recorded before that was kept says it has no record and puts nothing back). Both read `.moddy-friends.json`, the record this installer keeps in each instance, and
-  touch nothing else: not worlds, not settings, not other mods. `uninstall` leaves a guest's launcher profile (delete
-  it in the Launcher if you want).
+  the mods, and the profile. Close the Minecraft Launcher first: it rewrites its profiles file. An older v2 link (one
+  that lists the host's other mods, F12) still reads; those mods now come through AutoModpack instead.
+- `repair` puts back any file this installer installed that is missing or changed, the two e4all keys, and the
+  AutoModpack file it wrote; `uninstall` moves the jars to `mods-removed-moddy-friends/`, moves back into `mods/` any jar
+  `host` or `join` had moved to `mods-replaced/` (recorded in the state file; an install recorded before that was kept
+  says it has no record and puts nothing back), and deletes a settings file it made only when nothing has changed it
+  since. Both read `.moddy-friends.json`, the record this installer keeps in each instance, and touch nothing else: not
+  worlds, not other settings, not other mods. `uninstall` leaves a guest's launcher profile (delete it in the Launcher
+  if you want).
+- `friends`: `list` prints the list and where it is kept; `add NAME` checks the name with Mojang and stores the account
+  id (a friend who changed their name is updated, not added twice); `remove NAME` (or the account id) takes a friend
+  off. At most 200 friends.
 
 A player will normally run it through the one-line bootstrap, which needs no Python (it fetches a pinned portable one
 when there is none) and checks the installer's zip against the sha256 stamped into it:
@@ -95,14 +111,18 @@ Every file can be checked against the release's `SHA256SUMS`.
 ## The Java installer (#2)
 
 **The window.** A player double-clicks `Moddy Friends.cmd` (Windows) or `Moddy Friends.command` (macOS), or runs
-`sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with three choices:
+`sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with four choices:
 
 - **Host a game**: choose your game (unsupported ones are shown with the reason and cannot be picked), then your Java
   name (checked with Mojang, with your face) and Moddy and Moddy Worlds. It installs with progress and Cancel, then
-  gives the invitation link with a Copy button.
+  gives the invitation link with a Copy button and what to do next (add your friends, Open to LAN, send the address).
 - **Join a friend**: paste the link (it is filled in when it is already on the clipboard, or given to the jar as an
   argument), check it (who invited you, what will be installed, about how much to download), then it sets up the
   "Play with ..." profile.
+- **Your friends**: the friends list, with each friend's face. Type a name: it is checked with Mojang as you type
+  (Checking…, Found, No Java account has this name, Mojang's name check could not be reached, 3 to 16 letters, digits
+  or _), and **Add** puts it on the list; choose a friend and press **Remove** to take them off. The same file and the
+  same words as `friends`.
 - **Fix my setup**: puts back missing files, or removes friend play from a game.
 
 The window makes the same decisions as the commands, through the same code. It never starts the game. A focus ring is
@@ -129,14 +149,15 @@ that order; `MODDY_FRIENDS_WHICH_JAVA=1` makes a script print the one it would u
 `java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
 one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
 own libraries only. It has the same commands and flags as `friends.py`, the same rules and the same words, and the two
-are interchangeable: each reads, repairs and uninstalls what the other installed (the state file is byte for byte the
-same).
+are interchangeable: each reads, repairs and uninstalls what the other installed (the state file, the settings files
+and the friends list are byte for byte the same).
 
 ```
 java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
 java -jar moddy-friends.jar join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
 java -jar moddy-friends.jar repair|uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
 java -jar moddy-friends.jar invite --decode <code or link>
+java -jar moddy-friends.jar friends list | add NAME | remove NAME
 java -jar moddy-friends.jar java        the Javas on this machine, in the order the launch scripts try them
 ```
 
@@ -146,10 +167,11 @@ What differs from the Python tool, on purpose:
   or `%LOCALAPPDATA%\moddy-friends\cache`; `MODDY_FRIENDS_CACHE` to move it). A cached file is checked again before
   it is used, and a file is never written anywhere before its hash matches.
 - **Only known hosts are reached**, over HTTPS: GitHub (the API, release downloads and the hosts they redirect to),
-  `cdn.modrinth.com` and `api.modrinth.com` (the host's other mods), Mojang's hosts (`api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net`,
-  `piston-meta`/`piston-data.mojang.com`, `launchermeta`/`launcher.mojang.com`, `resources.download.minecraft.net`,
-  `libraries.minecraft.net`) and `maven.neoforged.net`. Anything else, a redirect included, is refused before a
-  connection is made.
+  `cdn.modrinth.com` (the bundle's mods), Mojang's hosts (`api.mojang.com`, `sessionserver.mojang.com`,
+  `textures.minecraft.net`, `piston-meta`/`piston-data.mojang.com`, `launchermeta`/`launcher.mojang.com`,
+  `resources.download.minecraft.net`, `libraries.minecraft.net`) and `maven.neoforged.net`. Anything else, a redirect
+  included, is refused before a connection is made. (`api.modrinth.com` left the list with F17: nothing looks a mod up
+  on Modrinth any more.)
 - **NeoForge's installer runs on the Java running the installer** (Python runs it on the Launcher's Java, which it
   fetches first). The Launcher's Java is still put where the Launcher keeps it, for the game.
 - **The Modrinth App's `app.db` is read by the installer's own read-only SQLite reader** (`java/src/moddyfriends/Sqlite.java`,
@@ -166,12 +188,11 @@ java java/Build.java test     # the tests only (the cross-tool tests need Python
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-02.2`:
+From bundle `2026-12-04.1`:
 
-- **Supported:** 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3.
-- **Not supported, no Essential build for NeoForge:** 1.21.2, 1.21.6, 1.21.9, 1.21.10, 26.1, 26.1.1.
-- **Not supported, only an older Essential version (1.4.1.1):** 1.21.3, 1.21.5, 1.21.7.
-- **Supported without Moddy** (Moddy has no full release there yet): 1.21.1, 1.21.4.
+- **Supported:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
+- **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
+- **Supported without Moddy** (Moddy has no full release there yet): 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 26.1, 26.1.1.
 
 The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
 instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
@@ -179,25 +200,34 @@ reason.
 
 ## The bundle
 
-`bundles/<date>.<n>.json` pins, for every supported Minecraft version, the exact Essential and Simple Voice Chat files
-(Modrinth version id, file, size, sha512), the NeoForge version, Moddy's newest full release and newest pre-release
-(sha256), and Moddy Worlds. `python3 tools/pin-bundle.py` writes a new one, resolving the supported versions from
-Modrinth (F9); it writes nothing when nothing changed. An invitation names its bundle, so a friend installs exactly
-what the host has. Every candidate version it leaves out is recorded with its reason (`unsupported`), and `summary`
-groups them for the website. AutoModpack has a reserved, disabled slot (F3: not in V1).
+`bundles/<date>.<n>.json` pins, for every supported Minecraft version, the exact e4all, Simple Voice Chat and
+AutoModpack files (Modrinth version id, file, size, sha512), the NeoForge version, Moddy's newest full release and newest
+pre-release (sha256), and Moddy Worlds. `python3 tools/pin-bundle.py` writes a new one, resolving the supported versions
+from Modrinth (F9): a version is supported when all three have a NeoForge build for it (a `release`, else a `beta`;
+e4all's Android builds are skipped). AutoModpack is pinned to one version, 5.0.0-rc.7 (F17: the one tested through
+e4all, and a beta), recorded with its reason in the bundle's `mods`. The tool writes nothing when nothing changed. An
+invitation names its bundle, so a friend installs exactly what the host has. Every candidate version it leaves out is
+recorded with its reason (`unsupported`), and `summary` groups them for the website. `moddyfriends` (Moddy Friends, F16)
+has a slot, disabled with its reason until it has a release in this repository's releases.
 
-The pins in `bundles/2026-12-02.2.json` (the `2026-12-02.1` file stays, so invitations naming it still work; `.2`
-adds `unsupported` and `summary`, and Moddy's newest pre-release for 1.21.8 moved to 1.0.17):
+The pins in `bundles/2026-12-04.1.json` (the `2026-12-02.*` files stay, so invitations naming them still work; they pin
+Essential, which this installer no longer installs as the transport):
 
-| Minecraft | NeoForge | Essential | Simple Voice Chat | Moddy (full release) | Moddy Worlds |
+| Minecraft | NeoForge | e4all | Simple Voice Chat | AutoModpack | Moddy (full release) |
 |---|---|---|---|---|---|
-| 1.21.1 | 21.1.268 | 1.5.2 (release) | 2.6.22 (release) | none: the installer says Moddy is not available | none |
-| 1.21.4 | 21.4.161 | 1.5.2 (release) | 2.6.22 (release) | none | none |
-| 1.21.8 | 21.8.57 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.7, arena 0.1.8 |
-| 1.21.11 | 21.11.45 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
-| 26.1.2 | 26.1.2.130 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
-| 26.2 | 26.2.0.95 | 1.5.2 (release) | 2.6.22 (release) | 1.0.9 | isle 0.1.6, arena 0.1.6 |
-| 26.3 | 26.3.0.117 | 1.5.2 (release) | 2.6.27 (beta) | 1.0.9 | arena 0.1.6 |
+| 1.21.1 | 21.1.268 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | none: the installer says Moddy is not available |
+| 1.21.4 | 21.4.161 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | none |
+| 1.21.5 | 21.5.101 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | none |
+| 1.21.6 | 21.6.20-beta | 2.5.5 (release) | 2.5.32 (beta) | 5.0.0-rc.7 (beta) | none |
+| 1.21.7 | 21.7.25-beta | 2.5.5 (release) | 2.5.34 (release) | 5.0.0-rc.7 (beta) | none |
+| 1.21.8 | 21.8.57 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | 1.0.9 |
+| 1.21.10 | 21.10.64 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | 1.0.9 |
+| 1.21.11 | 21.11.45 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | 1.0.9 |
+| 26.1 | 26.1.0.19-beta | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | none |
+| 26.1.1 | 26.1.1.15-beta | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | none |
+| 26.1.2 | 26.1.2.130 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | 1.0.9 |
+| 26.2 | 26.2.0.95 | 2.5.5 (release) | 2.6.22 (release) | 5.0.0-rc.7 (beta) | 1.0.9 |
+| 26.3 | 26.3.0.117 | 2.5.5 (release) | 2.6.27 (beta) | 5.0.0-rc.7 (beta) | 1.0.9 |
 
 The pin tool needs no GitHub API: when the API does not answer, it lists tags with `git ls-remote`, reads files at a
 tag with a shallow git fetch, reads full/pre-release from the release page, and hashes the downloaded jar itself
@@ -206,10 +236,14 @@ guessed.
 
 ## Known gaps
 
-- **Mods only on CurseForge are not shared** (F12): finding a jar on CurseForge needs an API key players do not have,
-  and there is no server to send one through. `host` names those mods, and the friends add them by hand.
-- **The website's join page reads v1 codes of up to 1024 characters**; a v2 code (a host with other mods) is longer and
-  carries `mods`. Until the page is updated, a v2 link opened there needs the installer itself (`join <link>`).
+- **Moddy Friends is not released yet** (F16): until it is, the host's game does not check the friends list, and
+  anyone with the session's address and a real account can join. The installer keeps the list now, and the bundle's
+  `moddyfriends` slot turns on once the mod has a release.
+- **The address is new every session** (e4all; F13): the host sends it each time. A friend's profile and mods stay.
+- **AutoModpack 5.0.0-rc.7 is a beta**, the version tested through e4all; on a first join it restarts the friend's
+  game once.
+- **The website's join page reads v1 codes of up to 1024 characters**; every new invitation is v1 again (F17). An older
+  v2 link (F12) opened there needs the installer itself (`join <link>`).
 - **Moddy Worlds' full/pre-release status is `unknown` in `2026-12-02.1` and `2026-12-02.2`**: the session that pinned it could reach
   neither GitHub's API nor the release pages for Moddy-Worlds, so their sha256s were computed from the downloaded jars
   and their status left unknown. `host --worlds` still installs them (they are asked for by name) and says so; Moddy
@@ -220,14 +254,17 @@ guessed.
 
 ## Layout
 
-- `friends.py`, `moddy_friends/`: the installer (Python 3.9+, standard library only).
+- `friends.py`, `moddy_friends/`: the installer (Python 3.9+, standard library only); `friendlist.py` the friends list,
+  `configs.py` the host's settings files.
 - `java/`: the Java installer (Java 21 bytecode, JDK only; the window is Swing); `java/Build.java` builds and tests it;
   `launchers/`: the scripts that start it on a Java the computer already has.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
-- `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken.
-- Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer.
+- `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken;
+  `docs/FRIENDS_MOD_PLAN.md`: the plan for e4all with a friends list.
+- Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer. The
+  friends list and settings cases in `tests/fixtures/friends/` and `tests/fixtures/configs/` are read by both suites.
 - `tools/install-hooks.sh`: **run once per clone.** It turns on the commit and push checks in `tools/git-hooks/`: the
   secret scan (`tools/secret-scan.py`, `tools/secret_patterns.py`), the leak scan (`tools/leak-scan.py`, plus an
   optional forbidden-names list kept outside the repository, `FORBIDDEN_NAMES_FILE`), the licence scan
