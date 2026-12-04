@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /**
  * Not a mixin: the earliest point this mod runs (mixin configs are read before any mod is built), used to fix e4all's
- * config file before e4all reads it (Online Mode on, F14; the Discord welcome off). It changes no class.
+ * config file before e4all reads it (Online Mode on, F14; the Discord welcome off; Dialtone and its voice on), and
+ * AutoModpack's server.conf before AutoModpack builds its pack (this mod's jar left out). It changes no class.
  */
 public final class EarlyLock implements IMixinConfigPlugin {
     @Override
@@ -28,6 +29,13 @@ public final class EarlyLock implements IMixinConfigPlugin {
             // unknown: only an existing file is edited
         }
         E4allBridge.lockOnDisk(config, e4all);
+        Path game;
+        try {
+            game = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
+        } catch (Throwable t) {
+            game = Path.of(".");
+        }
+        moddyfriends.mod.AmpConfig.excludeOwnJar(game);   // before AutoModpack builds the pack at start
     }
 
     @Override

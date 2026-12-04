@@ -13,7 +13,7 @@ import java.util.List;
  */
 public final class TestMain {
     static final Class<?>[] CLASSES = {JsonTest.class, FriendsFileTest.class, JoinRuleTest.class, ConfigLinesTest.class,
-            InviteTest.class};
+            InviteTest.class, AmpApprovalTest.class};
 
     public static void main(String[] args) throws Exception {
         int pass = 0;

@@ -5,6 +5,6 @@
   "plugin": "moddyfriends.mod.mixin.EarlyLock",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["PlayerListMixin"],
-  "client": ["IntegratedServerMixin"],
+  "client": ["IntegratedServerMixin", "JoinServerMixin", "QuickPlayMixin"],
   "injectors": {"defaultRequire": 1}
 }

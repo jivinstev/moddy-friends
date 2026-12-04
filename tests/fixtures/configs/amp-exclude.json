@@ -1,0 +1,37 @@
+[
+ {
+  "why": "AutoModpack's own rewrite: unquoted entries, the glob appended quoted",
+  "in": "modpack: {\n  General: {\n    main: {\n      exclude: [mods/gatec-carrier-1.21.8.jar, **/.*, \"**/*.{tmp,disabled,bak}\", kubejs/server_scripts/**]\n    }\n  }\n}\n",
+  "out": "modpack: {\n  General: {\n    main: {\n      exclude: [mods/gatec-carrier-1.21.8.jar, **/.*, \"**/*.{tmp,disabled,bak}\", kubejs/server_scripts/**, \"mods/moddyfriends*.jar\"]\n    }\n  }\n}\n"
+ },
+ {
+  "why": "every group's one-line list, an empty one included; a commented line is not a list",
+  "in": "modpack {\n  General {\n    main {\n      exclude: [\"a\"]\n    }\n    extra {\n      exclude: []\n    }\n  }\n}\n# exclude: [x]\n",
+  "out": "modpack {\n  General {\n    main {\n      exclude: [\"a\", \"mods/moddyfriends*.jar\"]\n    }\n    extra {\n      exclude: [\"mods/moddyfriends*.jar\"]\n    }\n  }\n}\n# exclude: [x]\n"
+ },
+ {
+  "why": "already there, unquoted: unchanged",
+  "in": "exclude: [x, mods/moddyfriends*.jar]\n",
+  "out": "exclude: [x, mods/moddyfriends*.jar]\n"
+ },
+ {
+  "why": "already there, quoted, CRLF: unchanged",
+  "in": "exclude = [ \"mods/moddyfriends*.jar\" ]\r\n",
+  "out": "exclude = [ \"mods/moddyfriends*.jar\" ]\r\n"
+ },
+ {
+  "why": "CRLF kept, '=' form",
+  "in": "exclude = [ a ]\r\nbind-port: -1\r\n",
+  "out": "exclude = [ a, \"mods/moddyfriends*.jar\"]\r\nbind-port: -1\r\n"
+ },
+ {
+  "why": "a list over several lines: nothing to add to",
+  "in": "modpack {\n  main {\n    exclude: [\n      a\n    ]\n  }\n}\n",
+  "out": null
+ },
+ {
+  "why": "no list at all",
+  "in": "modpack { name: \"mine\" }\n",
+  "out": null
+ }
+]

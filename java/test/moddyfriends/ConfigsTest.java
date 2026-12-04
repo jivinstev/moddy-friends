@@ -50,6 +50,21 @@ public class ConfigsTest extends Case {
         T.eq(fixture("server.conf"), Configs.AMP_NEW);
     }
 
+    public void testTheSharedExcludeFixtures() throws Exception {
+        List<Object> cases = Json.list(Json.parse(fixture("amp-exclude.json")));
+        T.check(!cases.isEmpty(), "the shared cases are there");
+        for (Object o : cases) {
+            Map<String, Object> c = Json.map(o);
+            T.eq(c.get("out"), Configs.ampExclude((String) c.get("in"), List.of(Configs.OWN_JAR)), (String) c.get("why"));
+        }
+        String same = (String) Json.map(cases.get(2)).get("in");
+        T.check(Configs.ampExclude(same, List.of(Configs.OWN_JAR)) == same, "unchanged: the same string, so no write");
+    }
+
+    public void testTheNewServerConfLeavesModdyFriendsOut() {
+        T.eq(Configs.AMP_NEW, Configs.ampExclude(Configs.AMP_NEW, List.of(Configs.OWN_JAR)));
+    }
+
     public void testEntries() {
         Map<String, Object> good = Json.obj("path", Configs.E4ALL, "kind", "keys", "created", true, "sha256", "0".repeat(64));
         T.check(Configs.checkEntry(good), "good");
@@ -109,12 +124,35 @@ public class ConfigsTest extends Case {
         Files.writeString(p, "modpack { name: \"mine\" }\n");
         host();
         T.eq("modpack { name: \"mine\" }\n", Files.readString(p));
-        T.contains(out(), "NOTE: automodpack/server.conf is already there: AutoModpack's settings are left as you have them");
+        T.contains(out(), "NOTE: automodpack/server.conf has no one-line exclude list: AutoModpack's settings are left as you have them");
         log.clear();
         host();                                                   // a second run keeps saying it
-        T.contains(out(), "NOTE: automodpack/server.conf is already there");
+        T.contains(out(), "NOTE: automodpack/server.conf has no one-line exclude list");
         cli("uninstall", "--instance", d.toString(), "--yes");
         T.check(Files.isRegularFile(p), "the host's file stays");
+    }
+
+    public void testAnExistingServerConfGetsOnlyTheExclusion() throws Exception {
+        Path p = d.resolve(Configs.AMP);
+        Files.createDirectories(p.getParent());
+        String mine = "bind-port: 9\r\nmodpack: {\r\n  General: {\r\n    main: {\r\n      exclude: [kubejs/server_scripts/**]\r\n    }\r\n  }\r\n}\r\n";
+        Files.writeString(p, mine);
+        host();
+        String want = mine.replace("kubejs/server_scripts/**]", "kubejs/server_scripts/**, \"mods/moddyfriends*.jar\"]");
+        T.eq(want, Files.readString(p));
+        T.contains(out(), "  automodpack/server.conf: Moddy Friends left out of your friends' pack");
+        T.eq(Json.obj("path", Configs.AMP, "kind", "file", "created", false, "sha256", null), config().get(1));
+        log.clear();
+        host();                                                   // already there: no write
+        T.eq(want, Files.readString(p));
+        T.check(!out().contains("Moddy Friends left out"), "no second write");
+        Files.writeString(p, mine);                               // AutoModpack, or the host, dropped it
+        log.clear();
+        T.eq(0, cli("repair", "--instance", d.toString(), "--yes"));
+        T.eq(want, Files.readString(p));
+        T.contains(out(), "  put back automodpack/server.conf");
+        cli("uninstall", "--instance", d.toString(), "--yes");
+        T.check(Files.isRegularFile(p), "the host's file: never deleted");
     }
 
     public void testASecondRunChangesNothingAndKeepsCreated() throws Exception {

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
  *   <li>{@link #e4allLock}: e4all's {@code config/e4all/e4all.toml} (TOML, {@code key = value}): Online Mode on
  *       ({@code offlineMode = false}, F14) and the first-hosting Discord message already shown
  *       ({@code welcomeShown = true}).</li>
+ *   <li>{@link #ampExclude}: the same file's {@code exclude} lists: paths AutoModpack leaves out of the pack.</li>
  *   <li>{@link #ampEndpoint}: AutoModpack's {@code automodpack/server.conf} ({@code key: value}): the address and port
  *       guests reach its modpack host at, the e4all session's domain.</li>
  * </ul>
@@ -24,11 +25,22 @@ import java.util.regex.Pattern;
 public final class ConfigLines {
     private ConfigLines() {}
 
-    /** e4all.toml with Online Mode kept on and the welcome message off. */
+    /**
+     * e4all's Dialtone (its peer-to-peer link, which also carries Simple Voice Chat) as a player and as a host, and its
+     * voice negotiation: kept on, because e4all routes voice through Dialtone only when the game connection itself is
+     * a Dialtone one; over its plain relay a friend's voice is dead. e4all's defaults are all three on.
+     */
+    public static final java.util.List<String> VOICE_KEYS = java.util.List.of("dialtonePlayerEnabled", "dialtoneHostEnabled", "voiceP2PEnabled");
+
+    /** The jar of this mod in a host's mods folder, which AutoModpack must leave out of the pack (every friend has it). */
+    public static final String OWN_JAR_GLOB = "mods/moddyfriends*.jar";
+
+    /** e4all.toml with Online Mode kept on, the welcome message off, and Dialtone and its voice on. */
     public static String e4allLock(String text) {
         Map<String, String> want = new LinkedHashMap<>();
         want.put("offlineMode", "false");
         want.put("welcomeShown", "true");
+        for (String k : VOICE_KEYS) want.put(k, "true");
         return set(text == null ? "" : text, want, " = ");
     }
 
@@ -39,6 +51,36 @@ public final class ConfigLines {
         want.put("advertised-endpoint-host", "\"" + host + "\"");
         want.put("advertised-endpoint-port", Integer.toString(port));
         return set(text, want, ": ");
+    }
+
+    /**
+     * server.conf with each of {@code globs} in every group's one-line {@code exclude: [...]} list (AutoModpack writes
+     * each list on one line). A glob already there is not added again; nothing else on the line or in the file changes.
+     * Returns the same string when nothing needed adding, and null when the file has no one-line exclude list to add
+     * to (then the caller changes nothing). moddy_friends/configs.py {@code amp_exclude} is the same, byte for byte.
+     */
+    public static String ampExclude(String text, java.util.List<String> globs) {
+        if (text == null) return null;
+        String[] lines = text.split("\n", -1);
+        boolean found = false, changed = false;
+        Pattern list = Pattern.compile("(\\s*exclude\\s*[:=]?\\s*\\[)(.*)(\\]\\s*)");
+        for (int k = 0; k < lines.length; k++) {
+            String line = lines[k];
+            boolean cr = line.endsWith("\r");
+            String bare = cr ? line.substring(0, line.length() - 1) : line;
+            Matcher m = list.matcher(bare);
+            if (!m.matches()) continue;
+            found = true;
+            String inner = m.group(2);
+            for (String g : globs) {
+                if (Pattern.compile("(?:^|,)\\s*\"?" + Pattern.quote(g) + "\"?\\s*(?:,|$)").matcher(inner).find()) continue;
+                inner = inner.strip().isEmpty() ? "\"" + g + "\"" : inner.stripTrailing() + ", \"" + g + "\"";
+                changed = true;
+            }
+            lines[k] = m.group(1) + inner + m.group(3) + (cr ? "\r" : "");
+        }
+        if (!found) return null;
+        return changed ? String.join("\n", lines) : text;
     }
 
     /** The value of a top-level key (unquoted), or null. */

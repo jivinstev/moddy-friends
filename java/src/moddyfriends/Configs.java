@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * Only those two keys are ours: every other line of a file that is already there stays as it is.
  * <li>{@code automodpack/server.conf}: what AutoModpack sends friends. Written only when the instance has none:
  * AutoModpack's factory pack with {@code auto-exclude-server-side-mods: DISABLED}, so every jar in the host's mods/
- * (e4all, Simple Voice Chat and Moddy Friends included) reaches the friends. A file already there is the host's.
+ * (e4all and Simple Voice Chat included) reaches the friends, except Moddy Friends ({@code mods/moddyfriends*.jar}),
+ * which every friend has already. A file already there is the host's: only that exclusion is added ({@link #ampExclude}).
  * </ul>
  *
  * The state file records each under {@code config}: {"path", "kind": "keys" | "file", "created", "sha256"}.
@@ -40,10 +41,10 @@ public final class Configs {
             + "welcomeShown = true\n";
     public static final String AMP = "automodpack/server.conf";
     public static final String AMP_NEW =
-            "# Written by Moddy: Play with Friends: AutoModpack's own factory pack, with one change. Every jar in this game's mods\n"
+            "# Written by Moddy: Play with Friends: AutoModpack's own factory pack, with two changes. Every jar in this game's mods\n"
             + "# folder goes to your friends (auto-exclude-server-side-mods: DISABLED): this game is a client, so each of them runs on\n"
-            + "# one, and e4all, Simple Voice Chat and Moddy Friends must reach them. AutoModpack fills in every other setting with\n"
-            + "# its defaults when it starts.\n"
+            + "# one, and e4all and Simple Voice Chat must reach them. Moddy Friends stays out (exclude): every friend has it already.\n"
+            + "# AutoModpack fills in every other setting with its defaults when it starts.\n"
             + "modpack {\n"
             + "  name: \"\"\n"
             + "  General {\n"
@@ -52,11 +53,13 @@ public final class Configs {
             + "      selection: REQUIRED\n"
             + "      auto-exclude-server-side-mods: DISABLED\n"
             + "      from-server: [\"mods/*.jar\", \"kubejs/**\", \"emotes/*\"]\n"
-            + "      exclude: [\"**/.*\", \"**/.*/**\", \"**/*.{tmp,disabled,bak}\", \"kubejs/server_scripts/**\"]\n"
+            + "      exclude: [\"**/.*\", \"**/.*/**\", \"**/*.{tmp,disabled,bak}\", \"kubejs/server_scripts/**\", \"mods/moddyfriends*.jar\"]\n"
             + "      editable: [\"options.txt\", \"config/**\"]\n"
             + "    }\n"
             + "  }\n"
             + "}\n";
+    /** The Moddy Friends mod: every friend has it, so never in the pack. */
+    public static final String OWN_JAR = "mods/moddyfriends*.jar";
     public static final List<String> PATHS = List.of(E4ALL, AMP);
     static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
@@ -93,6 +96,40 @@ public final class Configs {
         for (String[] kv : keys) if (!found.contains(kv[0])) missing.add(kv[0] + " = " + kv[1]);
         if (!missing.isEmpty()) out = String.join(nl, missing) + nl + out;
         return out;
+    }
+
+    /**
+     * {@code text} (AutoModpack's server.conf) with each of {@code globs} in every one-line {@code exclude: [...]} list;
+     * a glob already there, quoted or not, is not added again, and nothing else changes. Returns the same string when
+     * nothing needed adding, and null when there is no one-line exclude list (configs.py {@code amp_exclude}, byte for
+     * byte).
+     */
+    public static String ampExclude(String text, List<String> globs) {
+        String[] lines = text.split("\n", -1);
+        boolean found = false, changed = false;
+        Pattern list = Pattern.compile("(\\s*exclude\\s*[:=]?\\s*\\[)(.*)(\\]\\s*)");
+        for (int i = 0; i < lines.length; i++) {
+            boolean cr = lines[i].endsWith("\r");
+            String bare = cr ? lines[i].substring(0, lines[i].length() - 1) : lines[i];
+            Matcher m = list.matcher(bare);
+            if (!m.matches()) continue;
+            found = true;
+            String inner = m.group(2);
+            for (String g : globs) {
+                if (Pattern.compile("(?:^|,)\\s*\"?" + Pattern.quote(g) + "\"?\\s*(?:,|$)").matcher(inner).find()) continue;
+                inner = inner.strip().isEmpty() ? "\"" + g + "\"" : inner.stripTrailing() + ", \"" + g + "\"";
+                changed = true;
+            }
+            lines[i] = m.group(1) + inner + m.group(3) + (cr ? "\r" : "");
+        }
+        if (!found) return null;
+        return changed ? String.join("\n", lines) : text;
+    }
+
+    /** True when server.conf can take the exclusion of Moddy Friends and does not have it yet. */
+    static boolean ampNeedsFix(String text) {
+        String n = ampExclude(text, List.of(OWN_JAR));
+        return n != null && !n.equals(text);
     }
 
     public static boolean keysOk(String text, String[][] keys) {
@@ -153,7 +190,15 @@ public final class Configs {
         p = game.resolve(AMP);
         if (Files.isRegularFile(p)) {
             Map<String, Object> rec = was.get(AMP);
-            if (rec == null || !Boolean.TRUE.equals(rec.get("created")))
+            String text = readText(p);
+            String n = text == null ? null : ampExclude(text, List.of(OWN_JAR));
+            if (n != null && !n.equals(text)) {
+                write(p, n);
+                fb.log("  " + AMP + ": Moddy Friends left out of your friends' pack (they have it already); your other settings are kept");
+            } else if (n == null) {
+                fb.log("NOTE: " + AMP + " has no one-line exclude list: AutoModpack's settings are left as you have them, "
+                        + "and your friends' pack may carry Moddy Friends (AutoModpack then warns them it is not on Modrinth)");
+            } else if (rec == null || !Boolean.TRUE.equals(rec.get("created")))
                 fb.log("NOTE: " + AMP + " is already there: AutoModpack's settings are left as you have them");
             out.add(rec != null ? rec : entry(AMP, false, null));
         } else {
@@ -182,6 +227,10 @@ public final class Configs {
                 String text = is ? readText(p) : "";
                 if (text != null && !(is && keysOk(text, E4ALL_KEYS))) out.add(path);
             } else if (Boolean.TRUE.equals(c.get("created")) && !Files2.exists(p)) out.add(path);
+            else if (AMP.equals(path) && Files.isRegularFile(p)) {
+                String text = readText(p);
+                if (text != null && ampNeedsFix(text)) out.add(path);
+            }
         }
         return out;
     }
@@ -190,7 +239,7 @@ public final class Configs {
         for (String path : toFix(game, st)) {
             Path p = game.resolve(path);
             if (path.equals(E4ALL)) write(p, Files.isRegularFile(p) ? setKeys(readText(p), E4ALL_KEYS) : E4ALL_NEW);
-            else if (path.equals(AMP)) write(p, AMP_NEW);
+            else if (path.equals(AMP)) write(p, Files.isRegularFile(p) ? ampExclude(readText(p), List.of(OWN_JAR)) : AMP_NEW);
             fb.log("  put back " + path);
         }
     }

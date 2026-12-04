@@ -36,6 +36,17 @@ class Keys(unittest.TestCase):
         self.assertEqual(C.E4ALL_NEW, fixture("e4all.toml"))
         self.assertEqual(C.AMP_NEW, fixture("server.conf"))
 
+    def test_the_shared_exclude_fixtures(self):
+        cases = json.loads(fixture("amp-exclude.json"))
+        self.assertTrue(cases)
+        for c in cases:
+            self.assertEqual(C.amp_exclude(c["in"], [C.OWN_JAR]), c["out"], c["why"])
+        same = cases[2]["in"]
+        self.assertIs(C.amp_exclude(same, [C.OWN_JAR]), same)     # unchanged: the same string, so no write
+
+    def test_the_new_server_conf_leaves_moddy_friends_out(self):
+        self.assertEqual(C.amp_exclude(C.AMP_NEW, [C.OWN_JAR]), C.AMP_NEW)
+
     def test_entries(self):
         good = {"path": C.E4ALL, "kind": "keys", "created": True, "sha256": "0" * 64}
         self.assertTrue(C.check_entry(good))
@@ -81,13 +92,35 @@ class Host(helpers.Case):
         p.write_bytes(b"modpack { name: \"mine\" }\n")
         self.host()
         self.assertEqual(p.read_bytes(), b"modpack { name: \"mine\" }\n")
-        self.assertIn("NOTE: automodpack/server.conf is already there: AutoModpack's settings are left as you have them",
-                      self.out())
+        self.assertIn("NOTE: automodpack/server.conf has no one-line exclude list: AutoModpack's settings are left as you "
+                      "have them", self.out())
         self.log.clear()
         self.host()                                               # a second run keeps saying it
-        self.assertIn("NOTE: automodpack/server.conf is already there", self.out())
+        self.assertIn("NOTE: automodpack/server.conf has no one-line exclude list", self.out())
         self.run_cli(["uninstall", "--instance", str(self.d), "--yes"], roots=[("CurseForge", self.cf)])
         self.assertTrue(p.is_file())
+
+    def test_an_existing_server_conf_gets_only_the_exclusion(self):
+        p = self.d / C.AMP
+        p.parent.mkdir(parents=True)
+        mine = "bind-port: 9\r\nmodpack: {\r\n  General: {\r\n    main: {\r\n      exclude: [kubejs/server_scripts/**]\r\n    }\r\n  }\r\n}\r\n"
+        p.write_bytes(mine.encode("utf-8"))
+        self.host()
+        want = mine.replace("kubejs/server_scripts/**]", 'kubejs/server_scripts/**, "mods/moddyfriends*.jar"]')
+        self.assertEqual(p.read_bytes().decode("utf-8"), want)
+        self.assertIn("  automodpack/server.conf: Moddy Friends left out of your friends' pack", self.out())
+        self.assertEqual(S.read(self.d)["config"][1], {"path": C.AMP, "kind": "file", "created": False, "sha256": None})
+        self.log.clear()
+        self.host()                                               # already there: no write, no note
+        self.assertEqual(p.read_bytes().decode("utf-8"), want)
+        self.assertNotIn("Moddy Friends left out", self.out())
+        p.write_bytes(mine.encode("utf-8"))                       # AutoModpack, or the host, dropped it
+        self.log.clear()
+        self.assertEqual(self.run_cli(["repair", "--instance", str(self.d), "--yes"], roots=[("CurseForge", self.cf)]), 0)
+        self.assertEqual(p.read_bytes().decode("utf-8"), want)
+        self.assertIn("  put back automodpack/server.conf", self.out())
+        self.run_cli(["uninstall", "--instance", str(self.d), "--yes"], roots=[("CurseForge", self.cf)])
+        self.assertTrue(p.is_file())                              # the host's file: never deleted
 
     def test_a_second_run_changes_nothing_and_keeps_created(self):
         self.host()

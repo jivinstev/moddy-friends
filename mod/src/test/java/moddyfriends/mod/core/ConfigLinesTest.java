@@ -11,18 +11,48 @@ public class ConfigLinesTest {
 
     public void testE4allLockEditsOnlyItsLines() {
         String out = ConfigLines.e4allLock(E4ALL);
-        eq(E4ALL.replace("offlineMode = true", "offlineMode = false").replace("welcomeShown = false", "welcomeShown = true"), out);
+        eq(E4ALL.replace("offlineMode = true", "offlineMode = false").replace("welcomeShown = false", "welcomeShown = true")
+                + "dialtonePlayerEnabled = true\ndialtoneHostEnabled = true\nvoiceP2PEnabled = true\n", out);
         eq(out, ConfigLines.e4allLock(out));                        // already right: unchanged
         yes(ConfigLines.e4allLock(out) == out, "unchanged text is the same object, so the caller skips the write");
     }
 
     public void testE4allLockMissingKeysAndFile() {
-        eq("offlineMode = false\nwelcomeShown = true\n", ConfigLines.e4allLock(""));
-        eq("useBroker = true\nofflineMode = false\nwelcomeShown = true\n", ConfigLines.e4allLock("useBroker = true\n"));
-        eq("a = 1\r\nofflineMode = false\r\nwelcomeShown = true\r\n", ConfigLines.e4allLock("a = 1\r\nofflineMode = true\r\n"));
+        eq("offlineMode = false\nwelcomeShown = true\ndialtonePlayerEnabled = true\ndialtoneHostEnabled = true\nvoiceP2PEnabled = true\n", ConfigLines.e4allLock(""));
+        eq("useBroker = true\nofflineMode = false\nwelcomeShown = true\ndialtonePlayerEnabled = true\ndialtoneHostEnabled = true\nvoiceP2PEnabled = true\n", ConfigLines.e4allLock("useBroker = true\n"));
+        eq("a = 1\r\nofflineMode = false\r\nwelcomeShown = true\r\ndialtonePlayerEnabled = true\ndialtoneHostEnabled = true\nvoiceP2PEnabled = true\n".replace("\n", "\r\n").replace("\r\r", "\r"),
+                ConfigLines.e4allLock("a = 1\r\nofflineMode = true\r\n"));
         // an indented key (inside a table) or a longer key is not ours
         String t = "offlineModeX = true\n  offlineMode = true\nofflineMode=true\nwelcomeShown = true\n";
-        eq("offlineModeX = true\n  offlineMode = true\nofflineMode=false\nwelcomeShown = true\n", ConfigLines.e4allLock(t));
+        eq("offlineModeX = true\n  offlineMode = true\nofflineMode=false\nwelcomeShown = true\ndialtonePlayerEnabled = true\ndialtoneHostEnabled = true\nvoiceP2PEnabled = true\n", ConfigLines.e4allLock(t));
+    }
+
+    /** e4all routes Simple Voice Chat through Dialtone only; a file with Dialtone or voice off gets them back on. */
+    public void testE4allLockKeepsDialtoneAndVoiceOn() {
+        String t = "dialtoneHostEnabled = true\n# c\ndialtonePlayerEnabled = false\nvoiceP2PEnabled = false\nofflineMode = false\nwelcomeShown = true\n";
+        eq("dialtoneHostEnabled = true\n# c\ndialtonePlayerEnabled = true\nvoiceP2PEnabled = true\nofflineMode = false\nwelcomeShown = true\n",
+                ConfigLines.e4allLock(t));
+    }
+
+    static final String AMP_CONF = "modpack: {\n  General: {\n    main: {\n"
+            + "      exclude: [mods/gatec-carrier-1.21.8.jar, **/.*, \"**/*.{tmp,disabled,bak}\", kubejs/server_scripts/**]\n"
+            + "    }\n    shaders: {\n      exclude: []\n    }\n  }\n}\n# exclude: [not, this]\nbind-port: -1\n";
+
+    public void testAmpExcludeAddsToEveryList() {
+        String out = ConfigLines.ampExclude(AMP_CONF, java.util.List.of(ConfigLines.OWN_JAR_GLOB));
+        eq(AMP_CONF.replace("kubejs/server_scripts/**]", "kubejs/server_scripts/**, \"mods/moddyfriends*.jar\"]")
+                .replace("exclude: []", "exclude: [\"mods/moddyfriends*.jar\"]"), out);
+        yes(ConfigLines.ampExclude(out, java.util.List.of(ConfigLines.OWN_JAR_GLOB)) == out, "already there: the same text");
+        // unquoted, as AutoModpack rewrites it, counts too; CRLF is kept
+        String unq = "exclude: [mods/moddyfriends*.jar, x]\r\nexclude = [ a ]\r\n";
+        eq("exclude: [mods/moddyfriends*.jar, x]\r\nexclude = [ a, \"mods/moddyfriends*.jar\"]\r\n",
+                ConfigLines.ampExclude(unq, java.util.List.of(ConfigLines.OWN_JAR_GLOB)));
+    }
+
+    public void testAmpExcludeWithoutAOneLineList() {
+        eq(null, ConfigLines.ampExclude("modpack: {\n  main: {\n    exclude: [\n      a\n    ]\n  }\n}\n", java.util.List.of("b")));
+        eq(null, ConfigLines.ampExclude("bind-port: -1\n", java.util.List.of("b")));
+        eq(null, ConfigLines.ampExclude(null, java.util.List.of("b")));
     }
 
     public void testAmpEndpoint() {

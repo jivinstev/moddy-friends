@@ -8,16 +8,20 @@
 * `automodpack/server.conf`: what AutoModpack sends to friends. Written only when the instance has none: AutoModpack's
   own factory values for its `main` group (every jar in `mods/`, `kubejs/**` and `emotes/*`; its usual exclusions;
   `options.txt` and `config/**` editable by the friend), with one change: `auto-exclude-server-side-mods: DISABLED`, so
-  every jar in the host's `mods/` reaches the friends. The host's game is a client, so every jar there already runs on
-  one, and AutoModpack's best-effort drop of dedicated-server jars could otherwise leave out e4all, Simple Voice Chat
-  or Moddy Friends, which a friend must keep. (AutoModpack never packs its own jar: each friend's copy follows the
-  host's version.) A file that is already there is the host's, and is left as it is. Every other setting is
+  every jar in the host's `mods/` reaches the friends, except Moddy Friends itself (`exclude`: `mods/moddyfriends*.jar`):
+  every friend's game already has the identical jar from this installer, and a jar the pack carries that neither
+  Modrinth nor CurseForge knows makes AutoModpack show each friend a red "not found" warning. The host's game is a
+  client, so every jar there already runs on one, and AutoModpack's best-effort drop of dedicated-server jars could
+  otherwise leave out e4all or Simple Voice Chat, which a friend must keep. (AutoModpack never packs its own jar: each
+  friend's copy follows the host's version.) A file that is already there is the host's: only that exclusion is added,
+  to each one-line `exclude: [...]` list it has (`amp_exclude`), and every other byte stays. Every other setting is
   AutoModpack's own default, which it fills in when it starts; the per-session address (`advertised-endpoint-*`) is
-  set by the Moddy Friends mod, never here.
+  set by the Moddy Friends mod, never here (the mod also keeps the exclusion, each time it starts).
 
 The state file records each one under `config`: {"path", "kind": "keys" | "file", "created": bool, "sha256"} --
-`created` when this installer made the file, and `sha256` the bytes it wrote. Repair puts back our two e4all keys (and a
-missing file this installer had made); uninstall deletes only a file this installer made and nothing has changed since.
+`created` when this installer made the file, and `sha256` the bytes it wrote. Repair puts back our two e4all keys, the
+exclusion of Moddy Friends from the pack, and a missing file this installer had made; uninstall deletes only a file this
+installer made and nothing has changed since.
 """
 import hashlib, os, pathlib, re
 
@@ -28,10 +32,10 @@ E4ALL_NEW = ("# Moddy: Play with Friends keeps these two: Online Mode on (only r
              "offlineMode = false\n"
              "welcomeShown = true\n")
 AMP = "automodpack/server.conf"
-AMP_NEW = """# Written by Moddy: Play with Friends: AutoModpack's own factory pack, with one change. Every jar in this game's mods
+AMP_NEW = """# Written by Moddy: Play with Friends: AutoModpack's own factory pack, with two changes. Every jar in this game's mods
 # folder goes to your friends (auto-exclude-server-side-mods: DISABLED): this game is a client, so each of them runs on
-# one, and e4all, Simple Voice Chat and Moddy Friends must reach them. AutoModpack fills in every other setting with
-# its defaults when it starts.
+# one, and e4all and Simple Voice Chat must reach them. Moddy Friends stays out (exclude): every friend has it already.
+# AutoModpack fills in every other setting with its defaults when it starts.
 modpack {
   name: ""
   General {
@@ -40,12 +44,13 @@ modpack {
       selection: REQUIRED
       auto-exclude-server-side-mods: DISABLED
       from-server: ["mods/*.jar", "kubejs/**", "emotes/*"]
-      exclude: ["**/.*", "**/.*/**", "**/*.{tmp,disabled,bak}", "kubejs/server_scripts/**"]
+      exclude: ["**/.*", "**/.*/**", "**/*.{tmp,disabled,bak}", "kubejs/server_scripts/**", "mods/moddyfriends*.jar"]
       editable: ["options.txt", "config/**"]
     }
   }
 }
 """
+OWN_JAR = "mods/moddyfriends*.jar"          # the Moddy Friends mod: every friend has it, so never in the pack
 PATHS = (E4ALL, AMP)
 KINDS = {E4ALL: "keys", AMP: "file"}
 
@@ -86,6 +91,38 @@ def set_keys(text, keys):
     return out
 
 
+def amp_exclude(text, globs):
+    """`text` (AutoModpack's server.conf) with each of `globs` in every one-line `exclude: [...]` list (AutoModpack
+    writes each group's list on one line); a glob already there, quoted or not, is not added again, and nothing else
+    changes. -> the new text (the same string when nothing needed adding), or None when the file has no one-line
+    exclude list to add to. The mod's ConfigLines.ampExclude and Configs.ampExclude are the same, byte for byte."""
+    lines = text.split("\n")
+    found = changed = False
+    for i, line in enumerate(lines):
+        cr = line.endswith("\r")
+        bare = line[:-1] if cr else line
+        m = re.fullmatch(r"(\s*exclude\s*[:=]?\s*\[)(.*)(\]\s*)", bare)
+        if not m:
+            continue
+        found = True
+        inner = m.group(2)
+        for g in globs:
+            if re.search(r'(?:^|,)\s*"?' + re.escape(g) + r'"?\s*(?:,|$)', inner):
+                continue
+            inner = f'"{g}"' if not inner.strip() else inner.rstrip() + f', "{g}"'
+            changed = True
+        lines[i] = m.group(1) + inner + m.group(3) + ("\r" if cr else "")
+    if not found:
+        return None
+    return "\n".join(lines) if changed else text
+
+
+def amp_needs_fix(text):
+    """True when server.conf can take the exclusion of Moddy Friends and does not have it yet."""
+    new = amp_exclude(text, [OWN_JAR])
+    return new is not None and new != text
+
+
 def keys_ok(text, keys):
     return set_keys(text, keys) == text
 
@@ -124,7 +161,15 @@ def apply_host(game, log=print, prev=None):
     p = game / AMP
     if p.is_file():
         rec = was.get(AMP)
-        if not (rec and rec.get("created")):
+        text = read_text(p)
+        new = amp_exclude(text, [OWN_JAR]) if text is not None else None
+        if new is not None and new != text:
+            write_atomic(p, new.encode("utf-8"))
+            log(f"  {AMP}: Moddy Friends left out of your friends' pack (they have it already); your other settings are kept")
+        elif new is None:
+            log(f"NOTE: {AMP} has no one-line exclude list: AutoModpack's settings are left as you have them, "
+                "and your friends' pack may carry Moddy Friends (AutoModpack then warns them it is not on Modrinth)")
+        elif not (rec and rec.get("created")):
             log(f"NOTE: {AMP} is already there: AutoModpack's settings are left as you have them")
         out.append(rec if rec else {"path": AMP, "kind": "file", "created": False, "sha256": None})
     else:
@@ -148,6 +193,10 @@ def to_fix(game, st):
                 out.append(c["path"])
         elif c.get("created") and not p.exists():
             out.append(c["path"])
+        elif c["path"] == AMP and p.is_file():
+            text = read_text(p)
+            if text is not None and amp_needs_fix(text):
+                out.append(c["path"])
     return out
 
 
@@ -161,7 +210,7 @@ def repair(game, st, log=print):
             else:
                 write_atomic(p, E4ALL_NEW.encode("utf-8"))
         elif path == AMP:
-            write_atomic(p, AMP_NEW.encode("utf-8"))
+            write_atomic(p, (amp_exclude(read_text(p), [OWN_JAR]) if p.is_file() else AMP_NEW).encode("utf-8"))
         log(f"  put back {path}")
 
 
