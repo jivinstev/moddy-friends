@@ -120,6 +120,7 @@ jobs:
             && echo "verdict=PASS" > "$RUNNER_TEMP/verdict" || echo "verdict=FAIL" > "$RUNNER_TEMP/verdict"
           cat "$RUNNER_TEMP/out/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
       - name: The verdict (a control must fail on the join rule's checks)
+        shell: bash   # -o pipefail: tee must not hide the verdict's exit code
         env:
           CONTROL: ${{ inputs.control || 'none' }}
         run: |

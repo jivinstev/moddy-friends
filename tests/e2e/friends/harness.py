@@ -33,7 +33,7 @@ for p in (ROOT, ROOT / "lobby", HERE):
 
 import friends as FR                            # noqa: E402  the installer, run in-process
 from moddy_friends import invite as V           # noqa: E402
-from moddy_friends.mmvu import RI               # noqa: E402
+from moddy_friends.mmvu import PI, RI           # noqa: E402
 from moddy_friends.net import Net               # noqa: E402
 import credentials as CR                        # noqa: E402
 import standin as SI                            # noqa: E402
@@ -507,6 +507,15 @@ def install(ctx, acc, jar):
            f"exit {rc}, {time.time() - t:.0f} s")
     if not link:
         return None, None
+    # the Launcher's part on first play: vanilla's libraries and assets, which the installer leaves to it
+    t = time.time()
+    try:
+        PI.ensure_game(net, ctx.plat, mc_host, a.mc, v["neoforge"], False, lambda *x: None, full=True)
+    except Exception as e:  # noqa: BLE001 - recorded
+        ck.add("install.game-files", "Minecraft's own files (the Launcher's first-play download)", False, str(e)[:200])
+        return None, None
+    print(f"  Minecraft's libraries and assets (the Launcher's first-play download): {time.time() - t:.0f} s",
+          flush=True)
     # the friend's computer: Minecraft's shared files linked from the host's folder (no second download), then `join`
     for sub in ("assets", "libraries", "versions", "runtime"):
         if (mc_host / sub).is_dir():
@@ -809,7 +818,7 @@ def run(a):
         games.append(madeup)
         session_b(ctx, acc, host, madeup)
         log_rule(ctx, acc, games)
-    except Exception as e:  # noqa: BLE001 - a harness fault is a red check with its traceback, never a missing result
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - a harness fault is a red check, never a missing result
         import traceback
         (ctx.out / "harness-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
         ctx.checks.add("harness.ran", "the harness ran to the end", False, f"{type(e).__name__}: {e}"[:300])
