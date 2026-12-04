@@ -93,6 +93,33 @@ public final class World implements Net {
         Files.writeString(bundleDir.resolve(bundle.get("id") + ".json"), Bundle.dumps(bundle), StandardCharsets.UTF_8);
     }
 
+    /** The jar the interim bundle pins (tests/helpers.py's make_interim), once {@link #makeInterim} has run. */
+    public byte[] friendsJar;
+
+    /**
+     * The fixture bundle as an interim one (F21, tests/helpers.py's make_interim): Moddy Friends enabled, pinned to this
+     * repository's release moddyfriends-0.1.0-mc1.21.8 (a pre-release), for 1.21.8 only; 1.21.1 and 26.3 unsupported.
+     */
+    public Map<String, Object> makeInterim(boolean prerelease) throws IOException {
+        byte[] data = jar("moddyfriends", "# 0.1.0");
+        String tag = "moddyfriends-0.1.0-mc1.21.8", name = "moddyfriends-0.1.0+mc1.21.8.jar";
+        String url = "https://github.com/" + Bundle.FRIENDS_REPO + "/releases/download/" + tag + "/moddyfriends-0.1.0%2Bmc1.21.8.jar";
+        blobs.put(url, data);
+        friendsJar = data;
+        Json.map(bundle.get("mods")).put("moddyfriends", Json.obj("name", "Moddy Friends", "github", Bundle.FRIENDS_REPO, "why", "F16, F21"));
+        Map<String, Object> versions = Json.map(bundle.get("versions"));
+        Json.map(Json.map(versions.get("1.21.8")).get("mods")).put("moddyfriends", Json.obj("tag", tag, "version_number", "0.1.0",
+                "filename", name, "url", url, "size", (long) data.length, "sha512", Files2.hash(data, "sha512"), "prerelease", prerelease));
+        for (String mc : List.of("1.21.1", "26.3")) {
+            versions.remove(mc);
+            Json.map(bundle.get("unsupported")).put(mc, "Moddy Friends is not released for this version yet");
+        }
+        bundle.put("interim", "Moddy Friends 0.1.0 for 1.21.8 is a pre-release (F21)");
+        Bundle.validate(bundle);
+        writeBundle();
+        return bundle;
+    }
+
     Map<String, Object> gh(String repo, String series, String ver, String mc) {
         String asset = (series.equals("moddingfromamod") ? series : "moddy" + series) + "-" + ver + "+mc" + mc + ".jar";
         String tag = series + "-" + ver + "-mc" + mc;

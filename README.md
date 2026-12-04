@@ -11,7 +11,7 @@ It does not build a launcher, a relay, a voice system or a background service. T
 [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), and the host's other mods and settings reach the
 friends through [AutoModpack](https://modrinth.com/mod/automodpack), all downloaded from Modrinth at install time and
 never bundled here (`docs/DECISIONS.md` F13, F17). Who may join is the host's **friends list** (F15), kept by this
-installer and read by Moddy Friends, our own small mod (F16, not released yet). Moddy (the wish watch) is added by
+installer and read by Moddy Friends, our own small mod (F16; for now an interim pre-release, 1.21.8 only, F21). Moddy (the wish watch) is added by
 default, from its GitHub releases. The installer never starts the game, never handles an account token and runs
 nothing in the background.
 
@@ -72,8 +72,9 @@ python3 friends.py friends list | add NAME | remove NAME
   id (a friend who changed their name is updated, not added twice); `remove NAME` (or the account id) takes a friend
   off. At most 200 friends.
 
-A player will normally run it through the one-line bootstrap, which needs no Python (it fetches a pinned portable one
-when there is none) and checks the installer's zip against the sha256 stamped into it:
+A player normally runs it through the paste line (below), which runs the jar on the Java the Minecraft Launcher
+already installed and needs no Python; only when there is no Java does a command fall back to `friends.py` (with a
+pinned portable Python when the computer has none), checked against the zip's sha256 stamped into the bootstrap:
 
 ```
 curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.sh | sh -s -- join <code>
@@ -81,37 +82,70 @@ curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/in
 ```
 
 `python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> [--jar java/build/moddy-friends.jar]` builds a release's
-files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json`, with
-`--jar` the windowed installer's downloads (below), and `SHA256SUMS`. A release is cut by
+files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1` (the tag, the zip's and, with
+`--jar`, the jar's sha256), every `bundle-<id>.json`, with `--jar` the windowed installer's downloads (below), and
+`SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
 and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. A person promotes
 it to a full release; until then `releases/latest/download/...` links do not reach it (they resolve full releases only).
 
-## Download and run (the window)
+## Install: paste one line
+
+Copy the line for your computer, from the release's notes (they name its tag), and paste it:
+
+- **macOS** (Terminal) and **Linux** (a terminal):
+  `curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.sh | sh`
+- **Windows** (PowerShell, from the Start menu):
+  `& ([scriptblock]::Create((irm https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.ps1)))`
+
+The window opens. Nothing asks for permission, because nothing new is opened from a download:
+
+- `curl` and PowerShell's `irm` do not mark what they download (no quarantine attribute, no Mark of the Web), and a
+  script pasted into a terminal is never checked by Gatekeeper or SmartScreen.
+- The only program that runs is the Java the Minecraft Launcher already installed, which runs the game every day. The
+  bootstrap finds it in the launch scripts' order (below), downloads this release's `moddy-friends.jar` into
+  `~/.moddy-friends/installer/<tag>/` (Windows: `%LOCALAPPDATA%\moddy-friends\installer\<tag>\`), checks its sha256
+  against the one written into the bootstrap before anything runs, and starts it (on Windows with `javaw`, so no
+  console window; on macOS the Dock says "Moddy Friends").
+- Nothing else stays on the computer: no shortcut, no app, no Start-menu or Applications entry, nothing that keeps
+  running. Paste it again to open the window again.
+
+Add a command after it to skip the window: `... | sh -s -- join <code>` (or `host`, `repair`, `uninstall`, `friends
+list`), or `... join <code>` on Windows. With no Java 21 or newer, the line says to open the Minecraft Launcher and play
+Minecraft once (it installs the Java), then paste it again; a command still runs then, with `friends.py` instead of the
+jar (and a pinned portable Python, 25-36 MB, when the computer has no Python 3.9+).
+
+## Or download and double-click (the fallback)
 
 From the [releases](https://github.com/jivinstev/moddy-friends/releases), take the download for your computer:
 
 | Your computer | Download | Then |
 |---|---|---|
 | Windows | `Moddy-Friends-Windows.zip` | Unzip it, open the "Moddy Friends" folder, double-click **Moddy Friends.cmd** |
-| macOS | `Moddy-Friends-macOS.zip` | Open it, then in the "Moddy Friends" folder right-click **Moddy Friends.command** and choose **Open** |
+| macOS | `Moddy-Friends-macOS.zip` | Open it, then in the "Moddy Friends" folder double-click **Moddy Friends.command** (see below) |
 | Linux | `Moddy-Friends-Linux.tar.gz` | Unpack it, then run `sh "Moddy Friends/moddy-friends.sh"` |
 
 Each holds `moddy-friends.jar` and the launch script that finds a Java your Minecraft already has (below); the macOS and
 Linux scripts are executable in the archive. `moddy-friends.jar` is also a release file on its own.
 
-**The downloads are not signed yet** (docs/DECISIONS.md F11), so the first time it is opened the computer warns:
+**These downloads are not signed** (docs/DECISIONS.md F11), and a browser marks every download as from the internet,
+so the first time one is opened the computer stops it:
 
-- **Windows** (SmartScreen, "Windows protected your PC"): click **More info**, then **Run anyway**.
-- **macOS** (Gatekeeper, "from an unidentified developer"): right-click (or Control-click) `Moddy Friends.command`,
-  choose **Open**, then **Open** again. After that a double-click works.
+- **Windows** (SmartScreen, "Windows protected your PC"): click **More info**, then **Run anyway**. With **Smart App
+  Control** on (some new Windows 11 computers), an unsigned file is blocked with no way past: use the paste line.
+- **macOS 15 (Sequoia) and later**: double-click `Moddy Friends.command`; when it says it cannot be opened, click
+  **Done**. Open **System Settings** > **Privacy & Security**, scroll down to the message about "Moddy Friends.command",
+  click **Open Anyway**, enter your password, then **Open Anyway** again. After that a double-click works.
+- **macOS 14 and earlier**: right-click (or Control-click) `Moddy Friends.command`, choose **Open**, then **Open**
+  again. After that a double-click works.
 
 Every file can be checked against the release's `SHA256SUMS`.
 
 ## The Java installer (#2)
 
-**The window.** A player double-clicks `Moddy Friends.cmd` (Windows) or `Moddy Friends.command` (macOS), or runs
-`sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with four choices:
+**The window.** A player pastes the line (above), or double-clicks `Moddy Friends.cmd` (Windows) or `Moddy
+Friends.command` (macOS), or runs `sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with
+four choices:
 
 - **Host a game**: choose your game (unsupported ones are shown with the reason and cannot be picked), then your Java
   name (checked with Mojang, with your face) and Moddy and Moddy Worlds. It installs with progress and Cancel, then
@@ -129,22 +163,29 @@ The window makes the same decisions as the commands, through the same code. It n
 drawn only when the focus came from the keyboard (Tab, the arrows), and holding Alt underlines each button's shortcut
 letter (Alt+letter presses it).
 
-CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`): it
-unpacks that system's release download, starts it with its launch script, and drives it with `java.awt.Robot` through
+CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`), two
+ways: it unpacks that system's release download and starts it with its launch script, and it pastes the line itself
+(the stamped bootstrap fetched by curl or irm, with a Java where the Minecraft Launcher keeps its own, checking on
+macOS that the kept jar has no quarantine attribute). Each time it drives the window with `java.awt.Robot` through
 Start, choosing a game, pasting an invitation and checking it, stopping before anything is installed. The driver is
 `java/drive/` (a Java agent, built by `java java/Build.java drive`, never part of the installer); its photographs of the
-window are the job's `desktop-shots-<os>` artifacts.
+window are the job's `desktop-shots-<os>-<via>` artifacts.
 
-**Finding Java without downloading one.** The launch scripts (`launchers/`) look for Java 21 or newer, in this order:
+**Finding Java without downloading one.** The launch scripts (`launchers/`) and the paste line (`bootstrap/`) look for
+Java 21 or newer, in this order:
 
 1. the official Minecraft Launcher's own Javas (`runtime/java-runtime-*` in its folder; on Windows also the Microsoft
    Store launcher's and the old installer's folders);
 2. Prism Launcher's, CurseForge's and the Modrinth App's Javas;
-3. `JAVA_HOME`, then the `PATH`.
+3. `JAVA_HOME`, then the `PATH` (on a Mac, `/usr/bin/java` only when a Java is installed: without one it is a stub
+   that opens a dialog).
 
-A Java too old (Prism's Java 17, say) is skipped. With none, the script says so and points to the terminal installer
-(`install.sh`/`install.ps1`), which needs no Java. `java -jar moddy-friends.jar java` lists every Java it can see, in
-that order; `MODDY_FRIENDS_WHICH_JAVA=1` makes a script print the one it would use.
+A Java too old (Prism's Java 17, say) is skipped; within one folder the newest wins. The folders are written once, in
+`launchers/java-places.txt`: `python3 tools/java-places.py` writes them into `moddy-friends.sh`, `Moddy Friends.cmd`,
+`install.sh` and `install.ps1` (the two POSIX scripts share one finder, `launchers/find-java.sh.in`), the tests fail
+when a copy is stale, and the jar reads the file itself. With no Java, the launch script says so and points to the
+paste line. `java -jar moddy-friends.jar java` lists every Java it can see, in that order; `MODDY_FRIENDS_WHICH_JAVA=1`
+makes a launch script or the paste line print the one it would use.
 
 `java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
 one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
@@ -188,11 +229,11 @@ java java/Build.java test     # the tests only (the cross-tool tests need Python
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-04.1`:
+From bundle `2026-12-04.2`:
 
-- **Supported:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
+- **Supported:** 1.21.8.
+- **Not supported, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
 - **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
-- **Supported without Moddy** (Moddy has no full release there yet): 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 26.1, 26.1.1.
 
 The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
 instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
@@ -208,9 +249,21 @@ e4all's Android builds are skipped). AutoModpack is pinned to one version, 5.0.0
 e4all, and a beta), recorded with its reason in the bundle's `mods`. The tool writes nothing when nothing changed. An
 invitation names its bundle, so a friend installs exactly what the host has. Every candidate version it leaves out is
 recorded with its reason (`unsupported`), and `summary` groups them for the website. `moddyfriends` (Moddy Friends, F16)
-has a slot, disabled with its reason until it has a release in this repository's releases.
+comes from this repository's own releases (tag `moddyfriends-<ver>-mc<mc>`, jar `moddyfriends-<ver>+mc<mc>.jar`): the pin
+tool takes **full releases only**, hashes the jar (sha512) and leaves out every version without one ("Moddy Friends is
+not released for this version yet"); while it has no release at all it stays a disabled slot. `--interim` also takes a
+pre-release, and the bundle then says so in its `interim` field; `--hold KEY=VERSION` keeps a Modrinth mod at one
+version (with the reason). The installers download Moddy Friends like any other pin, check its sha512, record it in
+the state file, and repair and uninstall it.
 
-The pins in `bundles/2026-12-04.1.json` (the `2026-12-02.*` files stay, so invitations naming them still work; they pin
+**The interim bundle, `bundles/2026-12-04.2.json` (F21).** Players keep the 1.21.8 that works today until the version
+ladder's full releases replace it: Moddy Friends 0.1.0 for 1.21.8, the pre-release `moddyfriends-0.1.0-mc1.21.8` built
+from the branch `stable-1.21.8` by `.github/workflows/mod-prerelease.yml` (interim too), is pinned for **1.21.8 only**,
+with e4all held at 2.5.5 (the version it was tested with; `pin-bundle.py --interim --hold e4all=2.5.5-neoforge`). Every
+other version is unsupported until Moddy Friends is released for it: without the mod, a host's game has no join rule
+(F15). It is the one bundle that pins a pre-release, and its `interim` field says so; `host` and `join` print a note.
+
+The pins in `bundles/2026-12-04.1.json`, the last bundle before the interim one (the `2026-12-02.*` files stay, so invitations naming them still work; they pin
 Essential, which this installer no longer installs as the transport):
 
 | Minecraft | NeoForge | e4all | Simple Voice Chat | AutoModpack | Moddy (full release) |
@@ -236,9 +289,9 @@ guessed.
 
 ## Known gaps
 
-- **Moddy Friends is not released yet** (F16): until it is, the host's game does not check the friends list, and
-  anyone with the session's address and a real account can join. The installer keeps the list now, and the bundle's
-  `moddyfriends` slot turns on once the mod has a release.
+- **Moddy Friends has only an interim pre-release, for 1.21.8** (F16, F21): the newest bundle supports 1.21.8 alone
+  until the version ladder releases Moddy Friends for the other versions. An invitation naming an older bundle still
+  installs that bundle's set, without Moddy Friends: there the host's game does not check the friends list.
 - **The address is new every session** (e4all; F13): the host sends it each time. A friend's profile and mods stay.
 - **AutoModpack 5.0.0-rc.7 is a beta**, the version tested through e4all; on a first join it restarts the friend's
   game once.
@@ -260,7 +313,8 @@ guessed.
   `launchers/`: the scripts that start it on a Java the computer already has.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
-- `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
+- `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release;
+  `launchers/java-places.txt` and `tools/java-places.py`: where the scripts look for a Java.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken;
   `docs/FRIENDS_MOD_PLAN.md`: the plan for e4all with a friends list.
 - Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer. The

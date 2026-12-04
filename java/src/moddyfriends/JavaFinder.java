@@ -1,6 +1,8 @@
 package moddyfriends;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,14 +13,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Which Javas this machine already has, in the order the launch scripts (launchers/) try them -- never downloading one:
+ * Which Javas this machine already has, in the order the launch scripts (launchers/) and the paste line (bootstrap/)
+ * try them -- never downloading one. The folders and their order are launchers/java-places.txt's, read from the jar:
  * <ol>
  * <li>the official Minecraft Launcher's own runtimes ({@code runtime/java-runtime-*} in its folder; on Windows also the
  * Microsoft Store launcher's and the old installer's folders);</li>
  * <li>Prism Launcher's, CurseForge's and the Modrinth App's Javas;</li>
  * <li>JAVA_HOME, then the PATH.</li>
  * </ol>
- * The scripts do this search themselves (they must, to start the jar); this copy is for diagnostics:
+ * The scripts do this search themselves (they must, to start the jar; tools/java-places.py writes the same order into
+ * them); this copy is for diagnostics:
  * {@code java -jar moddy-friends.jar java} prints what each would find.
  */
 public final class JavaFinder {
@@ -58,33 +62,50 @@ public final class JavaFinder {
         return v != null && !v.isEmpty() ? Path.of(v) : dflt;
     }
 
-    /** The folders that hold Java homes, in search order, each with a label. */
-    public static List<Object[]> places() {
-        List<Object[]> out = new ArrayList<>();
-        Path h = home();
-        if (Files2.isWindows()) {
-            Path roaming = env("APPDATA", h.resolve("AppData/Roaming")), local = env("LOCALAPPDATA", h.resolve("AppData/Local"));
-            out.add(new Object[]{"Minecraft Launcher", roaming.resolve(".minecraft/runtime")});
-            out.add(new Object[]{"Minecraft Launcher (Microsoft Store)",
-                    local.resolve("Packages/Microsoft.4297127D64EC6_8wekyb3d8bbwe/LocalCache/Local/runtime")});
-            Path pf86 = env("ProgramFiles(x86)", Path.of("C:/Program Files (x86)"));
-            out.add(new Object[]{"Minecraft Launcher (installer)", pf86.resolve("Minecraft Launcher/runtime")});
-            out.add(new Object[]{"Prism Launcher", roaming.resolve("PrismLauncher/java")});
-            out.add(new Object[]{"CurseForge", h.resolve("curseforge/minecraft/Install/runtime")});
-            out.add(new Object[]{"Modrinth App", roaming.resolve("com.modrinth.theseus/meta/java_versions")});
-        } else if (Files2.isMac()) {
-            Path app = h.resolve("Library/Application Support");
-            out.add(new Object[]{"Minecraft Launcher", app.resolve("minecraft/runtime")});
-            out.add(new Object[]{"Prism Launcher", app.resolve("PrismLauncher/java")});
-            out.add(new Object[]{"CurseForge", h.resolve("Documents/curseforge/minecraft/Install/runtime")});
-            out.add(new Object[]{"Modrinth App", app.resolve("com.modrinth.theseus/meta/java_versions")});
-        } else {
-            Path share = env("XDG_DATA_HOME", h.resolve(".local/share"));
-            out.add(new Object[]{"Minecraft Launcher", h.resolve(".minecraft/runtime")});
-            out.add(new Object[]{"Prism Launcher", share.resolve("PrismLauncher/java")});
-            out.add(new Object[]{"CurseForge", h.resolve("curseforge/minecraft/Install/runtime")});
-            out.add(new Object[]{"Modrinth App", share.resolve("com.modrinth.theseus/meta/java_versions")});
+    /** The one source of the search order, launchers/java-places.txt, which Build.java puts in the jar. */
+    static final String PLACES = "/moddyfriends/java-places.txt";
+
+    static String placesText() {
+        try (InputStream in = JavaFinder.class.getResourceAsStream(PLACES)) {
+            if (in == null) throw new IllegalStateException(PLACES + " is not in the jar");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(PLACES + ": " + e.getMessage(), e);
         }
+    }
+
+    /** -> {system, label, base, rest} per line of a java-places.txt, in order. */
+    static List<String[]> placeLines(String text) {
+        List<String[]> out = new ArrayList<>();
+        for (String line : text.split("\r?\n")) {
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] f = line.split("\t");
+            int slash = f.length == 3 ? f[2].indexOf('/') : -1;
+            if (slash < 0) throw new IllegalStateException(PLACES + ": not <system> TAB <label> TAB <base>/<rest>: " + line);
+            out.add(new String[]{f[0], f[1], f[2].substring(0, slash), f[2].substring(slash + 1)});
+        }
+        return out;
+    }
+
+    static Path base(String b) {
+        Path h = home();
+        switch (b) {
+            case "HOME": return Files2.isWindows() ? env("USERPROFILE", h) : h;
+            case "APPDATA": return env("APPDATA", h.resolve("AppData/Roaming"));
+            case "LOCALAPPDATA": return env("LOCALAPPDATA", h.resolve("AppData/Local"));
+            case "PROGRAMFILES_X86": return env("ProgramFiles(x86)", Path.of("C:/Program Files (x86)"));
+            case "APP_SUPPORT": return h.resolve("Library/Application Support");
+            case "XDG_DATA": return env("XDG_DATA_HOME", h.resolve(".local/share"));
+            default: throw new IllegalStateException(PLACES + ": unknown base " + b);
+        }
+    }
+
+    /** The folders that hold Java homes, in search order, each with a label ({label, Path}). */
+    public static List<Object[]> places() {
+        String sys = Files2.isWindows() ? "windows" : Files2.isMac() ? "macos" : "linux";
+        List<Object[]> out = new ArrayList<>();
+        for (String[] p : placeLines(placesText()))
+            if (p[0].equals(sys)) out.add(new Object[]{p[1], base(p[2]).resolve(p[3])});
         return out;
     }
 

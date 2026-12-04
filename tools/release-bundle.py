@@ -7,8 +7,8 @@
 Writes into DIR:
   * moddy-friends.zip: friends.py, moddy_friends/, vendor/mmvu/, bundles/, LICENSE and THIRD_PARTY.md, byte-identical
     for the same sources (sorted entries, fixed timestamps);
-  * install.sh and install.ps1 with the tag, the zip's sha256 and the portable-Python pins
-    (bootstrap/portable-python.txt) written in;
+  * install.sh and install.ps1 (the paste line) with the tag, the zip's sha256, the jar's sha256 (empty without
+    --jar: such a bootstrap never runs a jar) and the portable-Python pins (bootstrap/portable-python.txt) written in;
   * bundle-<id>.json for every bundle in bundles/ (what `join` fetches when its own copy has no such bundle);
   * with --jar, the windowed installer: moddy-friends.jar, and the same jar with its launch script for each system,
     Moddy-Friends-Windows.zip (`Moddy Friends.cmd`), Moddy-Friends-macOS.zip (`Moddy Friends.command` and the
@@ -77,6 +77,12 @@ def java_assets(jar_bytes, root=ROOT):
     return out
 
 
+def stamp(text, tag, zip_sha, jar_sha, pin_lines):
+    """-> a bootstrap template with its release's values written in."""
+    return (text.replace("@JAR_SHA@", jar_sha).replace("@TAG@", tag).replace("@SHA@", zip_sha)
+            .replace("@PYTHON_PINS@", pin_lines))
+
+
 def zip_files(root):
     out = ["friends.py", "LICENSE", "THIRD_PARTY.md"]
     out += [p.relative_to(root).as_posix() for p in (root / "moddy_friends").glob("*.py")]
@@ -106,9 +112,17 @@ def build(out, tag, root=ROOT, jar=None):
     sha = hashlib.sha256(data).hexdigest()
     (out / "moddy-friends.zip").write_bytes(data)
     sums = {"moddy-friends.zip": sha}
+    jar_sha = ""
+    if jar is not None:
+        jb = pathlib.Path(jar).read_bytes()
+        if not jb.startswith(b"PK"):
+            raise PI.Refuse(f"--jar {jar}: not a jar")
+        for name, data in java_assets(jb, root).items():
+            (out / name).write_bytes(data)
+            sums[name] = hashlib.sha256(data).hexdigest()
+        jar_sha = sums["moddy-friends.jar"]
     for rel in BOOTSTRAPS:
-        text = ((root / rel).read_text(encoding="utf-8").replace("@TAG@", tag).replace("@SHA@", sha)
-                .replace("@PYTHON_PINS@", pin_lines))
+        text = stamp((root / rel).read_text(encoding="utf-8"), tag, sha, jar_sha, pin_lines)
         name = rel.rsplit("/", 1)[1]
         with open(out / name, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -117,13 +131,6 @@ def build(out, tag, root=ROOT, jar=None):
         raw = (root / "bundles" / f"{bid}.json").read_bytes()
         (out / f"bundle-{bid}.json").write_bytes(raw)
         sums[f"bundle-{bid}.json"] = hashlib.sha256(raw).hexdigest()
-    if jar is not None:
-        jb = pathlib.Path(jar).read_bytes()
-        if not jb.startswith(b"PK"):
-            raise PI.Refuse(f"--jar {jar}: not a jar")
-        for name, data in java_assets(jb, root).items():
-            (out / name).write_bytes(data)
-            sums[name] = hashlib.sha256(data).hexdigest()
     with open(out / "SHA256SUMS", "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(f"{v}  {k}\n" for k, v in sorted(sums.items())))
     return sums

@@ -70,7 +70,7 @@ public class BundleTest extends T.Fixture {
         bad(b -> m(m(b.get("mods")).get("voicechat")).put("enabled", false), "missing or disabled");
         bad(b -> m(m(b.get("mods")).get("e4all")).put("enabled", false), "not exactly one transport");
         bad(b -> m(b.get("mods")).put("essential", Json.obj("name", "Essential", "modrinth", "essential")), "not exactly one transport");
-        bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("enabled", true), "not installable by this installer yet");
+        bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("enabled", true), "no pin for moddyfriends");   // enabled needs a pin per version
         bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("github", "someone/else"), "this installer's repository");
         bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("modrinth", "x"), "not one provider");
         bad(b -> m(m(b.get("mods")).get("automodpack")).put("why", 3L), "why is not text");

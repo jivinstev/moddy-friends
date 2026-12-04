@@ -22,6 +22,14 @@ FAMILY = ("On a player's Microsoft account in a family group, a guardian must al
           "Family Safety (family.microsoft.com: the player's Xbox settings, \"You can join multiplayer games\").")
 
 
+def interim_lines(b, mc):
+    """One line per mod the bundle pins as a pre-release for `mc`: only an interim bundle may (F21), and the player is
+    told so."""
+    vm = b["versions"][mc]["mods"]
+    return [f"NOTE: {b['mods'][k]['name']} {vm[k]['version_number']} is a pre-release: bundle {b['id']} is an interim "
+            f"one ({b['interim']})." for k in B.enabled_mods(b) if vm[k].get("prerelease") is True]
+
+
 def no_moddy_line(mc):
     return (f"Moddy is not available for Minecraft {mc} yet (no release for that version): friend play works "
             "without it, everyone just plays without the wish watch.")
@@ -273,6 +281,8 @@ def host(a, net, ask, log=print, roots=None, bundle_dir=None):
     if inst["neoforge"] != v["neoforge"]:
         log(f"  your instance runs NeoForge {inst['neoforge']}; your friends get {v['neoforge']} (the bundle's). If the "
             "game refuses to start, update NeoForge in your launcher to that version.")
+    for line in interim_lines(b, mc):
+        log(line)
     inv = {"host": who, "mc": mc, "neo": v["neoforge"], "bundle": b["id"], "moddy": moddy, "worlds": worlds}
     code = V.encode(inv)
     if a.dry_run:
@@ -356,6 +366,8 @@ def join(a, net, ask, log=print, game=None, plat=None, bundle_dir=None):
         log(f"  {s['name']}")
     log(f"  into a new launcher profile \"{target['name']}\", game folder {d}")
     log(f"  {AUTOMODPACK_LINE.format(host=hn)}")
+    for line in interim_lines(b, inv["mc"]):
+        log(line)
     if inv["moddy"] is None:
         log("NOTE: " + no_moddy_line(inv["mc"]) if not (b["versions"][inv["mc"]].get("moddy") or {}).get("release")
             else f"NOTE: {hn} plays without Moddy, so this install has none.")
