@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pin the multiplayer bundle: one file covering every Minecraft version the multiplayer mods support (F9).
 
-    python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--force] [--print]
+    python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--interim] [--hold KEY=VERSION ...]
+                                [--force] [--print]
 
 For each Minecraft release version from 1.21.1 up (Modrinth's own game-version list, never a fixed one):
   * e4all (Modrinth `e4all`, F13) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
@@ -22,7 +23,17 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     the newest NeoForge release of that line on maven.neoforged.net (a beta only when the line has no release).
   * Every candidate version left out is recorded with its reason (`unsupported`: "no Simple Voice Chat build for
     NeoForge", ...), and `summary` says the same for the website (bundle.summarize()).
-  * Moddy Friends (this repository's own mod, F16): a disabled slot until its first release.
+  * Moddy Friends (this repository's own mod, F16): from this repository's releases, tagged
+    moddyfriends-<ver>-mc<mc> with the jar moddyfriends-<ver>+mc<mc>.jar (Port CI's naming), its sha512 computed here
+    from the downloaded jar. FULL releases only: a version with none is left out ("Moddy Friends is not released for
+    this version yet", unless a multiplayer mod is missing there too: that is then the reason). --interim also takes
+    a pre-release where a version has no full release, and the bundle then says so (`interim`, F21); nothing else
+    ever pins one. While Moddy Friends has no release for any version (counting
+    pre-releases only with --interim), it stays a disabled slot and no version is left out for it.
+
+--hold KEY=VERSION pins a Modrinth mod (e4all, voicechat, automodpack) to that version_number on every Minecraft
+version, as AutoModpack always is, with the reason recorded in its `why`: for an interim bundle, the versions the
+interim release was tested with rather than whatever is newest that day.
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
 same (then nothing is written; --force writes anyway). The same inputs give the same bytes (sorted keys, no
@@ -45,9 +56,11 @@ MODS = {"e4all": {"name": "e4all", "modrinth": "e4all", "skip": "android"},
         "automodpack": {"name": "AutoModpack", "modrinth": "automodpack", "version": "5.0.0-rc.7",
                         "why": "F17: the version tested through e4all (2026-12-03), and the only one with a build for "
                                "every supported Minecraft version, 26.3 included; a beta"},
-        "moddyfriends": {"name": "Moddy Friends", "github": B.FRIENDS_REPO, "enabled": False,
-                         "why": "F16: the join rule and Online Mode lock; enabled once it has a release in this "
-                                "repository's releases"}}
+        "moddyfriends": {"name": "Moddy Friends", "github": B.FRIENDS_REPO}}
+FRIENDS_WHY = {False: "F16: the join rule and Online Mode lock; enabled once it has a release in this repository's releases",
+               True: "F16: the join rule and Online Mode lock, from this repository's full releases (a pre-release only "
+                     "in an interim bundle, F21)"}
+FRIENDS_ABSENT = "Moddy Friends is not released for this version yet"
 MODDY_REPO, WORLDS_REPO = B.TRUSTED_REPOS
 TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)$")
 FLOOR = (1, 21, 1)
@@ -108,14 +121,20 @@ def modrinth_pin(get, slug, mc, version=None, skip=None):
     return None
 
 
-def why_left_out(pins):
+def why_left_out(pins, spec=None):
     """The reason a Minecraft version is not supported, from its pins ({key: pin or None}): "no Simple Voice Chat build
     for NeoForge", "no AutoModpack 5.0.0-rc.7 build for NeoForge", joined by "; "."""
     out = []
     for k, p in sorted(pins.items(), key=lambda kv: list(MODS).index(kv[0])):
+        if "github" in MODS[k]:
+            continue
         if p is None:
-            m = MODS[k]
+            m = (spec or MODS)[k]
             out.append(f"no {m['name']}{' ' + m['version'] if m.get('version') else ''} build for NeoForge")
+    while len("; ".join(out)) > 120:        # the bundle's reasons are short sentences: the first ones that fit
+        out.pop()
+    if not out and "moddyfriends" in pins and pins["moddyfriends"] is None:
+        out.append(FRIENDS_ABSENT)          # only when the multiplayer mods are all there: theirs is the first reason
     return "; ".join(out)
 
 
@@ -305,18 +324,59 @@ def core_of(gh, world):
     return f
 
 
+def friends_pin(gh, mc, interim):
+    """Moddy Friends for Minecraft `mc` from this repository's releases: its newest full release, else (only with
+    `interim`) its newest pre-release; None when there is none. A release whose flag could not be read (`unknown`)
+    is never pinned. The sha512 is computed from the downloaded jar."""
+    e = pins_for(gh, B.FRIENDS_REPO, "moddyfriends", mc, "moddyfriends-{ver}+mc{mc}.jar")
+    if not e:
+        return None
+    if e["unknown"] and not e["release"]:
+        gh.log(f"  {mc}: Moddy Friends {e['unknown']['version']}: whether it is a full release could not be read; not pinned")
+    got = e["release"] or (e["prerelease"] if interim else None)
+    if not got:
+        return None
+    data = gh.download(got["url"])
+    if data is None:
+        raise Fail(f"{B.FRIENDS_REPO} {got['tag']}: {got['asset']} cannot be downloaded")
+    if len(data) != got["size"] or (got["sha256_source"] != "computed" and hashlib.sha256(data).hexdigest() != got["sha256"]):
+        raise Fail(f"{B.FRIENDS_REPO} {got['tag']}: {got['asset']} is not the file the release lists")
+    return {"tag": got["tag"], "version_number": got["version"], "filename": got["asset"], "url": got["url"],
+            "size": len(data), "sha512": hashlib.sha512(data).hexdigest(), "prerelease": got is e["prerelease"]}
+
+
 # ── the bundle ─────────────────────────────────────────────────────────────────────────────────────────────────────
-def build(get, bid, worlds=True, log=print, git=run_git):
+def held(holds):
+    """MODS with each {key: version_number} of `holds` pinned to that version (and why)."""
+    out = {k: dict(m) for k, m in MODS.items()}
+    for k, ver in (holds or {}).items():
+        if "modrinth" not in out.get(k, {}):
+            raise Fail(f"--hold {k}: not a Modrinth mod of the bundle ({', '.join(k for k in MODS if 'modrinth' in MODS[k])})")
+        out[k]["version"] = ver
+        out[k]["why"] = (f"held at {ver} (pin-bundle --hold): the version this bundle's Moddy Friends release was "
+                         "tested with")
+    return out
+
+
+def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=None):
+    mods_spec = held(holds)
     gh = GitHub(get, git, log)
     mcs = game_versions(get)
+    friends = {mc: friends_pin(gh, mc, interim) for mc in mcs}
+    with_friends = any(friends.values())
+    if not with_friends:
+        log(f"  Moddy Friends: no {'release' if interim else 'full release'} for any version; a disabled slot")
     neos = re.findall(r"<version>([^<]+)</version>", get(NEO_META).decode("utf-8", "replace"))
     versions, unsupported = {}, {}
     for mc in mcs:
         mods = {}
-        for k, m in MODS.items():
-            if m.get("enabled", True):
+        for k, m in mods_spec.items():
+            if "github" in m:
+                if with_friends:
+                    mods[k] = friends[mc]
+            elif m.get("enabled", True):
                 mods[k] = modrinth_pin(get, m["modrinth"], mc, m.get("version"), m.get("skip"))
-        why = why_left_out(mods)
+        why = why_left_out(mods, mods_spec)
         if why:
             log(f"  {mc}: left out ({why})")
             unsupported[mc] = why
@@ -340,11 +400,22 @@ def build(get, bid, worlds=True, log=print, git=run_git):
                 p = pins_for(gh, WORLDS_REPO, w, mc, "moddy" + w + "-{ver}+mc{mc}.jar", core_of(gh, w))
                 wd[w] = p or empty_entry()
         versions[mc] = {"neoforge": neo, "neoforge_from": src, "mods": mods, "moddy": md, "worlds": wd}
-        log(f"  {mc}: NeoForge {neo}; " + "; ".join(f"{MODS[k]['name']} {p['version_number']} ({p['channel']})"
+        log(f"  {mc}: NeoForge {neo}; " + "; ".join(f"{MODS[k]['name']} {p['version_number']} "
+                                                     f"({p.get('channel') or ('pre-release' if p['prerelease'] else 'release')})"
                                                      for k, p in sorted(mods.items()))
             + f"; Moddy {pin_word(md)}" + ("; Worlds " + ", ".join(f"{w} {pin_word(e)}" for w, e in wd.items()) if wd else ""))
+    mods = {k: {f: v for f, v in m.items() if f != "skip"} for k, m in mods_spec.items()}
+    mods["moddyfriends"]["why"] = FRIENDS_WHY[with_friends]
+    if not with_friends:
+        mods["moddyfriends"]["enabled"] = False
     b = {"schema": B.SCHEMA, "id": bid, "repositories": {"moddy": MODDY_REPO, "worlds": WORLDS_REPO},
-         "mods": {k: {f: v for f, v in m.items() if f != "skip"} for k, m in MODS.items()}, "versions": versions, "unsupported": unsupported}
+         "mods": mods, "versions": versions, "unsupported": unsupported}
+    pre = sorted({(v["mods"]["moddyfriends"]["version_number"], mc) for mc, v in versions.items()
+                  if (v["mods"].get("moddyfriends") or {}).get("prerelease")}, key=lambda t: (vkey(t[0]), vkey(t[1])))
+    if pre:
+        b["interim"] = (f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
+                        f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
+                        "releases replace it (F21)")
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 
@@ -372,15 +443,26 @@ def main(argv=None, get=http_get, log=print):
     ap.add_argument("--out-dir", default=str(ROOT / "bundles"))
     ap.add_argument("--date", default=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))
     ap.add_argument("--no-worlds", action="store_true", help="do not pin Moddy Worlds (worlds: null)")
+    ap.add_argument("--interim", action="store_true",
+                    help="pin Moddy Friends' newest pre-release where a version has no full release (an interim "
+                         "bundle, F21; it says so)")
+    ap.add_argument("--hold", action="append", default=[], metavar="KEY=VERSION",
+                    help="pin a Modrinth mod to this version_number on every Minecraft version (e.g. e4all=2.5.5-neoforge)")
     ap.add_argument("--force", action="store_true", help="write even when the newest bundle says the same")
     ap.add_argument("--print", action="store_true", help="print the bundle, write nothing")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", a.date):
         ap.error("--date is YYYY-MM-DD")
+    holds = {}
+    for h in a.hold:
+        k, sep, ver = h.partition("=")
+        if not sep or not ver or not re.fullmatch(r"[a-z0-9_]+", k):
+            ap.error(f"--hold {h!r}: want KEY=VERSION")
+        holds[k] = ver
     out = pathlib.Path(a.out_dir)
     bid = next_id(out, a.date)
     try:
-        b = build(get, bid, not a.no_worlds, log)
+        b = build(get, bid, not a.no_worlds, log, interim=a.interim, holds=holds)
     except (Fail, B.BadBundle, urllib.error.URLError, OSError, ValueError, KeyError) as e:
         log(f"pin-bundle: {e}")
         return 1

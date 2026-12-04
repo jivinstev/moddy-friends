@@ -36,6 +36,16 @@ A mod with `"enabled": false` is a reserved slot that nothing installs (Moddy Fr
 A mod comes from Modrinth (`modrinth`: its slug) or from this repository's GitHub releases (`github`); `version` pins
 one version for every Minecraft version, and `why` says why a pin or a slot is the way it is.
 
+A Modrinth mod's pin per Minecraft version is {"channel", "version_id", "version_number", "filename", "size",
+"sha512", "url"} (the url on cdn.modrinth.com). An enabled GitHub mod's (since 2026-12-04.2, Moddy Friends) is
+
+    {"tag": "moddyfriends-0.1.0-mc1.21.8", "version_number": "0.1.0", "filename": "<the release asset>",
+     "url": "https://github.com/jivinstev/moddy-friends/releases/download/<tag>/<asset>", "size", "sha512",
+     "prerelease": false | true}
+
+A pin with "prerelease": true is allowed only in an INTERIM bundle, one that says so in a top-level
+`"interim": "<why>"` (F21: the interim 1.21.8 release, until the version ladder's full releases replace it).
+
 The transport: bundles up to 2026-12-02.2 carry Essential (`essential`, F2), later ones e4all (`e4all`, F13) and
 AutoModpack (F17). Both shapes are read, so an invitation naming an older bundle still installs what it pinned.
 Every URL is checked against the providers this installer trusts, whatever the file says.
@@ -49,6 +59,7 @@ FRIENDS_REPO = "jivinstev/moddy-friends"
 TRUSTED_REPOS = ("jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds")
 MODRINTH_URL = re.compile(r"https://cdn\.modrinth\.com/data/[A-Za-z0-9]{8}/versions/[A-Za-z0-9]{8}/[A-Za-z0-9._+%-]+")
 GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/releases/download/([\w.+-]+)/([\w.%+-]+)")
+INTERIM = re.compile(r"[A-Za-z0-9 .,;:()'#/+-]{3,200}")
 HEX = {"sha256": re.compile(r"[0-9a-f]{64}"), "sha512": re.compile(r"[0-9a-f]{128}")}
 CHANNELS = ("release", "beta")
 SLOTS = ("release", "prerelease", "unknown")      # unknown: the pin run could not tell full from pre-release
@@ -84,6 +95,20 @@ def _check_github_pin(p, where, repo):
         _need(p["requires_core"] is None or invite.MODDY_RE.fullmatch(str(p["requires_core"])), where, "bad requires_core")
 
 
+def _check_github_mod_pin(p, where, repo, b, key, mc):
+    """A pin of mod `key` from this repository's own releases (Moddy Friends) for Minecraft `mc`: a release asset of
+    `repo` at the tag <key>-<version_number>-mc<mc> (Port CI's naming); a pre-release only in an interim bundle."""
+    m = GITHUB_URL.fullmatch(p["url"])
+    _need(m and m.group(1) == repo == FRIENDS_REPO, where, f"url is not a release asset of {FRIENDS_REPO}")
+    _need(m.group(2) == p["tag"] and urllib.parse.unquote(m.group(3)) == p["filename"], where,
+          "url does not match tag and filename")
+    _need(invite.MODDY_RE.fullmatch(p["version_number"]) and p["tag"] == f"{key}-{p['version_number']}-mc{mc}", where,
+          f"version_number is not X.Y.Z, or the tag is not {key}-<version_number>-mc{mc}")
+    _need(isinstance(p.get("prerelease"), bool), where, "prerelease is not true/false")
+    _need(not p["prerelease"] or isinstance(b.get("interim"), str), where,
+          "a pre-release is pinned, and the bundle is not an interim one (no `interim`)")
+
+
 def validate(b):
     """Raises BadBundle on anything off the schema. -> b."""
     _need(isinstance(b, dict), "", "not an object")
@@ -105,8 +130,6 @@ def validate(b):
         _need(isinstance(m.get("modrinth"), str) != ("github" in m), f"mods.{k}", "not one provider (modrinth or github)")
         _need(m.get("github", FRIENDS_REPO) == FRIENDS_REPO, f"mods.{k}", "github is not this installer's repository")
         _need(m.get("enabled", True) in (True, False), f"mods.{k}", "enabled is not true/false")
-        _need("github" not in m or m.get("enabled") is False, f"mods.{k}",
-              "a mod from GitHub releases is not installable by this installer yet (a newer installer?)")
         for f in ("why", "version"):
             _need(f not in m or isinstance(m[f], str), f"mods.{k}", f"{f} is not text")
     vs = b.get("versions")
@@ -126,13 +149,18 @@ def validate(b):
         for k, p in vm.items():
             pw = f"{w}.mods.{k}"
             _need(k in mods and isinstance(p, dict), pw, "not a mod of this bundle")
-            _need(p.get("channel") in CHANNELS, pw, "channel is not release or beta")
-            for f in ("version_id", "version_number", "filename", "url", "sha512"):
+            github = "github" in mods[k]
+            for f in ("tag", "version_number", "filename", "url", "sha512") if github else \
+                     ("version_id", "version_number", "filename", "url", "sha512"):
                 _need(isinstance(p.get(f), str) and p[f], pw, f"no {f}")
-            _need(isinstance(p.get("size"), int) and p["size"] > 0, pw, "no size")
+            _need(isinstance(p.get("size"), int) and not isinstance(p["size"], bool) and p["size"] > 0, pw, "no size")
             _need(HEX["sha512"].fullmatch(p["sha512"]), pw, "sha512 is not 128 hex digits")
-            _need(MODRINTH_URL.fullmatch(p["url"]), pw, "url is not on cdn.modrinth.com")
             _need(re.fullmatch(r"[\w.+-]+\.jar", p["filename"]), pw, "filename is not a jar name")
+            if github:
+                _check_github_mod_pin(p, pw, mods[k]["github"], b, k, mc)
+            else:
+                _need(p.get("channel") in CHANNELS, pw, "channel is not release or beta")
+                _need(MODRINTH_URL.fullmatch(p["url"]), pw, "url is not on cdn.modrinth.com")
         md = v.get("moddy")
         if md is not None:
             _need(isinstance(md, dict) and set(md) == set(SLOTS), f"{w}.moddy", "want release, prerelease and unknown")
@@ -147,6 +175,9 @@ def validate(b):
                 for kind in SLOTS:
                     if e[kind] is not None:
                         _check_github_pin(e[kind], f"{w}.worlds.{name}.{kind}", repos["worlds"])
+    if "interim" in b:
+        _need(isinstance(b["interim"], str) and INTERIM.fullmatch(b["interim"]), "interim",
+              "the reason is not a short plain sentence")
     un = b.get("unsupported")
     if un is not None:
         _need(isinstance(un, dict), "unsupported", "not an object")

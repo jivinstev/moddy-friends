@@ -129,6 +129,33 @@ public class InteropTest extends Case {
         T.contains(python(0, "uninstall", "--instance", d.toString(), "--yes"), "The launcher profile stays");
     }
 
+    /**
+     * An interim bundle (F21): both tools install Moddy Friends from this repository's release the same way (the same
+     * files, the same state file), and each repairs and uninstalls the other's.
+     */
+    public void testAnInterimHostOfOneToolIsRepairedByTheOther() throws Exception {
+        w.makeInterim(true);
+        writeFixtures();
+        String jar = "moddyfriends-0.1.0+mc1.21.8.jar";
+        Path a = World.curseforge(cf, "A", "1.21.8", "21.8.57"), b = World.curseforge(cf, "B", "1.21.8", "21.8.57");
+        T.eq(0, cli("host", "--instance", a.toString(), "--name", "exampleplayer", "--yes"));
+        T.contains(python(0, "host", "--instance", b.toString(), "--name", "exampleplayer", "--yes"),
+                "NOTE: Moddy Friends 0.1.0 is a pre-release: bundle 2026-12-02.1 is an interim one");
+        T.eq(Case.names(a.resolve("mods")), Case.names(b.resolve("mods")));
+        T.check(Case.names(a.resolve("mods")).contains(jar), "Moddy Friends installed");
+        T.eq(Files.readString(State.path(a)), Files.readString(State.path(b)));
+        Files.delete(a.resolve("mods").resolve(jar));
+        T.contains(python(0, "repair", "--instance", a.toString(), "--yes"), "Repaired.");
+        T.check(Arrays.equals(w.friendsJar, Files.readAllBytes(a.resolve("mods").resolve(jar))), "Python put Java's back");
+        Files.writeString(b.resolve("mods").resolve(jar), "broken");
+        T.eq(0, cli("repair", "--instance", b.toString(), "--yes"));
+        T.check(Arrays.equals(w.friendsJar, Files.readAllBytes(b.resolve("mods").resolve(jar))), "Java put Python's back");
+        T.contains(python(0, "uninstall", "--instance", a.toString(), "--yes"), "Uninstalled.");
+        T.eq(0, cli("uninstall", "--instance", b.toString(), "--yes"));
+        T.eq(List.of(), Case.names(a.resolve("mods")));
+        T.eq(List.of(), Case.names(b.resolve("mods")));
+    }
+
     /** The host's settings Java wrote: Python repairs e4all's Online Mode and AutoModpack's file, then removes them. */
     public void testJavasHostSettingsAreRepairedAndUninstalledByPython() throws Exception {
         Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");

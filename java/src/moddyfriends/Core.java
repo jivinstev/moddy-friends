@@ -61,6 +61,22 @@ public final class Core {
         public boolean yes, dryRun, noModdy;
     }
 
+    /**
+     * One line per mod the bundle pins as a pre-release for {@code mc}: only an interim bundle may (F21), and the
+     * player is told so.
+     */
+    public static List<String> interimLines(Map<String, Object> b, String mc) {
+        List<String> out = new ArrayList<>();
+        Map<String, Object> vm = Json.map(Bundle.version(b, mc).get("mods"));
+        for (String k : Bundle.enabledMods(b)) {
+            Map<String, Object> pin = Json.map(vm.get(k));
+            if (Boolean.TRUE.equals(pin.get("prerelease")))
+                out.add("NOTE: " + Json.map(Json.map(b.get("mods")).get(k)).get("name") + " " + pin.get("version_number")
+                        + " is a pre-release: bundle " + b.get("id") + " is an interim one (" + b.get("interim") + ").");
+        }
+        return out;
+    }
+
     public static String noModdyLine(String mc) {
         return "Moddy is not available for Minecraft " + mc + " yet (no release for that version): friend play works "
                 + "without it, everyone just plays without the wish watch.";
@@ -500,6 +516,7 @@ public final class Core {
         if (!p.neoforge.equals(inst.neoforge))
             fb.log("  your instance runs NeoForge " + inst.neoforge + "; your friends get " + p.neoforge + " (the bundle's). If the "
                     + "game refuses to start, update NeoForge in your launcher to that version.");
+        for (String line : interimLines(b, p.mc)) fb.log(line);
         if (a.dryRun) {
             fb.log("");
             fb.log("Dry run: the invitation link this would produce (do not send it: nothing is installed yet):");
@@ -613,6 +630,7 @@ public final class Core {
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into a new launcher profile \"" + p.target.name + "\", game folder " + p.target.dir);
         fb.log("  " + String.format(AUTOMODPACK_LINE, hn));
+        for (String line : interimLines(p.bundle, inv.mc)) fb.log(line);
         if (inv.moddy == null)
             fb.log(!Json.truthy(Json.mapOrEmpty(Bundle.version(p.bundle, inv.mc), "moddy").get("release"))
                     ? "NOTE: " + noModdyLine(inv.mc) : "NOTE: " + hn + " plays without Moddy, so this install has none.");

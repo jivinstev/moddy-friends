@@ -17,6 +17,7 @@ def load_tool(name):
 
 
 PIN = load_tool("pin-bundle")
+MODS_E4ALL_BEFORE = dict(PIN.MODS["e4all"])
 
 
 class Committed(unittest.TestCase):
@@ -35,7 +36,7 @@ class Committed(unittest.TestCase):
         old = B.load_local("2026-12-02.2")                   # F2: Essential; AutoModpack a disabled slot
         self.assertIn("essential", old["mods"])
         self.assertFalse(old["mods"]["automodpack"]["enabled"])
-        new = B.newest_local()                               # F13 and F17
+        new = B.load_local("2026-12-04.1")                   # F13 and F17
         self.assertNotIn("essential", new["mods"])
         self.assertEqual(sorted(k for k, m in new["mods"].items() if m.get("enabled", True)),
                          ["automodpack", "e4all", "voicechat"])
@@ -47,6 +48,24 @@ class Committed(unittest.TestCase):
             self.assertNotIn("android", v["mods"]["e4all"]["version_number"])
         self.assertIn("1.21.10", new["versions"])
 
+
+    def test_the_interim_bundle_pins_moddy_friends_for_1_21_8_only(self):
+        b = B.load_local("2026-12-04.2")                     # F21: the one bundle that pins a pre-release
+        self.assertIn("pre-release", b["interim"])
+        self.assertEqual(list(b["versions"]), ["1.21.8"])
+        self.assertNotIn("enabled", b["mods"]["moddyfriends"])
+        p = b["versions"]["1.21.8"]["mods"]["moddyfriends"]
+        self.assertEqual((p["tag"], p["version_number"], p["prerelease"]), ("moddyfriends-0.1.0-mc1.21.8", "0.1.0", True))
+        self.assertEqual(b["versions"]["1.21.8"]["mods"]["e4all"]["version_number"], "2.5.5-neoforge")   # held: tested
+        old = B.load_local("2026-12-04.1")
+        for mc in old["versions"]:
+            if mc != "1.21.8":
+                self.assertEqual(b["unsupported"][mc], "Moddy Friends is not released for this version yet")
+        for k in ("e4all", "voicechat", "automodpack"):
+            self.assertEqual(b["versions"]["1.21.8"]["mods"][k], old["versions"]["1.21.8"]["mods"][k])
+        for bid in B.local_ids():                            # no other bundle pins a pre-release of it
+            if bid != "2026-12-04.2":
+                self.assertNotIn("interim", B.load_local(bid))
 
     def test_the_newest_bundle_says_why_each_version_is_unsupported(self):
         b = B.newest_local()
@@ -94,7 +113,7 @@ class Schema(helpers.Case):
         self.bad(lambda b: b["mods"]["e4all"].update(enabled=False), "not exactly one transport")
         self.bad(lambda b: b["mods"].update(essential={"name": "Essential", "modrinth": "essential"}),
                  "not exactly one transport")
-        self.bad(lambda b: b["mods"]["moddyfriends"].update(enabled=True), "not installable by this installer yet")
+        self.bad(lambda b: b["mods"]["moddyfriends"].update(enabled=True), "no pin for moddyfriends")   # enabled needs a pin per version
         self.bad(lambda b: b["mods"]["moddyfriends"].update(github="someone/else"), "this installer's repository")
         self.bad(lambda b: b["mods"]["moddyfriends"].update(modrinth="x"), "not one provider")
         self.bad(lambda b: b["mods"]["automodpack"].update(why=3), "why is not text")
@@ -162,10 +181,11 @@ def mr_version(slug, vid, num, mc_list, channel, date):
 
 def gh_release(series, ver, mc, pre=False):
     tag = f"{series}-{ver}-mc{mc}"
-    asset = f"{series if series == 'moddingfromamod' else 'moddy' + series}-{ver}+mc{mc}.jar"
-    repo = B.TRUSTED_REPOS[0] if series == "moddingfromamod" else B.TRUSTED_REPOS[1]
+    asset = f"{series if series in ('moddingfromamod', 'moddyfriends') else 'moddy' + series}-{ver}+mc{mc}.jar"
+    repo = {"moddingfromamod": B.TRUSTED_REPOS[0], "moddyfriends": B.FRIENDS_REPO}.get(series, B.TRUSTED_REPOS[1])
+    size = len(FakeWeb.jar_bytes(None, tag))
     return {"tag_name": tag, "prerelease": pre, "draft": False, "assets": [
-        {"name": asset, "size": 5, "digest": "sha256:" + hashlib.sha256(tag.encode()).hexdigest(),
+        {"name": asset, "size": size, "digest": "sha256:" + hashlib.sha256(FakeWeb.jar_bytes(None, tag)).hexdigest(),
          "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{asset.replace('+', '%2B')}"}]}
 
 
@@ -185,6 +205,7 @@ class FakeWeb:
         self.moddy = [gh_release("moddingfromamod", "1.0.9", "1.21.8"), gh_release("moddingfromamod", "1.0.16", "1.21.8", True),
                       gh_release("moddingfromamod", "1.0.9", "26.3"), gh_release("moddingfromamod", "1.0.10", "1.21.10")]
         self.worlds = [gh_release("isle", "0.1.7", "1.21.8"), gh_release("isle", "0.1.8", "1.21.8", True)]
+        self.friends = []             # Moddy Friends' releases (this repository's): none until a test adds some
         self.urls = []
         self.api_down = False
         self.pages = None             # None: release pages refused (403); else {tag: "full" | "pre"}
@@ -205,7 +226,7 @@ class FakeWeb:
             return ('<span class="Label">Pre-release</span>' if self.pages[tag] == "pre" else "<h1>Release</h1>").encode()
         if url.startswith("https://github.com/") and "/releases/download/" in url:
             tag = url.split("/releases/download/")[1].split("/")[0]
-            if tag in {r["tag_name"] for r in self.moddy + self.worlds}:
+            if tag in {r["tag_name"] for r in self.moddy + self.worlds + self.friends}:
                 return self.jar_bytes(tag)
             raise urllib.error.HTTPError(url, 404, "nf", None, None)
         if url.endswith("/tag/game_version"):
@@ -226,6 +247,8 @@ class FakeWeb:
             return json.dumps(self.moddy).encode()
         if "/repos/jivinstev/Moddy-Worlds/releases" in url:
             return json.dumps(self.worlds).encode()
+        if f"/repos/{B.FRIENDS_REPO}/releases" in url:
+            return json.dumps(self.friends).encode()
         if "/contents/gradle.properties?ref=moddingfromamod-1.0.9-mc1.21.8" in url:
             return json.dumps({"content": __import__("base64").b64encode(b"neo_version=21.8.57\n").decode()}).encode()
         if "/contents/isle/core.lock" in url:
@@ -244,7 +267,8 @@ class FakeGit:
     def __call__(self, args, cwd=None):
         self.calls.append(args)
         if args[0] == "ls-remote":
-            rels = self.web.moddy if "ModdyTheWishWatch" in args[-1] else self.web.worlds
+            rels = (self.web.moddy if "ModdyTheWishWatch" in args[-1] else self.web.friends if B.FRIENDS_REPO in args[-1]
+                    else self.web.worlds)
             tags = [r["tag_name"] for r in rels] + (["isle-0.1.9-mc1.21.8"] if "Moddy-Worlds" in args[-1] else [])
             return "".join(f"0000\trefs/tags/{t}\n" for t in tags).encode()
         if args[0] == "show":
@@ -258,9 +282,9 @@ class FakeGit:
 
 
 class Pin(unittest.TestCase):
-    def build(self, web=None, worlds=True):
+    def build(self, web=None, worlds=True, interim=False):
         web = web or FakeWeb()
-        b = PIN.build(web, "2026-12-02.1", worlds, log=lambda *_: None, git=FakeGit(web))
+        b = PIN.build(web, "2026-12-02.1", worlds, log=lambda *_: None, git=FakeGit(web), interim=interim)
         return b, web
 
     def test_versions_come_from_modrinth_and_need_both_mods(self):
@@ -327,13 +351,86 @@ class Pin(unittest.TestCase):
         b2, _ = self.build(worlds=False)
         self.assertIsNone(b2["versions"]["1.21.8"]["worlds"])
 
-    def test_moddy_friends_is_a_disabled_slot(self):
+    def test_moddy_friends_is_a_disabled_slot_while_it_has_no_release(self):
         b, web = self.build()
         self.assertFalse(b["mods"]["moddyfriends"]["enabled"])
         self.assertEqual(b["mods"]["moddyfriends"]["github"], B.FRIENDS_REPO)
-        self.assertFalse([u for u in web.urls if "moddy-friends" in u])
+        self.assertNotIn("interim", b)
         for v in b["versions"].values():
             self.assertNotIn("moddyfriends", v["mods"])
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8", True)]   # a pre-release counts only with --interim
+        b, _ = self.build(web)
+        self.assertFalse(b["mods"]["moddyfriends"]["enabled"])
+        self.assertEqual(sorted(b["versions"], key=helpers.V.mc_key), ["1.21.1", "1.21.8", "26.3"])
+
+    def test_moddy_friends_full_releases_only_and_a_version_without_one_is_left_out(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8"), gh_release("moddyfriends", "0.2.0", "1.21.8", True),
+                       gh_release("moddyfriends", "0.2.0", "26.3", True)]
+        b, _ = self.build(web)
+        self.assertNotIn("enabled", b["mods"]["moddyfriends"])
+        self.assertNotIn("interim", b)
+        self.assertEqual(list(b["versions"]), ["1.21.8"])
+        p = b["versions"]["1.21.8"]["mods"]["moddyfriends"]
+        data = web.jar_bytes("moddyfriends-0.1.0-mc1.21.8")
+        self.assertEqual(p, {"tag": "moddyfriends-0.1.0-mc1.21.8", "version_number": "0.1.0", "prerelease": False,
+                             "filename": "moddyfriends-0.1.0+mc1.21.8.jar", "size": len(data),
+                             "sha512": hashlib.sha512(data).hexdigest(),
+                             "url": f"https://github.com/{B.FRIENDS_REPO}/releases/download/moddyfriends-0.1.0-mc1.21.8/"
+                                    "moddyfriends-0.1.0%2Bmc1.21.8.jar"})
+        self.assertEqual(b["unsupported"]["1.21.1"], "Moddy Friends is not released for this version yet")
+        self.assertEqual(b["unsupported"]["26.3"], "Moddy Friends is not released for this version yet")
+        self.assertEqual(b["unsupported"]["1.21.5"], "no AutoModpack 5.0.0-rc.7 build for NeoForge")   # the first reason
+
+    def test_interim_takes_a_pre_release_and_says_so(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8", True)]
+        b, _ = self.build(web, interim=True)
+        self.assertEqual(list(b["versions"]), ["1.21.8"])
+        self.assertTrue(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["prerelease"])
+        self.assertEqual(b["interim"], "Moddy Friends 0.1.0 for 1.21.8 is a pre-release, pinned until the version "
+                                       "ladder's full releases replace it (F21)")
+        web.friends.append(gh_release("moddyfriends", "0.0.9", "1.21.8"))   # a full release wins over a pre-release
+        b, _ = self.build(web, interim=True)
+        self.assertEqual(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["version_number"], "0.0.9")
+        self.assertNotIn("interim", b)
+
+    def test_interim_without_the_api_reads_the_release_page_and_never_pins_an_unknown(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8", True)]
+        web.api_down = True
+        web.pages = {"moddyfriends-0.1.0-mc1.21.8": "pre"}
+        b, _ = self.build(web, interim=True)
+        self.assertEqual(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["sha512"],
+                         hashlib.sha512(web.jar_bytes("moddyfriends-0.1.0-mc1.21.8")).hexdigest())
+        web.pages = None                                                     # the flag cannot be read: not pinned
+        b, _ = self.build(web, interim=True)
+        self.assertFalse(b["mods"]["moddyfriends"]["enabled"])
+
+    def test_hold_pins_a_modrinth_mod_to_one_version_and_says_why(self):
+        web = FakeWeb()
+        web.e4a.append(mr_version("e4all", "E4aOld01", "2.5.4-neoforge", ["1.21.8"], "release", "2026-10-01"))
+        b = PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web), holds={"e4all": "2.5.4-neoforge"})
+        self.assertEqual(list(b["versions"]), ["1.21.8"])
+        self.assertEqual(b["versions"]["1.21.8"]["mods"]["e4all"]["version_id"], "E4aOld01")
+        self.assertEqual(b["mods"]["e4all"]["version"], "2.5.4-neoforge")
+        self.assertIn("pin-bundle --hold", b["mods"]["e4all"]["why"])
+        self.assertEqual(b["unsupported"]["1.21.1"], "no e4all 2.5.4-neoforge build for NeoForge")
+        self.assertEqual(MODS_E4ALL_BEFORE, PIN.MODS["e4all"])            # the table itself is untouched
+        with self.assertRaisesRegex(PIN.Fail, "not a Modrinth mod"):
+            PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web), holds={"moddyfriends": "0.1.0"})
+        with helpers.tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                PIN.main(["--out-dir", d, "--hold", "e4all"], get=FakeWeb(), log=lambda *_: None)
+
+    def test_the_main_entry_takes_interim(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8", True)]
+        with helpers.tempfile.TemporaryDirectory() as d:
+            self.assertEqual(PIN.main(["--out-dir", d, "--date", "2026-12-04", "--interim"], get=web, log=lambda *_: None), 0)
+            b = B.load_local("2026-12-04.1", d)
+            self.assertIn("interim", b)
 
     def test_only_the_named_hosts_are_contacted(self):
         _, web = self.build()

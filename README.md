@@ -11,7 +11,7 @@ It does not build a launcher, a relay, a voice system or a background service. T
 [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), and the host's other mods and settings reach the
 friends through [AutoModpack](https://modrinth.com/mod/automodpack), all downloaded from Modrinth at install time and
 never bundled here (`docs/DECISIONS.md` F13, F17). Who may join is the host's **friends list** (F15), kept by this
-installer and read by Moddy Friends, our own small mod (F16, not released yet). Moddy (the wish watch) is added by
+installer and read by Moddy Friends, our own small mod (F16; for now an interim pre-release, 1.21.8 only, F21). Moddy (the wish watch) is added by
 default, from its GitHub releases. The installer never starts the game, never handles an account token and runs
 nothing in the background.
 
@@ -188,11 +188,11 @@ java java/Build.java test     # the tests only (the cross-tool tests need Python
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-04.1`:
+From bundle `2026-12-04.2`:
 
-- **Supported:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
+- **Supported:** 1.21.8.
+- **Not supported, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
 - **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
-- **Supported without Moddy** (Moddy has no full release there yet): 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 26.1, 26.1.1.
 
 The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
 instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
@@ -208,9 +208,21 @@ e4all's Android builds are skipped). AutoModpack is pinned to one version, 5.0.0
 e4all, and a beta), recorded with its reason in the bundle's `mods`. The tool writes nothing when nothing changed. An
 invitation names its bundle, so a friend installs exactly what the host has. Every candidate version it leaves out is
 recorded with its reason (`unsupported`), and `summary` groups them for the website. `moddyfriends` (Moddy Friends, F16)
-has a slot, disabled with its reason until it has a release in this repository's releases.
+comes from this repository's own releases (tag `moddyfriends-<ver>-mc<mc>`, jar `moddyfriends-<ver>+mc<mc>.jar`): the pin
+tool takes **full releases only**, hashes the jar (sha512) and leaves out every version without one ("Moddy Friends is
+not released for this version yet"); while it has no release at all it stays a disabled slot. `--interim` also takes a
+pre-release, and the bundle then says so in its `interim` field; `--hold KEY=VERSION` keeps a Modrinth mod at one
+version (with the reason). The installers download Moddy Friends like any other pin, check its sha512, record it in
+the state file, and repair and uninstall it.
 
-The pins in `bundles/2026-12-04.1.json` (the `2026-12-02.*` files stay, so invitations naming them still work; they pin
+**The interim bundle, `bundles/2026-12-04.2.json` (F21).** Players keep the 1.21.8 that works today until the version
+ladder's full releases replace it: Moddy Friends 0.1.0 for 1.21.8, the pre-release `moddyfriends-0.1.0-mc1.21.8` built
+from the branch `stable-1.21.8` by `.github/workflows/mod-prerelease.yml` (interim too), is pinned for **1.21.8 only**,
+with e4all held at 2.5.5 (the version it was tested with; `pin-bundle.py --interim --hold e4all=2.5.5-neoforge`). Every
+other version is unsupported until Moddy Friends is released for it: without the mod, a host's game has no join rule
+(F15). It is the one bundle that pins a pre-release, and its `interim` field says so; `host` and `join` print a note.
+
+The pins in `bundles/2026-12-04.1.json`, the last bundle before the interim one (the `2026-12-02.*` files stay, so invitations naming them still work; they pin
 Essential, which this installer no longer installs as the transport):
 
 | Minecraft | NeoForge | e4all | Simple Voice Chat | AutoModpack | Moddy (full release) |
@@ -236,9 +248,9 @@ guessed.
 
 ## Known gaps
 
-- **Moddy Friends is not released yet** (F16): until it is, the host's game does not check the friends list, and
-  anyone with the session's address and a real account can join. The installer keeps the list now, and the bundle's
-  `moddyfriends` slot turns on once the mod has a release.
+- **Moddy Friends has only an interim pre-release, for 1.21.8** (F16, F21): the newest bundle supports 1.21.8 alone
+  until the version ladder releases Moddy Friends for the other versions. An invitation naming an older bundle still
+  installs that bundle's set, without Moddy Friends: there the host's game does not check the friends list.
 - **The address is new every session** (e4all; F13): the host sends it each time. A friend's profile and mods stay.
 - **AutoModpack 5.0.0-rc.7 is a beta**, the version tested through e4all; on a first join it restarts the friend's
   game once.

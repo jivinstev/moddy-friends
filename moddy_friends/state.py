@@ -81,7 +81,7 @@ def check_file(f, where):
           and B.HEX["sha256"].fullmatch(f["sha256"]) and isinstance(f.get("url"), str))
     if ok:
         m = B.GITHUB_URL.fullmatch(f["url"])
-        ok = bool(B.MODRINTH_URL.fullmatch(f["url"]) or (m and m.group(1) in B.TRUSTED_REPOS))
+        ok = bool(B.MODRINTH_URL.fullmatch(f["url"]) or (m and m.group(1) in B.TRUSTED_REPOS + (B.FRIENDS_REPO,)))
     if ok and "sha512" in f:
         ok = isinstance(f["sha512"], str) and bool(B.HEX["sha512"].fullmatch(f["sha512"]))
     if not ok:

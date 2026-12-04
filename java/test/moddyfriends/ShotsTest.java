@@ -187,7 +187,7 @@ public class ShotsTest extends T.Fixture {
         String s = screen();
         T.contains(s, "My Adventure Pack");
         T.contains(s, "Full support");
-        T.contains(s, "Friends only, no Moddy");
+        T.contains(s, "Not supported: Moddy Friends is not released for this version yet");   // the interim bundle (F21)
         T.contains(s, "Not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
         shot(2, "host-choose-your-game");
 
@@ -212,11 +212,13 @@ public class ShotsTest extends T.Fixture {
         pr.fileDone(plan.specs.get(0).name);
         pr.fileDone(plan.specs.get(1).name);
         pr.fileDone(plan.specs.get(2).name);
-        pr.progress(plan.specs.get(3).name, 21L << 20, 31L << 20);
+        pr.fileDone(plan.specs.get(3).name);
+        pr.progress(plan.specs.get(4).name, 21L << 20, 31L << 20);
         s = screen();
         T.contains(s, "Adding friend play to My Adventure Pack");
         T.contains(s, "e4all 2.5.5 downloaded and verified");
         T.contains(s, "AutoModpack 5.0.0-rc.7 downloaded and verified");
+        T.contains(s, "Moddy Friends 0.1.0 downloaded and verified");     // the interim bundle (F21)
         T.contains(s, "Set e4all's Online Mode and what AutoModpack sends");
         T.contains(s, "Downloading Moddy: 21 of 31 MB");
         shot(4, "host-installing");

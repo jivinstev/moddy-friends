@@ -40,6 +40,8 @@ public final class Bundle {
     public static final List<String> TRANSPORTS = List.of("essential", "e4all");
     static final Pattern JAR_NAME = Pattern.compile("[\\w.+-]+\\.jar", Pattern.UNICODE_CHARACTER_CLASS);
     static final Pattern REASON = Pattern.compile("[A-Za-z0-9 .,;:()'+-]{3,120}");
+    /** The reason an interim bundle gives (F21): the one kind of bundle that may pin a pre-release. */
+    static final Pattern INTERIM = Pattern.compile("[A-Za-z0-9 .,;:()'#/+-]{3,200}");
 
     private Bundle() {}
 
@@ -80,6 +82,26 @@ public final class Bundle {
         }
     }
 
+    /**
+     * A pin of mod {@code key} from this repository's own releases (Moddy Friends) for Minecraft {@code mc}: a release
+     * asset of the repository at the tag &lt;key&gt;-&lt;version_number&gt;-mc&lt;mc&gt; (Port CI's naming); a pre-release only in an
+     * interim bundle (F21).
+     */
+    private static void checkGithubModPin(Map<String, Object> p, String where, String repo, Map<String, Object> b,
+                                          String key, String mc) {
+        Matcher m = GITHUB_URL.matcher((String) p.get("url"));
+        boolean ok = m.matches();
+        need(ok && m.group(1).equals(repo) && FRIENDS_REPO.equals(repo), where, "url is not a release asset of " + FRIENDS_REPO);
+        need(m.group(2).equals(p.get("tag")) && unquote(m.group(3)).equals(p.get("filename")), where,
+                "url does not match tag and filename");
+        String ver = (String) p.get("version_number");
+        need(full(Invite.MODDY_RE, ver) && p.get("tag").equals(key + "-" + ver + "-mc" + mc), where,
+                "version_number is not X.Y.Z, or the tag is not " + key + "-<version_number>-mc" + mc);
+        need(p.get("prerelease") instanceof Boolean, where, "prerelease is not true/false");
+        need(!Boolean.TRUE.equals(p.get("prerelease")) || b.get("interim") instanceof String, where,
+                "a pre-release is pinned, and the bundle is not an interim one (no `interim`)");
+    }
+
     /** Python's urllib.parse.unquote: %XX decoded as UTF-8, a '+' left alone. */
     static String unquote(String s) {
         return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
@@ -118,8 +140,6 @@ public final class Bundle {
                     "github is not this installer's repository");
             Object en = m.getOrDefault("enabled", true);
             need(Boolean.TRUE.equals(en) || Boolean.FALSE.equals(en), "mods." + k, "enabled is not true/false");
-            need(!m.containsKey("github") || Boolean.FALSE.equals(m.get("enabled")), "mods." + k,
-                    "a mod from GitHub releases is not installable by this installer yet (a newer installer?)");
             for (String f : List.of("why", "version"))
                 need(!m.containsKey(f) || m.get(f) instanceof String, "mods." + k, f + " is not text");
         }
@@ -140,13 +160,20 @@ public final class Bundle {
                 String pw = w + ".mods." + pe.getKey();
                 Map<String, Object> p = Json.map(pe.getValue());
                 need(mods.containsKey(pe.getKey()) && p != null, pw, "not a mod of this bundle");
-                need(CHANNELS.contains(p.get("channel")), pw, "channel is not release or beta");
-                for (String f : List.of("version_id", "version_number", "filename", "url", "sha512"))
+                Map<String, Object> mod = Json.map(mods.get(pe.getKey()));
+                boolean github = mod.containsKey("github");
+                for (String f : github ? List.of("tag", "version_number", "filename", "url", "sha512")
+                        : List.of("version_id", "version_number", "filename", "url", "sha512"))
                     need(p.get(f) instanceof String && !((String) p.get(f)).isEmpty(), pw, "no " + f);
                 need(positiveInt(p.get("size")), pw, "no size");
                 need(full(SHA512, p.get("sha512")), pw, "sha512 is not 128 hex digits");
-                need(full(MODRINTH_URL, p.get("url")), pw, "url is not on cdn.modrinth.com");
                 need(full(JAR_NAME, p.get("filename")), pw, "filename is not a jar name");
+                if (github) {
+                    checkGithubModPin(p, pw, (String) mod.get("github"), b, pe.getKey(), mc);
+                } else {
+                    need(CHANNELS.contains(p.get("channel")), pw, "channel is not release or beta");
+                    need(full(MODRINTH_URL, p.get("url")), pw, "url is not on cdn.modrinth.com");
+                }
             }
             Object mdo = v.get("moddy");
             if (mdo != null) {
@@ -168,6 +195,8 @@ public final class Bundle {
                 }
             }
         }
+        if (b.containsKey("interim"))
+            need(full(INTERIM, b.get("interim")), "interim", "the reason is not a short plain sentence");
         Object uno = b.get("unsupported");
         if (uno != null) {
             Map<String, Object> un = Json.map(uno);
