@@ -283,7 +283,8 @@ class Game:
                 argv[i + 1] = self.acc["uuid"]
             elif a == "--accessToken":
                 argv[i + 1] = token or "0"
-            elif a == "--userType" and token:
+            elif a == "--userType":
+                # a Microsoft account, as every player's: Moddy Friends' lobby and join rule act for those only
                 argv[i + 1] = "msa"
         argv += list(extra)
         secrets = [token] if token else []
@@ -568,6 +569,10 @@ def env_allows(ctx):
         "@allow error Failed to request yggdrasil public key",
         # e4all's own voice endpoint needs a native library a CI runner cannot load; Simple Voice Chat is the voice
         "@allow error e4all voice: failed to start voice endpoint",
+        # e4all's relay logs a dropped packet when a guest's game is ended under it (the harness stops games)
+        "@allow error e4all: packet send via",
+        # the stand-in has no chat-signing certificates for a Microsoft account; the game plays on unsigned
+        "@allow error (?i)profile key|player certificates|Failed to fetch",
     ]
     if ctx.a.path != "relay":
         out.append("@allow error relay session failed")    # --path lan: e4all's relay is out of reach on purpose
@@ -716,9 +721,15 @@ def pixel(png, x, y):
 def amp_review_layout(png):
     """None (not AutoModpack's review screen), "plain" (every file found: Download is live) or "risk" (a file was not
     found: the risk box must be ticked first)."""
-    if not near(pixel(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) or not near(pixel(png, *AMP_RISK_BOX), CHECKBOX):
+    if not near(pixel(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) or not checkbox_at(png, AMP_RISK_BOX[1]):
         return None
-    return "risk" if near(pixel(png, 253, 443), CHECKBOX) else "plain"
+    return "risk" if checkbox_at(png, 443) else "plain"
+
+
+def checkbox_at(png, y):
+    """AutoModpack's checkbox in the row at y: its black edge at x=237 and its grey face at x=253 (the panel behind
+    it is the blurred world, never both)."""
+    return near(pixel(png, 237, y), ((6, 6, 6),)) and near(pixel(png, AMP_RISK_BOX[0], y), CHECKBOX)
 
 
 def near(rgb, colours, tol=4):
@@ -747,6 +758,8 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
             guest.shot(f"{label}-refused")
             return "refused"
         if not guest.alive():
+            if AMP_RESTART not in g:
+                evidence(f"{label}: the friend's game ended", g)
             return "exited"
         if AMP_SCAN in g and "review" not in done and AMP_RESTART not in g:
             png = guest.shot(f"{label}-amp-wait")
@@ -772,6 +785,8 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
             guest.shot(f"{label}-{int(time.time() - t0):03d}s")
         time.sleep(1)
     guest.shot(f"{label}-timeout")
+    evidence(f"{label}: the friend's log", guest.text())
+    evidence(f"{label}: the host's log", host.since(hstart))
     return "timeout"
 
 
@@ -890,6 +905,9 @@ def session_a(ctx, acc, host, friend, mods_before):
             and address.endswith("#amp1=" + str(g[0].get("amp")))
         ck.add("lobby.advertised", "once added, the friend's lobby shows the host's game: its address, version and "
                "AutoModpack fingerprint, the same as the invite", same, f"{len(g or [])} game(s)")
+        if not same:
+            evidence("lobby: the host's log", host.text(), r"moddyfriends: (lobby|invite)|Hosting|advertis")
+            evidence("lobby: the lobby's log", read(ctx.out / "lobby.log"), r".")
     else:
         ck.add("lobby.advertised", "once added, the friend's lobby shows the host's game", False, skip=skip_relay)
     time.sleep(5)
@@ -949,6 +967,12 @@ def session_a(ctx, acc, host, friend, mods_before):
     ck.add("host.playtest-a", "the host's playtest for session A passed", "SMOKEHARNESS_BOOT_TEST: PASS" in host.text(),
            pt_summary(ptout))
     host.stop()
+
+
+def evidence(label, text, pattern=r"AutoModpack|moddyfriends|e4all|[Dd]isconnect|Connecting|/ERROR\]", n=15):
+    """A red check's last matching log lines, on stdout (the CI log), so a run can be read without its artifact."""
+    lines = [x.strip()[:220] for x in text.splitlines() if re.search(pattern, x)]
+    print(f"  evidence ({label}):" + "".join("\n    " + x for x in lines[-n:]), flush=True)
 
 
 def pt_finished(ptout):

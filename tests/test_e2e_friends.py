@@ -86,6 +86,9 @@ class StandinTest(unittest.TestCase):
                              {"id": uid, "name": "TestFriend"})
             self.assertEqual(get("/users/profiles/minecraft/MadeUp")[0], 404)
             self.assertEqual(json.loads(get("/minecraft/profile/lookup/name/TestFriend")[1])["id"], uid)
+            # a Microsoft account's game at start: multiplayer allowed
+            attrs = json.loads(get("/player/attributes")[1])
+            self.assertTrue(attrs["privileges"]["multiplayerServer"]["enabled"])
         finally:
             srv.shutdown()
             srv.server_close()

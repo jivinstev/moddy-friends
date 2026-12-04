@@ -128,6 +128,12 @@ def handler(acc, log=None):
             elif u.path.startswith("/users/profiles/minecraft/") or u.path.startswith("/minecraft/profile/lookup/name/"):
                 p = acc.profile(urllib.parse.unquote(u.path.rsplit("/", 1)[-1]))
                 self._send(200, p) if p else self._send(404, {"error": "not found"})
+            elif u.path == "/player/attributes":
+                # a Microsoft account's game asks this at start; multiplayer allowed, as for a player whose guardian
+                # has allowed it
+                self._send(200, PLAYER_ATTRIBUTES)
+            elif u.path == "/publickeys":
+                self._send(200, {"profilePropertyKeys": [], "playerCertificateKeys": []})
             else:
                 self._send(404)
 
@@ -137,6 +143,15 @@ def handler(acc, log=None):
                 log("standin: " + (fmt % args).split("?", 1)[0])
 
     return H
+
+
+PLAYER_ATTRIBUTES = {
+    "privileges": {"onlineChat": {"enabled": True}, "multiplayerServer": {"enabled": True},
+                   "multiplayerRealms": {"enabled": False}, "telemetry": {"enabled": False},
+                   "optionalTelemetry": {"enabled": False}},
+    "profanityFilterPreferences": {"profanityFilterOn": False},
+    "banStatus": {"bannedScopes": {}},
+}
 
 
 def serve(real, bind="127.0.0.1", port=8765, log=None):
