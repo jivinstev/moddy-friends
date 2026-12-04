@@ -72,8 +72,9 @@ python3 friends.py friends list | add NAME | remove NAME
   id (a friend who changed their name is updated, not added twice); `remove NAME` (or the account id) takes a friend
   off. At most 200 friends.
 
-A player will normally run it through the one-line bootstrap, which needs no Python (it fetches a pinned portable one
-when there is none) and checks the installer's zip against the sha256 stamped into it:
+A player normally runs it through the paste line (below), which runs the jar on the Java the Minecraft Launcher
+already installed and needs no Python; only when there is no Java does a command fall back to `friends.py` (with a
+pinned portable Python when the computer has none), checked against the zip's sha256 stamped into the bootstrap:
 
 ```
 curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.sh | sh -s -- join <code>
@@ -81,37 +82,70 @@ curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/in
 ```
 
 `python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> [--jar java/build/moddy-friends.jar]` builds a release's
-files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1`, every `bundle-<id>.json`, with
-`--jar` the windowed installer's downloads (below), and `SHA256SUMS`. A release is cut by
+files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1` (the tag, the zip's and, with
+`--jar`, the jar's sha256), every `bundle-<id>.json`, with `--jar` the windowed installer's downloads (below), and
+`SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
 and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. A person promotes
 it to a full release; until then `releases/latest/download/...` links do not reach it (they resolve full releases only).
 
-## Download and run (the window)
+## Install: paste one line
+
+Copy the line for your computer, from the release's notes (they name its tag), and paste it:
+
+- **macOS** (Terminal) and **Linux** (a terminal):
+  `curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.sh | sh`
+- **Windows** (PowerShell, from the Start menu):
+  `& ([scriptblock]::Create((irm https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.ps1)))`
+
+The window opens. Nothing asks for permission, because nothing new is opened from a download:
+
+- `curl` and PowerShell's `irm` do not mark what they download (no quarantine attribute, no Mark of the Web), and a
+  script pasted into a terminal is never checked by Gatekeeper or SmartScreen.
+- The only program that runs is the Java the Minecraft Launcher already installed, which runs the game every day. The
+  bootstrap finds it in the launch scripts' order (below), downloads this release's `moddy-friends.jar` into
+  `~/.moddy-friends/installer/<tag>/` (Windows: `%LOCALAPPDATA%\moddy-friends\installer\<tag>\`), checks its sha256
+  against the one written into the bootstrap before anything runs, and starts it (on Windows with `javaw`, so no
+  console window; on macOS the Dock says "Moddy Friends").
+- Nothing else stays on the computer: no shortcut, no app, no Start-menu or Applications entry, nothing that keeps
+  running. Paste it again to open the window again.
+
+Add a command after it to skip the window: `... | sh -s -- join <code>` (or `host`, `repair`, `uninstall`, `friends
+list`), or `... join <code>` on Windows. With no Java 21 or newer, the line says to open the Minecraft Launcher and play
+Minecraft once (it installs the Java), then paste it again; a command still runs then, with `friends.py` instead of the
+jar (and a pinned portable Python, 25-36 MB, when the computer has no Python 3.9+).
+
+## Or download and double-click (the fallback)
 
 From the [releases](https://github.com/jivinstev/moddy-friends/releases), take the download for your computer:
 
 | Your computer | Download | Then |
 |---|---|---|
 | Windows | `Moddy-Friends-Windows.zip` | Unzip it, open the "Moddy Friends" folder, double-click **Moddy Friends.cmd** |
-| macOS | `Moddy-Friends-macOS.zip` | Open it, then in the "Moddy Friends" folder right-click **Moddy Friends.command** and choose **Open** |
+| macOS | `Moddy-Friends-macOS.zip` | Open it, then in the "Moddy Friends" folder double-click **Moddy Friends.command** (see below) |
 | Linux | `Moddy-Friends-Linux.tar.gz` | Unpack it, then run `sh "Moddy Friends/moddy-friends.sh"` |
 
 Each holds `moddy-friends.jar` and the launch script that finds a Java your Minecraft already has (below); the macOS and
 Linux scripts are executable in the archive. `moddy-friends.jar` is also a release file on its own.
 
-**The downloads are not signed yet** (docs/DECISIONS.md F11), so the first time it is opened the computer warns:
+**These downloads are not signed** (docs/DECISIONS.md F11), and a browser marks every download as from the internet,
+so the first time one is opened the computer stops it:
 
-- **Windows** (SmartScreen, "Windows protected your PC"): click **More info**, then **Run anyway**.
-- **macOS** (Gatekeeper, "from an unidentified developer"): right-click (or Control-click) `Moddy Friends.command`,
-  choose **Open**, then **Open** again. After that a double-click works.
+- **Windows** (SmartScreen, "Windows protected your PC"): click **More info**, then **Run anyway**. With **Smart App
+  Control** on (some new Windows 11 computers), an unsigned file is blocked with no way past: use the paste line.
+- **macOS 15 (Sequoia) and later**: double-click `Moddy Friends.command`; when it says it cannot be opened, click
+  **Done**. Open **System Settings** > **Privacy & Security**, scroll down to the message about "Moddy Friends.command",
+  click **Open Anyway**, enter your password, then **Open Anyway** again. After that a double-click works.
+- **macOS 14 and earlier**: right-click (or Control-click) `Moddy Friends.command`, choose **Open**, then **Open**
+  again. After that a double-click works.
 
 Every file can be checked against the release's `SHA256SUMS`.
 
 ## The Java installer (#2)
 
-**The window.** A player double-clicks `Moddy Friends.cmd` (Windows) or `Moddy Friends.command` (macOS), or runs
-`sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with four choices:
+**The window.** A player pastes the line (above), or double-clicks `Moddy Friends.cmd` (Windows) or `Moddy
+Friends.command` (macOS), or runs `sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with
+four choices:
 
 - **Host a game**: choose your game (unsupported ones are shown with the reason and cannot be picked), then your Java
   name (checked with Mojang, with your face) and Moddy and Moddy Worlds. It installs with progress and Cancel, then
@@ -129,22 +163,29 @@ The window makes the same decisions as the commands, through the same code. It n
 drawn only when the focus came from the keyboard (Tab, the arrows), and holding Alt underlines each button's shortcut
 letter (Alt+letter presses it).
 
-CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`): it
-unpacks that system's release download, starts it with its launch script, and drives it with `java.awt.Robot` through
+CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job in `.github/workflows/ci.yml`), two
+ways: it unpacks that system's release download and starts it with its launch script, and it pastes the line itself
+(the stamped bootstrap fetched by curl or irm, with a Java where the Minecraft Launcher keeps its own, checking on
+macOS that the kept jar has no quarantine attribute). Each time it drives the window with `java.awt.Robot` through
 Start, choosing a game, pasting an invitation and checking it, stopping before anything is installed. The driver is
 `java/drive/` (a Java agent, built by `java java/Build.java drive`, never part of the installer); its photographs of the
-window are the job's `desktop-shots-<os>` artifacts.
+window are the job's `desktop-shots-<os>-<via>` artifacts.
 
-**Finding Java without downloading one.** The launch scripts (`launchers/`) look for Java 21 or newer, in this order:
+**Finding Java without downloading one.** The launch scripts (`launchers/`) and the paste line (`bootstrap/`) look for
+Java 21 or newer, in this order:
 
 1. the official Minecraft Launcher's own Javas (`runtime/java-runtime-*` in its folder; on Windows also the Microsoft
    Store launcher's and the old installer's folders);
 2. Prism Launcher's, CurseForge's and the Modrinth App's Javas;
-3. `JAVA_HOME`, then the `PATH`.
+3. `JAVA_HOME`, then the `PATH` (on a Mac, `/usr/bin/java` only when a Java is installed: without one it is a stub
+   that opens a dialog).
 
-A Java too old (Prism's Java 17, say) is skipped. With none, the script says so and points to the terminal installer
-(`install.sh`/`install.ps1`), which needs no Java. `java -jar moddy-friends.jar java` lists every Java it can see, in
-that order; `MODDY_FRIENDS_WHICH_JAVA=1` makes a script print the one it would use.
+A Java too old (Prism's Java 17, say) is skipped; within one folder the newest wins. The folders are written once, in
+`launchers/java-places.txt`: `python3 tools/java-places.py` writes them into `moddy-friends.sh`, `Moddy Friends.cmd`,
+`install.sh` and `install.ps1` (the two POSIX scripts share one finder, `launchers/find-java.sh.in`), the tests fail
+when a copy is stale, and the jar reads the file itself. With no Java, the launch script says so and points to the
+paste line. `java -jar moddy-friends.jar java` lists every Java it can see, in that order; `MODDY_FRIENDS_WHICH_JAVA=1`
+makes a launch script or the paste line print the one it would use.
 
 `java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
 one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
@@ -272,7 +313,8 @@ guessed.
   `launchers/`: the scripts that start it on a Java the computer already has.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
-- `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release.
+- `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release;
+  `launchers/java-places.txt` and `tools/java-places.py`: where the scripts look for a Java.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken;
   `docs/FRIENDS_MOD_PLAN.md`: the plan for e4all with a friends list.
 - Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer. The

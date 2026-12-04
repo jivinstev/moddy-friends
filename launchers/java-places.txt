@@ -1,0 +1,26 @@
+# Where Moddy: Play with Friends looks for a Java 21 or newer, in order: the one source of that order. Never edit the
+# copies: `python3 tools/java-places.py` writes them into launchers/moddy-friends.sh, "launchers/Moddy Friends.cmd",
+# bootstrap/install.sh and bootstrap/install.ps1 (`--check` says whether they are current; the tests run it), and the
+# Java installer reads this file from its jar (JavaFinder).
+#
+# Each folder holds Java homes (a folder with bin/java and a release file) up to six folders down; within one folder
+# the newest Java wins. After every folder here: JAVA_HOME, then the PATH. A Java older than 21 is skipped.
+#
+# One line per folder, tab-separated: <system> <label> <base>/<rest>
+#   system: windows, macos or linux
+#   base:   HOME (on Windows USERPROFILE), APPDATA, LOCALAPPDATA, PROGRAMFILES_X86 (Windows), APP_SUPPORT (macOS:
+#           HOME/Library/Application Support), XDG_DATA (Linux: XDG_DATA_HOME, else HOME/.local/share)
+windows	the Minecraft Launcher	APPDATA/.minecraft/runtime
+windows	the Minecraft Launcher (Microsoft Store)	LOCALAPPDATA/Packages/Microsoft.4297127D64EC6_8wekyb3d8bbwe/LocalCache/Local/runtime
+windows	the Minecraft Launcher (old installer)	PROGRAMFILES_X86/Minecraft Launcher/runtime
+windows	Prism Launcher	APPDATA/PrismLauncher/java
+windows	CurseForge	HOME/curseforge/minecraft/Install/runtime
+windows	the Modrinth App	APPDATA/com.modrinth.theseus/meta/java_versions
+macos	the Minecraft Launcher	APP_SUPPORT/minecraft/runtime
+macos	Prism Launcher	APP_SUPPORT/PrismLauncher/java
+macos	CurseForge	HOME/Documents/curseforge/minecraft/Install/runtime
+macos	the Modrinth App	APP_SUPPORT/com.modrinth.theseus/meta/java_versions
+linux	the Minecraft Launcher	HOME/.minecraft/runtime
+linux	Prism Launcher	XDG_DATA/PrismLauncher/java
+linux	CurseForge	HOME/curseforge/minecraft/Install/runtime
+linux	the Modrinth App	XDG_DATA/com.modrinth.theseus/meta/java_versions

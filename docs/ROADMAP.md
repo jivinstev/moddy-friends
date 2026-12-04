@@ -43,7 +43,7 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
   mnemonic letters underlined while Alt is held.
 - Left for #2:
   - the website's download buttons for each OS;
-  - code signing for SmartScreen and Gatekeeper: deferred (F11); a macOS `.app` wrapper if the `.command` is not enough;
+  - code signing for SmartScreen and Gatekeeper: deferred (F11), with the paste line (#14) as the main install; a macOS `.app` wrapper if the `.command` is not enough;
   - the two-machine test on real players' computers (a real Minecraft Launcher, Prism, Modrinth App, CurseForge).
 
 ## Next
