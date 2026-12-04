@@ -1,0 +1,65 @@
+# find_java: JAVA_EXE and JAVA_WHERE := the first Java 21 or newer this computer already has, in the order of
+# launchers/java-places.txt, then JAVA_HOME, then the PATH (both empty when there is none). Never downloads one.
+# FJ_OS is `uname -s` (Darwin, Linux, ...). POSIX sh: macOS's /bin/sh and bash 3.2, Linux's dash; every name it sets
+# starts with fj_, besides JAVA_EXE and JAVA_WHERE.
+fj_need=21
+
+# The feature version of the Java home $1 from its release file (21 for "21.0.3", 8 for "1.8.0"); 0 when unknown.
+fj_major_of_home() {
+    fj_v=$(sed -n 's/^JAVA_VERSION="\{0,1\}\([0-9][0-9._]*\).*/\1/p' "$1/release" 2>/dev/null | head -n 1)
+    case "$fj_v" in 1.*) fj_v=${fj_v#1.} ;; esac
+    fj_v=${fj_v%%[._]*}
+    case "$fj_v" in ''|*[!0-9]*) echo 0 ;; *) echo "$fj_v" ;; esac
+}
+
+# The feature version a java executable reports (for a java on the PATH, whose home may have no release file).
+fj_major_of_exe() {
+    fj_v=$("$1" -version 2>&1 | sed -n 's/.*version "\([0-9][0-9._]*\).*/\1/p' | head -n 1)
+    case "$fj_v" in 1.*) fj_v=${fj_v#1.} ;; esac
+    fj_v=${fj_v%%[._]*}
+    case "$fj_v" in ''|*[!0-9]*) echo 0 ;; *) echo "$fj_v" ;; esac
+}
+
+# fj_try HOME LABEL: a Java home (its bin/java) that is new enough
+fj_try() {
+    [ -n "$JAVA_EXE" ] && return 0
+    [ -x "$1/bin/java" ] || return 0
+    fj_m=$(fj_major_of_home "$1")
+    if [ "$fj_m" -ge "$fj_need" ] 2>/dev/null; then JAVA_EXE="$1/bin/java"; JAVA_WHERE="$2"; fi
+    return 0
+}
+
+# fj_search DIR LABEL: every Java home up to six folders under DIR, newest version first
+fj_search() {
+    [ -n "$JAVA_EXE" ] && return 0
+    [ -d "$1" ] || return 0
+    fj_list=$(find "$1" -maxdepth 8 -path '*/bin/java' \( -type f -o -type l \) 2>/dev/null | sort)
+    fj_best=""; fj_bestm=0
+    for fj_exe in $fj_list; do
+        fj_h=$(dirname "$(dirname "$fj_exe")")
+        fj_m=$(fj_major_of_home "$fj_h")
+        if [ "$fj_m" -ge "$fj_need" ] 2>/dev/null && [ "$fj_m" -gt "$fj_bestm" ]; then fj_best="$fj_h"; fj_bestm=$fj_m; fi
+    done
+    [ -n "$fj_best" ] && fj_try "$fj_best" "$2"
+    return 0
+}
+
+find_java() {
+    JAVA_EXE=""; JAVA_WHERE=""
+    fj_ifs=$IFS
+    IFS='
+'
+    case "$FJ_OS" in
+@PLACES@
+    esac
+    IFS=$fj_ifs
+    [ -n "${JAVA_HOME:-}" ] && fj_try "$JAVA_HOME" "JAVA_HOME"
+    [ -n "$JAVA_EXE" ] && return 0
+    fj_exe=$(command -v java 2>/dev/null) || fj_exe=""
+    case "$fj_exe" in /*) ;; *) return 0 ;; esac
+    # A Mac's /usr/bin/java is a stub that opens an "install a JDK" dialog when there is no Java: ask java_home first.
+    if [ "$FJ_OS" = Darwin ] && [ "$fj_exe" = /usr/bin/java ] && ! /usr/libexec/java_home >/dev/null 2>&1; then return 0; fi
+    fj_m=$(fj_major_of_exe "$fj_exe")
+    if [ "$fj_m" -ge "$fj_need" ] 2>/dev/null; then JAVA_EXE="$fj_exe"; JAVA_WHERE="the PATH"; fi
+    return 0
+}

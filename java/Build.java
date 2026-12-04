@@ -3,6 +3,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,6 +99,10 @@ public class Build {
             }
         }
         Files.writeString(dest.resolve("index.txt"), idx.toString(), StandardCharsets.UTF_8);
+        // where to look for a Java, the one source the launch scripts and the paste line are written from (JavaFinder)
+        Files.createDirectories(CLASSES.resolve("moddyfriends"));
+        Files.copy(ROOT.resolve("launchers/java-places.txt"), CLASSES.resolve("moddyfriends/java-places.txt"),
+                StandardCopyOption.REPLACE_EXISTING);
         if (Files.isDirectory(RES)) {
             try (Stream<Path> s = Files.walk(RES)) {
                 for (Path p : s.sorted().toList()) {
