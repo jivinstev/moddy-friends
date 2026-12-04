@@ -67,6 +67,27 @@ class World:
         self.bundle_dir.mkdir()
         (self.bundle_dir / "2026-12-02.1.json").write_text(B.dumps(self.bundle), encoding="utf-8")
 
+    def make_interim(self, prerelease=True):
+        """The fixture bundle as an interim one (F21): Moddy Friends enabled, pinned to this repository's release
+        moddyfriends-0.1.0-mc1.21.8 (a pre-release), for 1.21.8 only; 1.21.1 and 26.3 unsupported. Rewrites its file."""
+        b = self.bundle
+        data = jar("moddyfriends", "# 0.1.0")
+        tag, name = "moddyfriends-0.1.0-mc1.21.8", "moddyfriends-0.1.0+mc1.21.8.jar"
+        url = f"https://github.com/{B.FRIENDS_REPO}/releases/download/{tag}/moddyfriends-0.1.0%2Bmc1.21.8.jar"
+        self.blobs[url] = data
+        self.friends_jar = (name, data)
+        b["mods"]["moddyfriends"] = {"name": "Moddy Friends", "github": B.FRIENDS_REPO, "why": "F16, F21"}
+        b["versions"]["1.21.8"]["mods"]["moddyfriends"] = {
+            "tag": tag, "version_number": "0.1.0", "filename": name, "url": url, "size": len(data),
+            "sha512": hashlib.sha512(data).hexdigest(), "prerelease": prerelease}
+        for mc in ("1.21.1", "26.3"):
+            del b["versions"][mc]
+            b["unsupported"][mc] = "Moddy Friends is not released for this version yet"
+        b["interim"] = "Moddy Friends 0.1.0 for 1.21.8 is a pre-release (F21)"
+        B.validate(b)
+        (self.bundle_dir / f"{b['id']}.json").write_text(B.dumps(b), encoding="utf-8")
+        return b
+
     def gh(self, repo, series, ver, mc):
         asset = f"{series if series == 'moddingfromamod' else 'moddy' + series}-{ver}+mc{mc}.jar"
         tag = f"{series}-{ver}-mc{mc}"

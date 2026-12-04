@@ -86,7 +86,8 @@ public final class State {
         if (ok) {
             String url = (String) f.get("url");
             Matcher m = Bundle.GITHUB_URL.matcher(url);
-            ok = Bundle.MODRINTH_URL.matcher(url).matches() || (m.matches() && Bundle.TRUSTED_REPOS.contains(m.group(1)));
+            ok = Bundle.MODRINTH_URL.matcher(url).matches()
+                    || (m.matches() && (Bundle.TRUSTED_REPOS.contains(m.group(1)) || Bundle.FRIENDS_REPO.equals(m.group(1))));
         }
         if (ok && f.containsKey("sha512"))
             ok = f.get("sha512") instanceof String && Bundle.SHA512.matcher((String) f.get("sha512")).matches();
