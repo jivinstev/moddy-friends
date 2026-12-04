@@ -22,7 +22,15 @@ public final class E4allBridge {
 
     private E4allBridge() {}
 
-    public enum Online { NO_E4ALL, ON, TURNED_BACK_ON, STUCK_OFF }
+    public enum Online { NO_E4ALL, ON, TURNED_BACK_ON, STUCK_OFF, LEFT_ALONE_FOR_A_TEST }
+
+    /**
+     * A test seam only (the VM proof of the join rule's fail-closed case): with this JVM property the Online Mode lock
+     * does nothing, so e4all's own setting stands and the join rule alone must refuse made-up accounts. Logged loudly.
+     */
+    static boolean lockDisabledForTest() {
+        return Boolean.getBoolean("moddyfriends.testOnlyLeaveOnlineModeAlone");
+    }
 
     /**
      * Fixes {@code config/e4all/e4all.toml} on disk, before e4all reads it: Online Mode on, the welcome (Discord)
@@ -30,6 +38,10 @@ public final class E4allBridge {
      */
     public static void lockOnDisk(Path configDir, boolean e4allInstalled) {
         Path f = configDir.resolve("e4all").resolve("e4all.toml");
+        if (lockDisabledForTest()) {
+            LOG.warn("moddyfriends: TEST ONLY: the Online Mode lock is OFF (moddyfriends.testOnlyLeaveOnlineModeAlone); e4all.toml left as it is");
+            return;
+        }
         try {
             String text = Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : null;
             if (text == null && !e4allInstalled) return;
@@ -87,6 +99,7 @@ public final class E4allBridge {
      * set, the answer is STUCK_OFF only if it was read as off; NO_E4ALL when e4all (or its Config) is not there.
      */
     public static Online keepOnlineModeOn() {
+        if (lockDisabledForTest()) return Online.LEFT_ALONE_FOR_A_TEST;
         try {
             Object off = trackedValue("offlineMode");
             if (off == null) return Online.NO_E4ALL;
