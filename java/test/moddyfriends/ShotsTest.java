@@ -324,7 +324,7 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "Found");
         T.contains(s, "Added skycrafter_7 to your friends.");
         shot(18, "friends-list");
-        set("friendText", "");
+        set("friendText", "Skycrafterr");
         set("friendWho", null);
         set("friendFace", null);
         set("friendState", 3);
