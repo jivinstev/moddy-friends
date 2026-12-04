@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "own_mod": true,
+  "auto": false,
+  "modid": "moddyfriends",
+  "title": "Moddy Friends",
+  "summary": "Play with friends, safely: only the real Minecraft accounts on your friends list can join your game, Online Mode stays on, and friends get no commands.",
+  "body_file": ".github/port-publish/description-moddyfriends.md",
+  "icon": null,
+  "license": "MIT",
+  "categories": [],
+  "additional_categories": [],
+  "ledger_issues": [],
+  "differences": [],
+  "original_name": "Moddy Friends",
+  "environment": "client_and_server",
+  "disclosures": [
+    {
+      "type": "ai_content",
+      "uses": [
+        "text"
+      ],
+      "note": "This page's text was drafted with an AI assistant and checked by a person."
+    }
+  ],
+  "dependencies": [
+    {
+      "modrinth": "e4all",
+      "curseforge": "e4all",
+      "type": "optional"
+    },
+    {
+      "modrinth": "automodpack",
+      "curseforge": "automodpack",
+      "type": "optional",
+      "modid": "automodpack_mod"
+    }
+  ],
+  "modrinth": {
+    "slug": "moddyfriends",
+    "asset": ""
+  },
+  "curseforge": {
+    "project_id": null,
+    "slug": "moddyfriends",
+    "asset": ""
+  },
+  "tag_name": "moddyfriends",
+  "mod_dir": "mod"
+}
