@@ -43,10 +43,13 @@ joining any server.
 
 1. `POST /v1/challenge` returns a random `nonce` (32 hex characters), valid for 60 seconds and usable once.
 2. The game computes `serverId` = Minecraft's server hash of `"moddy-lobby" + nonce` and calls Mojang's session
-   server (`joinServer`), exactly as for a server join.
-3. `POST /v1/session {name, nonce}`: the lobby calls Mojang's `hasJoined?username=<name>&serverId=<serverId>`.
-   - **Success:** it returns `{token}`, a random 32-byte bearer token held in memory, valid for 30 minutes, bound to
-     that uuid.
+   server (`joinServer`), exactly as for a server join. The server hash is the SHA-1 of the UTF-8 text read as a signed
+   two's-complement big-endian number, in lowercase hex with a leading `-` when negative and no leading zeros (Java's
+   `new BigInteger(digest).toString(16)`; `server_hash` in `lobby/client.py`).
+3. `POST /v1/session {name, nonce}` (`name` matches `^[A-Za-z0-9_]{1,16}$`): the lobby calls Mojang's
+   `hasJoined?username=<name>&serverId=<serverId>`. The nonce is spent by this call whatever its outcome.
+   - **Success:** it returns `{token}`, a random 32-byte bearer token (64 hex characters) held in memory, valid for 30
+     minutes, bound to that uuid and to the name as Mojang spells it.
    - **Failure:** the same error for every reason (see "Failures look the same").
 
 An offline account cannot pass this step, so it can neither advertise nor look.
@@ -58,9 +61,9 @@ log by default.
 
 | call | body | answer |
 |---|---|---|
-| `/v1/advertise` | `token`, `address` (must match `^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.e4mc\.link$`), `port` (1–65535), `mc` (a Minecraft version, pattern-checked), `amp` (AutoModpack certificate fingerprint, 64 hex characters, optional), `allow` (1–200 uuids) | `{}` |
+| `/v1/advertise` | `token`, `address` (must match `^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.e4mc\.link$`), `port` (1–65535), `mc` (a Minecraft version: `^(1\.[0-9]{1,2}(\.[0-9]{1,2})?\|[2-9][0-9]\.[0-9]{1,2}(\.[0-9]{1,2})?)$`), `amp` (AutoModpack certificate fingerprint, 64 lowercase hex characters, optional), `allow` (1–200 uuids) | `{}` |
 | `/v1/withdraw` | `token` | `{}` |
-| `/v1/games` | `token` | `{games: [{host, name, address, port, mc, amp}]}`: every live advertisement whose `allow` holds the caller |
+| `/v1/games` | `token` | `{games: [{host, name, address, port, mc, amp}]}`: every live advertisement whose `allow` holds the caller, except the caller's own; `amp` is `null` when the host gave none |
 | `/v1/challenge`, `/v1/session` | as above | as above |
 
 - **One advertisement per host.** A new advertise replaces the old one.
@@ -69,6 +72,11 @@ log by default.
 - **There is no call that takes another player's uuid.** Nobody can ask "is X hosting?" or "is X friends with Y?".
   A player can only ask "which games am I invited to?", and the answer only ever names hosts who listed them.
 - `name` in an answer is the name the lobby got from Mojang when the host signed in, so it cannot be faked.
+- **A body is exactly the call's fields**: a missing, extra or repeated field, a wrong type (a port given as text or
+  `true`), `NaN`, a body over 16 KiB or a `Content-Type` other than `application/json` is a refusal. `/v1/challenge`
+  takes `{}`.
+- `GET /healthz` answers `{"ok":true}` (padded) for the platform, and nothing else.
+- The reference client, which the mod's client follows, is `lobby/client.py`; the service is `lobby/lobby.py`.
 
 ## Rule M: shown only to mutual friends
 
@@ -85,7 +93,8 @@ friend's own list.
 - **From the lobby.** Every refusal is HTTP 403 with the same body, `{"error":"no"}`: a bad, expired or spent nonce,
   a failed Mojang check, an unknown or expired token, an invalid field.
   - Answers are padded to a fixed size (a 4 KiB bucket, or the next multiple of 4 KiB), so length doesn't reveal a
-    result.
+    result. The padding is a field, `"pad"`, whose value is a string of `.` characters; a client ignores it. A refusal
+    is therefore exactly 4096 bytes, identical every time.
   - `/v1/games` does the same work whatever the answer: one in-memory lookup keyed by the caller.
 - **At the host's door.** Someone who reaches the host's address without being on the list gets one generic refusal:
   "You can't join this game." It replaced the earlier "<host> hasn't added you as a friend yet", which named the host to a
@@ -103,7 +112,10 @@ friend's own list.
 | advertisement: host uuid, name, address, port, mc, amp, allow list | memory | 120 s after the last renewal, or until withdrawn |
 
 - Uuids in memory are stored as HMAC-SHA256 under a key the process makes at start and never writes anywhere. A crash
-  dump or a debugger attached to the process therefore shows no raw uuid or friendship.
+  dump or a debugger attached to the process therefore shows no raw uuid or friendship. The one uuid an answer must
+  carry, the host's own (`host`, which the friend's game checks against its list for rule M), is held sealed: XORed
+  with an HMAC of a random salt under the same key, opened only to build an answer. Tokens and rate-limit keys are held
+  as HMACs too.
 - A restart forgets everything. Hosts re-advertise within 60 seconds and players sign in again.
 - It runs as **one instance**, so no shared store is needed.
 
@@ -115,7 +127,9 @@ friend's own list.
   minute, Mojang errors, latency. Never a uuid, a name, an address, an IP, a token or a nonce.
 - A test fails the build if a log call in the service is given any of those values.
 - Rate limits are kept in memory: per token, and per source IP in a counter that is never logged and forgotten within
-  a minute.
+  a minute. Per minute: 240 calls and 30 sign-in calls from one address, 30 calls with one token; over a limit is the
+  same refusal. On Cloud Run the source address is the **last** hop of `X-Forwarded-For`, the one the platform's front
+  end appends (the earlier hops are whatever the caller sent, so counting the first would let anyone pick their own).
 
 (Not legal advice. The owner should confirm the COPPA position with counsel before launch.)
 
