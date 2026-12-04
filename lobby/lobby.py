@@ -38,7 +38,10 @@ BODY_MAX = 16 * 1024          # 200 uuids are ~7 KiB of JSON
 BUCKET = 4096                 # every answer is padded to a multiple of this
 PAD_FIELD = "pad"             # the padding's field name; its value is a string of "." and means nothing
 SERVER_ID_PREFIX = "moddy-lobby"
-MOJANG_HAS_JOINED = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
+MOJANG_HAS_JOINED_DEFAULT = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
+# Mojang's hasJoined, unless LOBBY_MOJANG_HAS_JOINED names another: the end-to-end test's session stand-in
+# (tests/e2e/friends). Production sets nothing and asks Mojang.
+MOJANG_HAS_JOINED = os.environ.get("LOBBY_MOJANG_HAS_JOINED") or MOJANG_HAS_JOINED_DEFAULT
 MOJANG_TIMEOUT = 5
 
 # Caps on what memory can hold, so a flood cannot grow the process without bound. Reaching one is a refusal.

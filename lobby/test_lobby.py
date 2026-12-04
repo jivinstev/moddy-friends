@@ -524,5 +524,25 @@ class LoggingRunTest(Base):
                     self.assertIsInstance(v, int, line)
 
 
+class MojangAddressTest(unittest.TestCase):
+    """Mojang's hasJoined by default; LOBBY_MOJANG_HAS_JOINED (the end-to-end test's session stand-in) replaces it."""
+
+    def where(self, env):
+        import subprocess
+        code = "import lobby; print(lobby.MOJANG_HAS_JOINED)"
+        e = {k: v for k, v in os.environ.items() if k != "LOBBY_MOJANG_HAS_JOINED"}
+        e.update(env)
+        r = subprocess.run([sys.executable, "-c", code], cwd=str(HERE), env=e, capture_output=True, text=True,
+                           encoding="utf-8", check=True)
+        return r.stdout.strip()
+
+    def test_default_is_mojang(self):
+        self.assertEqual(self.where({}), "https://sessionserver.mojang.com/session/minecraft/hasJoined")
+
+    def test_override(self):
+        url = "http://127.0.0.1:8765/session/minecraft/hasJoined"
+        self.assertEqual(self.where({"LOBBY_MOJANG_HAS_JOINED": url}), url)
+
+
 if __name__ == "__main__":
     unittest.main()
