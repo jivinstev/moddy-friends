@@ -1,7 +1,9 @@
 # Moddy Friends (the mod)
 
-A small NeoForge mod (mod id `moddyfriends`, MIT) for Minecraft 1.21.8, installed next to e4all, Simple Voice Chat and
-AutoModpack. The plan and its rules are `docs/FRIENDS_MOD_PLAN.md`; the decisions F13 to F19 in `docs/DECISIONS.md`.
+A small NeoForge mod (mod id `moddyfriends`, MIT), installed next to e4all, Simple Voice Chat and AutoModpack. `main`
+builds it for Minecraft 1.21.1, the base of its version ladder (#10): each newer version is a `neoforge-<mc>` branch
+made from the one below by mc-mod-version-upgrade. The pins are `gradle.properties`.
+The plan and its rules are `docs/FRIENDS_MOD_PLAN.md`; the decisions F13 to F19 in `docs/DECISIONS.md`.
 
 What it does, on the host's own game:
 
