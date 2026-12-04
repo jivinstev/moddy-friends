@@ -21,6 +21,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -40,6 +41,10 @@ public final class ClientEvents {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post e) -> onInit(e));
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre e) -> hideOnlineMode(e.getScreen()));
         NeoForge.EVENT_BUS.addListener(ClientEvents::onClientCommands);
+        NeoForge.EVENT_BUS.addListener(FriendsPlaying::onInit);
+        NeoForge.EVENT_BUS.addListener(FriendsPlaying::onRender);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> LobbyClient.onClientTick(Minecraft.getInstance()));
+        LobbyClient.init();
     }
 
     private static void onInit(ScreenEvent.Init.Post e) {

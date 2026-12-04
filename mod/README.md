@@ -1,13 +1,14 @@
 # Moddy Friends (the mod)
 
 A small NeoForge mod (mod id `moddyfriends`, MIT) for Minecraft 1.21.8, installed next to e4all, Simple Voice Chat and
-AutoModpack. The plan and its rules are `docs/FRIENDS_MOD_PLAN.md`; the decisions F13 to F17 in `docs/DECISIONS.md`.
+AutoModpack. The plan and its rules are `docs/FRIENDS_MOD_PLAN.md`; the decisions F13 to F19 in `docs/DECISIONS.md`.
 
 What it does, on the host's own game:
 
 - **Only friends get in.** The friends list is the shared file in the plan (`friends.json`, schema 1). A guest is
   refused unless they are a real Minecraft account (a version 4 uuid) on the list; an unreadable list refuses every
-  guest and tells the host. A real account that is refused shows the host a clickable "[Add as friend]".
+  guest and tells the host. A real account not on the list reads one generic line, "You can't join this game." (it
+  names nobody, F18), and the host privately gets a clickable "[Add as friend]".
 - **Online Mode stays on.** Before e4all reads `config/e4all/e4all.toml`, the mod sets `offlineMode = false` and
   `welcomeShown = true` there, and keeps Dialtone and voice on (`dialtonePlayerEnabled`, `dialtoneHostEnabled`,
   `voiceP2PEnabled`; only those lines). When a world opens and on each guest's login, e4all's running
@@ -30,9 +31,24 @@ What it does, on the host's own game:
   that same certificate, before AutoModpack's own check, so it shows no "New server address" screen
   (`core/AmpApproval`, `client/AmpInvite`). Anything else, or any doubt, changes nothing.
 - **The Friends screen** (pause menu and title screen): each friend's face and name, Remove, and Add by name through
-  Minecraft's own profile lookup.
+  Minecraft's own profile lookup; "Let my friends see when I'm playing" (on by default); which friends are playing
+  now, and for any other friend the one answer "<name> isn't hosting a game you can join right now."
+- **The friends lobby** (`docs/LOBBY_PROTOCOL.md`, F18; `core/Lobby`, `core/Advertiser`, `client/LobbyClient`,
+  `client/FriendsPlaying`). The game signs in with Mojang's own server-join check (the access token goes only to
+  Mojang, through the game's session service). While a world is open to friends through e4all and AutoModpack points
+  at it, the host's game advertises the address to the uuids on its friends list, renews it each minute, re-advertises
+  when the list changes and withdraws when the world closes or the game quits. A friend's Multiplayer screen shows
+  "Friends playing" at the top (face, name, version, Join), polled every 30 s while it is open, and only for hosts on
+  the friend's own list (rule M); a game on another version is greyed, "Playing on <v>". Join approves the new address
+  in AutoModpack exactly as an invite does, then connects. The setting lives in `lobby.json` beside `friends.json`
+  (`{"schema": 1, "listed": true}`; no file means on, a damaged one off). The lobby is
+  `https://lobby.moddythewishwatch.com`; the JVM property `moddyfriends.lobbyUrl` overrides it for tests only
+  (https, or plain http to localhost or 127.0.0.1). Every call runs on one background thread; a failure only shows
+  "Can't reach the lobby right now." in the friends area, and no lobby log line names a player, an address, a uuid or
+  a token. The invite link still works as before.
 
-It changes no code inside e4all or AutoModpack (only the settings and state files named above), and contacts no host the game does not already use.
+It changes no code inside e4all or AutoModpack (only the settings and state files named above), and contacts no host
+the game does not already use but the lobby.
 
 ## Build
 

@@ -32,10 +32,27 @@ public final class Hosting {
 
     private static volatile String domain;          // the e4all domain being (or last) handled
     private static volatile String invite;          // what friends copy, once ready
+    private static volatile Session session;        // the same, as the lobby advertises it
     private static volatile String settingUp;       // non-null while AutoModpack is being pointed at `domain`
     private static volatile long settingUpSince;
     private static int tick;
     private static final long HOLD_MS = 45_000;
+
+    /** A session ready for friends: e4all's address and AutoModpack's certificate fingerprint (null when none). */
+    public record Session(String host, int port, String fingerprint) {}
+
+    /** The session being hosted now, once AutoModpack points at it, or null. Read by the lobby's advertiser. */
+    public static Session currentSession() {
+        return session;
+    }
+
+    /** The world closed: nothing is hosted any more (the lobby withdraws on its next look). */
+    public static void stopped() {
+        domain = null;
+        invite = null;
+        session = null;
+        settingUp = null;
+    }
 
     /** The invite for the session being hosted now, or null. Read by the pause and Friends screens. */
     public static String currentInvite() {
@@ -56,11 +73,13 @@ public final class Hosting {
             if (domain != null) E4allBridge.LOG.info("moddyfriends: hosting stopped (was {})", domain);
             domain = null;
             invite = null;
+            session = null;
             return;
         }
         if (d.equals(domain)) return;
         domain = d;
         invite = null;
+        session = null;
         E4allBridge.keepOnlineModeOn();
         Invite.Endpoint ep = Invite.endpoint(d);
         if (ep == null) {
@@ -178,6 +197,7 @@ public final class Hosting {
 
     private static void ready(MinecraftServer server, Invite.Endpoint ep, String fingerprint, String problem) {
         invite = Invite.text(ep, fingerprint);
+        session = new Session(ep.host(), ep.port(), Invite.fingerprint(fingerprint));
         E4allBridge.LOG.info("moddyfriends: invite ready: {}{}", invite, problem == null ? "" : " (AutoModpack: " + problem + ")");
         if (problem != null) {
             HostGuard.tellHost(server, Component.literal("Friends who don't have your mods yet may not get them this time: "

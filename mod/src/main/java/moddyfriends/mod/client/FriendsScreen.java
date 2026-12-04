@@ -7,10 +7,13 @@ import moddyfriends.mod.E4allBridge;
 import moddyfriends.mod.HostGuard;
 import moddyfriends.mod.Hosting;
 import moddyfriends.mod.core.FriendsFile;
+import moddyfriends.mod.core.Lobby;
+import moddyfriends.mod.core.LobbySettings;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -37,7 +40,7 @@ public final class FriendsScreen extends Screen {
     }
 
     private int perPage() {
-        return Math.max(1, (this.height - 44 - 86) / ROW);
+        return Math.max(1, (this.height - 44 - 110) / ROW);
     }
 
     @Override
@@ -59,6 +62,13 @@ public final class FriendsScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal(">"), b -> { page++; rebuildWidgets(); })
                     .bounds(cx + 135, this.height - 104, 20, 20).build()).active = page < pages - 1;
         }
+        boolean listed = LobbyClient.listed();
+        addRenderableWidget(Button.builder(Component.literal("Let my friends see when I'm playing: " + (listed ? "On" : "Off")),
+                b -> setListed(!listed)).bounds(cx - 130, this.height - 102, 260, 20)
+                .tooltip(Tooltip.create(Component.literal(listed
+                        ? "Friends who have you on their list too see your game in their Multiplayer screen, and can join it."
+                        : "Your game isn't shown to anyone. Friends can still join with your invite.")))
+                .build());
         nameBox = new EditBox(this.font, cx - 155, this.height - 76, 200, 20, Component.literal("Friend's Minecraft name"));
         nameBox.setMaxLength(16);
         nameBox.setHint(Component.literal("Friend's Minecraft name"));
@@ -76,6 +86,17 @@ public final class FriendsScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
                 .bounds(invite != null ? cx + 5 : cx - 75, this.height - 28, 150, 20).build());
         if (!readable) setStatus("Your friends list can't be read (" + list.problem() + "). Nobody else can join until it's fixed.", RED);
+    }
+
+    private void setListed(boolean on) {
+        try {
+            LobbySettings.write(LobbySettings.path(HostGuard.friendsFile()), on);
+            E4allBridge.LOG.info("moddyfriends: lobby: show-when-playing set {}", on ? "on" : "off");
+            setStatus(on ? "Friends who have you on their list will see when you're playing." : "Your game won't be shown to friends.", GREY);
+        } catch (IOException e) {
+            setStatus("Couldn't change that setting: " + e.getMessage(), RED);
+        }
+        rebuildWidgets();
     }
 
     private void setStatus(String s, int color) {
@@ -138,10 +159,20 @@ public final class FriendsScreen extends Screen {
             g.drawCenteredString(this.font, Component.literal("No friends yet. Type a friend's Minecraft name below."), cx, 60, GREY);
         }
         int y = 44;
+        List<Lobby.Shown> playing = FriendsPlaying.shown();
         for (int k = page * perPage(); k < Math.min(fs.size(), (page + 1) * perPage()); k++) {
             FriendsFile.Friend f = fs.get(k);
             PlayerFaceRenderer.draw(g, Profiles.skin(f.uuid()), cx - 150, y + 2, 20);
             g.drawString(this.font, f.name(), cx - 122, y + 8, WHITE);
+            Lobby.Shown game = null;
+            for (Lobby.Shown sh : playing) if (sh.game().host().equals(f.uuid())) game = sh;
+            if (game != null) {
+                g.drawString(this.font, game.joinable() ? "playing now" : Lobby.versionLine(game), cx - 122 + this.font.width(f.name()) + 6,
+                        y + 8, game.joinable() ? GREEN : GREY);
+            } else if (mouseX >= cx - 150 && mouseX < cx + 66 && mouseY >= y && mouseY < y + ROW) {
+                // asked about a friend who is not shown: one answer, whatever the reason
+                g.setTooltipForNextFrame(Component.literal(Lobby.notHosting(f.name())), mouseX, mouseY);
+            }
             y += ROW;
         }
         if (!status.isEmpty()) g.drawCenteredString(this.font, Component.literal(status), cx, this.height - 48, statusColor);

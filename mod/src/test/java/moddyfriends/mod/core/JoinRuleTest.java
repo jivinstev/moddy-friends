@@ -39,8 +39,9 @@ public class JoinRuleTest {
 
     public void testWords() {
         eq("This game only lets in real Minecraft accounts.", JoinRule.message(JoinRule.Verdict.NOT_REAL_ACCOUNT, "h", "p"));
-        eq("wishcraft0001 hasn't added you as a friend yet. Ask them to add wishcraft0002.",
-                JoinRule.message(JoinRule.Verdict.NOT_A_FRIEND, "wishcraft0001", "wishcraft0002"));
+        // one generic line for everyone not on the list: it names neither the host nor the player (F18)
+        eq("You can't join this game.", JoinRule.message(JoinRule.Verdict.NOT_A_FRIEND, "wishcraft0001", "wishcraft0002"));
+        eq("You can't join this game.", JoinRule.message(JoinRule.Verdict.NOT_A_FRIEND, null, "someone"));
         eq(null, JoinRule.message(JoinRule.Verdict.ADMIT, "h", "p"));
     }
 }

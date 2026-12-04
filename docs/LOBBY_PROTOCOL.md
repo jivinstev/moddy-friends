@@ -88,7 +88,7 @@ friend's own list.
     result.
   - `/v1/games` does the same work whatever the answer: one in-memory lookup keyed by the caller.
 - **At the host's door.** Someone who reaches the host's address without being on the list gets one generic refusal:
-  "You can't join this game." It replaces today's "<host> hasn't added you as a friend yet", which names the host to a
+  "You can't join this game." It replaced the earlier "<host> hasn't added you as a friend yet", which named the host to a
   stranger.
   - The host's own game still tells the host, privately, that someone not on the list tried, with [Add as friend].
   - A friend who has the host but isn't on the host's list yet simply doesn't see the game. Adding friends is something

@@ -58,7 +58,9 @@ order:
 1. The host themself: always.
 2. A player whose uuid is not a real account's (Minecraft makes a made-up name's uuid from the name: version 3; a real
    account's is version 4): refused, "This game only lets in real Minecraft accounts."
-3. A real account not on the host's list: refused, "<host> hasn't added you as a friend yet. Ask them to add <name>."
+3. A real account not on the host's list: refused with one generic line, "You can't join this game.", which names
+   nobody (F18, owner 2026-12-04; it was "<host> hasn't added you as a friend yet", which named the host to a
+   stranger). The host is told privately that the player tried, with [Add as friend].
 4. The list cannot be read: refused, and the host is told.
 
 If Online Mode is ever off, e4all makes every guest look like a made-up account, so rule 2 refuses everyone: it fails

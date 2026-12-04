@@ -12,6 +12,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -25,6 +26,7 @@ public final class ModdyFriends {
         NeoForge.EVENT_BUS.addListener(ModdyFriends::onCommand);
         NeoForge.EVENT_BUS.addListener(ModdyFriends::onServerStarted);
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> Hosting.onServerTick(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> Hosting.stopped());
         if (dist == Dist.CLIENT) moddyfriends.mod.client.ClientEvents.register();
         E4allBridge.LOG.info("moddyfriends: friends list at {}", HostGuard.friendsFile());
     }

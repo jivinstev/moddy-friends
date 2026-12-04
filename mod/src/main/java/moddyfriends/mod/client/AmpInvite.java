@@ -41,13 +41,18 @@ public final class AmpInvite {
 
     /** Called with the address exactly as the player typed or pasted it, before vanilla parses it. */
     public static void beforeConnect(String rawAddress) {
+        beforeConnect(rawAddress, true);
+    }
+
+    /** As above; with {@code logAddress} false (a join from the lobby) no log line names the address. */
+    public static void beforeConnect(String rawAddress, boolean logAddress) {
         try {
             AmpApproval.Pin pin = AmpApproval.fromAddress(rawAddress);
             if (pin == null) return;
             if (!ModList.get().isLoaded("automodpack_mod") && !ModList.get().isLoaded("automodpack")) return;
             Path root = dataRoot();
             if (root == null) return;
-            apply(root, pin);
+            apply(root, pin, logAddress);
         } catch (Throwable t) {
             E4allBridge.LOG.warn("moddyfriends: invite: AutoModpack's approvals were left as they are ({})", t.toString());
         }
@@ -85,6 +90,10 @@ public final class AmpInvite {
 
     /** Reads, decides and writes under AutoModpack's own locks. Package-private for a test against a folder. */
     static AmpApproval.Plan apply(Path root, AmpApproval.Pin pin) throws IOException {
+        return apply(root, pin, true);
+    }
+
+    static AmpApproval.Plan apply(Path root, AmpApproval.Pin pin, boolean logAddress) throws IOException {
         Path known = root.resolve("known-hosts.json");
         Path packs = root.resolve("packs");
         List<Locked> held = new ArrayList<>();
@@ -118,7 +127,12 @@ public final class AmpInvite {
                 }
             }
             AmpApproval.Plan plan = AmpApproval.plan(pin, knownText, conns);
-            for (String n : plan.notes()) E4allBridge.LOG.info("moddyfriends: invite {}: {}", pin.origin(), n);
+            if (logAddress) {
+                for (String n : plan.notes()) E4allBridge.LOG.info("moddyfriends: invite {}: {}", pin.origin(), n);
+            } else {                                    // the notes name addresses: only what changed, as counts
+                E4allBridge.LOG.info("moddyfriends: lobby join: AutoModpack pin {}, {} pack(s) approved",
+                        plan.knownHosts() != null ? "added" : "unchanged", plan.connections().size());
+            }
             if (plan.knownHosts() != null) writeAtomic(known, plan.knownHosts());   // the pin first, then approvals
             for (Map.Entry<String, String> w : plan.connections().entrySet()) writeAtomic(files.get(w.getKey()), w.getValue());
             return plan;
