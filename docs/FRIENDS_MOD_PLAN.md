@@ -84,6 +84,16 @@ closed, never open.
   team. Upstream asks (a lock setting in e4all; a way to turn off the Discord line) are drafted for the owner to read
   before anything is posted.
 
+- **P1's run (2026-12-04, 1.21.8, one VM, two real accounts and a made-up one)**: every check passed except voice through
+  e4all's relay (also failing without our mod, in the e4all spike). Three things for the owner:
+  1. *A new address each session makes AutoModpack ask the friend "New server address: Refuse / Allow"*, then leave them
+     on the server list. The host side cannot prevent it. Proposal: Moddy Friends, already on the friend's game through
+     the pack, approves the new address when the pack's fingerprint matches the invite's. Not built: it writes to
+     AutoModpack's files on the friend's computer.
+  2. *AutoModpack's red "not found on Modrinth or CurseForge" warning* is about `moddyfriends.jar`. Publishing the mod on
+     Modrinth removes it.
+  3. *AutoModpack runs before the join rule*, so a non-friend can download the pack and restart before being refused.
+
 ## Versions (Modrinth, NeoForge, 2026-12-04)
 
 | Minecraft | e4all | Simple Voice Chat | AutoModpack |
