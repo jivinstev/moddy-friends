@@ -55,7 +55,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: e2e-${{ github.ref }}-${{ inputs.control || 'none' }}
+  # one run at a time per ref and inputs; GitHub keeps only one waiting run per group, so distinct inputs never share
+  group: e2e-${{ github.ref }}-${{ inputs.control || 'none' }}-${{ inputs.versions }}-${{ inputs.mod_ref }}-${{ inputs.moddyfriends }}-${{ inputs.bundle }}
   cancel-in-progress: false
 jobs:
   plan:
