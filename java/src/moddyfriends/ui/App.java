@@ -294,7 +294,7 @@ public final class App {
         for (Object[] pl : JavaFinder.places()) {
             if (home.toAbsolutePath().normalize().startsWith(((Path) pl[1]).toAbsolutePath().normalize())) {
                 String l = (String) pl[0];
-                from = l.startsWith("Minecraft Launcher") ? " from your Minecraft Launcher" : " from " + l;
+                from = l.startsWith("the Minecraft Launcher") ? " from your Minecraft Launcher" : " from " + l;
                 break;
             }
         }
