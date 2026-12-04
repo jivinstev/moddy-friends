@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 java/build/
+mod/build/
+mod/.gradle/
+mod/run/

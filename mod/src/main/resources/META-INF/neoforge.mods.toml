@@ -1,0 +1,44 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/jivinstev/moddy-friends/issues"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "Moddy Friends"
+authors = "Moddy LLC"
+description = '''Play with friends, safely: only the real Minecraft accounts on your friends list can join your game, Online Mode stays on, and friends get no commands.'''
+
+[[mixins]]
+config = "moddyfriends.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+# e4all is the transport (F13). Optional: without it, the friends list and the join rule still work on Open to LAN.
+# BEFORE: our mod is set up before e4all, and e4all's config file is fixed before e4all reads it.
+[[dependencies.${mod_id}]]
+modId = "e4all"
+type = "optional"
+versionRange = "*"
+ordering = "BEFORE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "automodpack"
+type = "optional"
+versionRange = "*"
+ordering = "NONE"
+side = "BOTH"
