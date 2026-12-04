@@ -151,7 +151,7 @@ public class InteropTest extends Case {
         T.eq(0, cli("friends", "add", "exampleplayer", "--friends-file", f.toString()));
         T.contains(out(), "Added ExamplePlayer to your friends.");
         byte[] java = Files.readAllBytes(f);
-        String listed = python(0, "friends", "list", "--friends-file", f.toString());
+        String listed = python(0, "friends", "list", "--friends-file", f.toString()).replace("\r\n", "\n");   // Python on Windows prints CRLF
         T.contains(listed, "Your friends (1): only they can join the games you host.\n  ExamplePlayer  " + World.UUID);
         Object[] r = T.py(null, "-c", "import sys, pathlib\nsys.path.insert(0, '.')\nfrom moddy_friends import friendlist as FL\n"
                 + "p = pathlib.Path(sys.argv[1])\nFL.write(p, FL.read(p))\n", f.toString());
