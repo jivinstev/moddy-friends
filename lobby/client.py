@@ -3,7 +3,7 @@
 The mod's own client (in Java) follows this one; the lobby's tests drive the service through it. Python standard
 library only.
 
-    c = LobbyClient("https://lobby.moddythewishwatch.com")
+    c = LobbyClient("https://friends.moddythewishwatch.com")
     c.sign_in("ExamplePlayer", join)          # join(server_id) makes Mojang's joinServer call: see below
     c.advertise("abc.e4mc.link", 25565, "1.21.8", ["<uuid>", ...], amp="<64 hex>")
     c.games()                                 # [{"host", "name", "address", "port", "mc", "amp"}, ...]

@@ -20,8 +20,8 @@ public class LobbyTest {
     }
 
     public void testBaseUrlDefaultAndOverride() {
-        eq(URI.create("https://lobby.moddythewishwatch.com"), Lobby.baseUrl(null));
-        eq(URI.create("https://lobby.moddythewishwatch.com"), Lobby.baseUrl("  "));
+        eq(URI.create("https://friends.moddythewishwatch.com"), Lobby.baseUrl(null));
+        eq(URI.create("https://friends.moddythewishwatch.com"), Lobby.baseUrl("  "));
         eq(URI.create("https://lobby.example.org:8443"), Lobby.baseUrl("https://lobby.example.org:8443/"));
         // plain http only to this computer
         eq(URI.create("http://127.0.0.1:8080"), Lobby.baseUrl("http://127.0.0.1:8080"));
@@ -34,7 +34,7 @@ public class LobbyTest {
         eq(null, Lobby.baseUrl("https://lobby.example.org/x"));
         eq(null, Lobby.baseUrl("https://lobby.example.org/?a=b"));
         eq(null, Lobby.baseUrl("not a url"));
-        eq(URI.create("https://lobby.moddythewishwatch.com/v1/games"), Lobby.call(Lobby.baseUrl(null), "games"));
+        eq(URI.create("https://friends.moddythewishwatch.com/v1/games"), Lobby.call(Lobby.baseUrl(null), "games"));
     }
 
     public void testServerHashIsMinecrafts() {

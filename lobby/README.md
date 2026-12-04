@@ -3,7 +3,7 @@
 The service behind "ExamplePlayer is playing: Join": a host's game advertises its current e4all address to a list of
 friends, and each friend's game reads the advertisements that name it. The protocol, and why it is shaped this way, is
 [`docs/LOBBY_PROTOCOL.md`](../docs/LOBBY_PROTOCOL.md) (decisions F18 and F19 in `docs/DECISIONS.md`). It runs at
-`lobby.moddythewishwatch.com`.
+`friends.moddythewishwatch.com`.
 
 | file | what it is |
 |---|---|

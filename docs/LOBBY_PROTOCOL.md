@@ -10,7 +10,7 @@ them is hosting.
 
 ## What the lobby is, and what it is not
 
-The lobby is a small web service at `lobby.moddythewishwatch.com`. It does exactly one thing: **a host advertises its
+The lobby is a small web service at `friends.moddythewishwatch.com`. It does exactly one thing: **a host advertises its
 current e4all address to a list of friends, and each of those friends can read it.**
 
 It is NOT:

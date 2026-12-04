@@ -42,7 +42,7 @@ What it does, on the host's own game:
   the friend's own list (rule M); a game on another version is greyed, "Playing on <v>". Join approves the new address
   in AutoModpack exactly as an invite does, then connects. The setting lives in `lobby.json` beside `friends.json`
   (`{"schema": 1, "listed": true}`; no file means on, a damaged one off). The lobby is
-  `https://lobby.moddythewishwatch.com`; the JVM property `moddyfriends.lobbyUrl` overrides it for tests only
+  `https://friends.moddythewishwatch.com`; the JVM property `moddyfriends.lobbyUrl` overrides it for tests only
   (https, or plain http to localhost or 127.0.0.1). Every call runs on one background thread; a failure only shows
   "Can't reach the lobby right now." in the friends area, and no lobby log line names a player, an address, a uuid or
   a token. The invite link still works as before.

@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class Lobby {
     private Lobby() {}
 
-    public static final String DEFAULT_URL = "https://lobby.moddythewishwatch.com";
+    public static final String DEFAULT_URL = "https://friends.moddythewishwatch.com";
     /** The ONLY override of the lobby's address: a JVM property, for tests. */
     public static final String URL_PROPERTY = "moddyfriends.lobbyUrl";
     public static final String SERVER_ID_PREFIX = "moddy-lobby";
