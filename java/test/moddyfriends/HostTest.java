@@ -18,7 +18,7 @@ public class HostTest extends Case {
 
     Map<String, Object> checkInstalled(Path game, String expectModdy) {
         List<String> names = Case.names(game.resolve("mods"));
-        List<String> want = new ArrayList<>(List.of("essential-1.21.8.jar", "voicechat-1.21.8.jar"));
+        List<String> want = new ArrayList<>(List.of("automodpack-1.21.8.jar", "e4all-1.21.8.jar", "voicechat-1.21.8.jar"));
         if (expectModdy != null) want.add("moddingfromamod-" + expectModdy + "+mc1.21.8.jar");
         for (String n : want) T.check(names.contains(n), n + " installed");
         Map<String, Object> st = State.read(game);
@@ -43,7 +43,8 @@ public class HostTest extends Case {
         T.eq(0, host(d));
         checkInstalled(d, "1.0.9");
         T.check(java.util.Arrays.equals(World.jar("theirs", ""), Files.readAllBytes(d.resolve("mods/their-mod.jar"))), "theirs kept");
-        T.contains(out(), "Essential (its menu on the title screen), add each friend");
+        T.contains(out(), "Add each friend to your friends list by their Java name: friends add NAME");
+        T.contains(out(), "choose Open to LAN");
     }
 
     public void testPrismInstanceFolderOrItsGameFolder() throws Exception {
@@ -75,11 +76,11 @@ public class HostTest extends Case {
 
     public void testAnOlderCopyOfOurModIsMovedAsideOthersUntouched() throws Exception {
         Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
-        Files.write(d.resolve("mods/Essential-old.jar"), World.jar("essential", "# old"));
+        Files.write(d.resolve("mods/e4all-old.jar"), World.jar("e4all", "# old"));
         Files.write(d.resolve("mods/other.jar"), World.jar("other", ""));
         host(d);
-        T.check(!Files.exists(d.resolve("mods/Essential-old.jar")), "moved");
-        T.check(Files.isRegularFile(d.resolve("mods-replaced/Essential-old.jar")), "into mods-replaced");
+        T.check(!Files.exists(d.resolve("mods/e4all-old.jar")), "moved");
+        T.check(Files.isRegularFile(d.resolve("mods-replaced/e4all-old.jar")), "into mods-replaced");
         T.check(Files.isRegularFile(d.resolve("mods/other.jar")), "others stay");
     }
 
@@ -213,12 +214,12 @@ public class HostTest extends Case {
     }
 
     public void testThePickerMarksUnsupportedInstancesAndNeverOffersThem() throws Exception {
-        Path old = World.curseforge(cf, "Old Survival", "1.21.10", "21.10.64");
+        Path old = World.curseforge(cf, "Old Survival", "1.21.9", "21.9.16");
         World.prism(pr, "Friends", "1.21.8", "21.8.57");
         World.modrinthJson(mr, "Newer", "26.3", "26.3.0.117");
         T.eq(0, cli(roots, List.of("9", ""), "host", "--name", "exampleplayer", "--minecraft-dir", mc.toString(), "--dry-run"));
-        T.contains(out(), "  - Old Survival  (CurseForge; Minecraft 1.21.10, NeoForge 21.10.64; " + old + ") -- not supported: "
-                + "no Essential build for NeoForge 1.21.10");
+        T.contains(out(), "  - Old Survival  (CurseForge; Minecraft 1.21.9, NeoForge 21.9.16; " + old + ") -- not supported: "
+                + "no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
         List<String> menu = new ArrayList<>();
         for (String l : log) if (l.startsWith("  1. ") || l.startsWith("  2. ") || l.startsWith("  3. ")) menu.add(l);
         T.eq(2, menu.size());
@@ -231,19 +232,19 @@ public class HostTest extends Case {
         World.curseforge(cf, "Old Survival", "1.21.3", "21.3.95");
         World.prism(pr, "Friends", "1.21.8", "21.8.57");
         T.eq(0, cli("host", "--name", "exampleplayer", "--yes", "--dry-run", "--minecraft-dir", mc.toString()));
-        T.contains(out(), "not supported: only an older Essential version (1.4.1.1)");
+        T.contains(out(), "not supported: no e4all build for NeoForge; no AutoModpack");
         T.contains(out(), "Plan: Friends (Prism)");
         String m = T.raises(Refuse.class, "no NeoForge instance of a supported Minecraft version",
                 () -> cli(List.of(new Instances.Root("CurseForge", cf)), null, "host", "--name", "exampleplayer", "--yes",
                         "--minecraft-dir", mc.toString()));
         T.contains(m, "Old Survival");
-        T.contains(m, "not supported: only an older Essential version (1.4.1.1)");
+        T.contains(m, "not supported: no e4all build for NeoForge; no AutoModpack");
     }
 
     public void testInstanceOfAnUnsupportedVersionGivesTheReason() throws Exception {
-        Path d = World.curseforge(cf, "Old Survival", "1.21.10", "21.10.64");
-        T.raises(Refuse.class, "Old Survival is Minecraft 1.21.10, which is not supported: no Essential build for NeoForge "
-                + "1.21.10. This installer supports 1.21.1, 1.21.8, 26.3", () -> host(d));
+        Path d = World.curseforge(cf, "Old Survival", "1.21.9", "21.9.16");
+        T.raises(Refuse.class, "Old Survival is Minecraft 1.21.9, which is not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge "
+                + "1.21.9. This installer supports 1.21.1, 1.21.8, 26.3", () -> host(d));
         T.eq(List.of(), w.calls);
     }
 
@@ -266,7 +267,7 @@ public class HostTest extends Case {
 
     public void testUninstallWithoutARecordOfReplacedJarsSaysSo() throws Exception {
         Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
-        Files.write(d.resolve("mods/Essential-old.jar"), World.jar("essential", "# old"));
+        Files.write(d.resolve("mods/e4all-old.jar"), World.jar("e4all", "# old"));
         host(d);
         Map<String, Object> st = Json.map(Json.parse(Files.readString(State.path(d))));
         st.remove("replaced");
@@ -274,19 +275,19 @@ public class HostTest extends Case {
         log.clear();
         cli("uninstall", "--instance", d.toString(), "--yes");
         T.contains(out(), "holds no list of the jars it moved to mods-replaced/");
-        T.check(Files.isRegularFile(d.resolve("mods-replaced/Essential-old.jar")), "left");
+        T.check(Files.isRegularFile(d.resolve("mods-replaced/e4all-old.jar")), "left");
     }
 
     public void testUninstallLeavesAReplacedJarThatChangedOrWhoseNameIsTaken() throws Exception {
         Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
-        Files.write(d.resolve("mods/Essential-old.jar"), World.jar("essential", "# old"));
+        Files.write(d.resolve("mods/e4all-old.jar"), World.jar("e4all", "# old"));
         Files.write(d.resolve("mods/voicechat-old.jar"), World.jar("voicechat", "# old"));
         host(d);
-        Files.writeString(d.resolve("mods-replaced/Essential-old.jar"), "changed");
+        Files.writeString(d.resolve("mods-replaced/e4all-old.jar"), "changed");
         Files.writeString(d.resolve("mods/voicechat-old.jar"), "someone else's");
         log.clear();
         cli("uninstall", "--instance", d.toString(), "--yes");
-        T.contains(out(), "mods-replaced/Essential-old.jar has changed");
+        T.contains(out(), "mods-replaced/e4all-old.jar has changed");
         T.contains(out(), "mods/voicechat-old.jar already exists");
         T.eq("someone else's", Files.readString(d.resolve("mods/voicechat-old.jar")));
     }

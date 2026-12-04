@@ -7,8 +7,9 @@ Shape (schema 1):
 
     {"schema": 1, "id": "2026-12-02.1",
      "repositories": {"moddy": "OWNER/REPO", "worlds": "OWNER/REPO"},
-     "mods": {"essential": {"name", "modrinth": slug}, "voicechat": {...},
-              "automodpack": {"name", "modrinth": slug, "enabled": false, "why": "..."}},
+     "mods": {"e4all": {"name", "modrinth": slug}, "voicechat": {...},
+              "automodpack": {"name", "modrinth": slug, "version": "5.0.0-rc.7", "why": "..."},
+              "moddyfriends": {"name", "github": "jivinstev/moddy-friends", "enabled": false, "why": "..."}},
      "versions": {"<mc>": {"neoforge": "<version>", "neoforge_from": "<where it came from>",
                            "mods": {"<key>": {"channel", "version_id", "version_number", "filename", "size",
                                               "sha512", "url"}},
@@ -23,15 +24,20 @@ Shape (schema 1):
 Since 2026-12-02.2 two more top-level keys (an older bundle has neither, and is still read):
 
     "unsupported": {"<mc>": "<reason>"}   every candidate release version (1.21.1 and up, Modrinth's list) the pin run
-                                          left out, with why: "no Essential build for NeoForge", "only an older
-                                          Essential (1.4.1.1)", ... (a reason ending "for NeoForge" reads with the
+                                          left out, with why: "no e4all build for NeoForge", "no AutoModpack
+                                          5.0.0-rc.7 build for NeoForge", ... (a reason ending "for NeoForge" reads with the
                                           version after it)
     "summary": {"supported": "1.21.1, 1.21.4, ...",            for the website and the README: derived from the
                 "unsupported": {"<reason>": ["<mc>", ...]},    rest of the file by summarize(), and refused when it
                 "without_moddy": ["<mc>", ...]}                 says anything else
 
 `moddy: null` means Moddy has no release for that Minecraft version; `worlds: null` that the run did not pin them.
-A mod with `"enabled": false` is a reserved slot (AutoModpack, F3) that nothing installs.
+A mod with `"enabled": false` is a reserved slot that nothing installs (Moddy Friends until its first release).
+A mod comes from Modrinth (`modrinth`: its slug) or from this repository's GitHub releases (`github`); `version` pins
+one version for every Minecraft version, and `why` says why a pin or a slot is the way it is.
+
+The transport: bundles up to 2026-12-02.2 carry Essential (`essential`, F2), later ones e4all (`e4all`, F13) and
+AutoModpack (F17). Both shapes are read, so an invitation naming an older bundle still installs what it pinned.
 Every URL is checked against the providers this installer trusts, whatever the file says.
 """
 import json, pathlib, re, urllib.parse
@@ -47,7 +53,8 @@ HEX = {"sha256": re.compile(r"[0-9a-f]{64}"), "sha512": re.compile(r"[0-9a-f]{12
 CHANNELS = ("release", "beta")
 SLOTS = ("release", "prerelease", "unknown")      # unknown: the pin run could not tell full from pre-release
 SHA_SOURCES = ("github-digest", "sha256sums", "computed")
-REQUIRED_MODS = ("essential", "voicechat")
+REQUIRED_MODS = ("voicechat",)
+TRANSPORTS = ("essential", "e4all")       # one of them, enabled: the older bundles' and the current
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCAL_DIR = ROOT / "bundles"
 
@@ -88,11 +95,20 @@ def validate(b):
     mods = b.get("mods")
     _need(isinstance(mods, dict), "mods", "not an object")
     for k in REQUIRED_MODS:
-        _need(k in mods and mods[k].get("enabled", True) is True, f"mods.{k}", "missing or disabled")
+        _need(k in mods and isinstance(mods[k], dict) and mods[k].get("enabled", True) is True, f"mods.{k}",
+              "missing or disabled")
+    _need(sum(1 for k in TRANSPORTS if isinstance(mods.get(k), dict) and mods[k].get("enabled", True) is True) == 1,
+          "mods", "not exactly one transport (essential or e4all)")
     for k, m in mods.items():
         _need(re.fullmatch(r"[a-z0-9_]+", k) and isinstance(m, dict), f"mods.{k}", "bad entry")
-        _need(isinstance(m.get("modrinth"), str) and isinstance(m.get("name"), str), f"mods.{k}", "no name or slug")
+        _need(isinstance(m.get("name"), str), f"mods.{k}", "no name")
+        _need(isinstance(m.get("modrinth"), str) != ("github" in m), f"mods.{k}", "not one provider (modrinth or github)")
+        _need(m.get("github", FRIENDS_REPO) == FRIENDS_REPO, f"mods.{k}", "github is not this installer's repository")
         _need(m.get("enabled", True) in (True, False), f"mods.{k}", "enabled is not true/false")
+        _need("github" not in m or m.get("enabled") is False, f"mods.{k}",
+              "a mod from GitHub releases is not installable by this installer yet (a newer installer?)")
+        for f in ("why", "version"):
+            _need(f not in m or isinstance(m[f], str), f"mods.{k}", f"{f} is not text")
     vs = b.get("versions")
     _need(isinstance(vs, dict) and vs, "versions", "empty")
     for mc, v in vs.items():

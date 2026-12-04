@@ -1,0 +1,46 @@
+[
+  {
+    "platform": "win32",
+    "env": {
+      "APPDATA": "C:/Users/a/AppData/Roaming"
+    },
+    "home": "C:/Users/a",
+    "want": "C:/Users/a/AppData/Roaming/moddy-friends/friends.json"
+  },
+  {
+    "platform": "win32",
+    "env": {},
+    "home": "C:/Users/a",
+    "want": "C:/Users/a/AppData/Roaming/moddy-friends/friends.json"
+  },
+  {
+    "platform": "darwin",
+    "env": {
+      "XDG_DATA_HOME": "/x"
+    },
+    "home": "/Users/a",
+    "want": "/Users/a/Library/Application Support/moddy-friends/friends.json"
+  },
+  {
+    "platform": "linux",
+    "env": {
+      "XDG_DATA_HOME": "/data"
+    },
+    "home": "/home/a",
+    "want": "/data/moddy-friends/friends.json"
+  },
+  {
+    "platform": "linux",
+    "env": {},
+    "home": "/home/a",
+    "want": "/home/a/.local/share/moddy-friends/friends.json"
+  },
+  {
+    "platform": "linux",
+    "env": {
+      "XDG_DATA_HOME": "relative"
+    },
+    "home": "/home/a",
+    "want": "/home/a/.local/share/moddy-friends/friends.json"
+  }
+]

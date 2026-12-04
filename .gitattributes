@@ -3,3 +3,5 @@
 # The POSIX launchers must keep LF on every checkout.
 *.sh text eol=lf
 *.command text eol=lf
+# The shared test fixtures are compared byte for byte by both installers' tests: LF on every checkout.
+tests/fixtures/** text eol=lf

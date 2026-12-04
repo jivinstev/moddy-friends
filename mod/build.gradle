@@ -1,0 +1,57 @@
+// Moddy Friends (mod id moddyfriends, MIT): the friends list, the join rule, Online Mode kept on, no commands for
+// guests, and AutoModpack pointed at each session. docs/FRIENDS_MOD_PLAN.md is the plan; mod/README.md how to build.
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version "${moddev_version}"
+}
+
+version = mod_version
+group = 'moddyfriends'
+base.archivesName = "moddyfriends-${minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)
+
+repositories {
+    mavenCentral()
+}
+
+neoForge {
+    version = neo_version
+    runs {
+        client { client() }
+        server { server() }
+    }
+    mods {
+        moddyfriends { sourceSet sourceSets.main }
+    }
+}
+
+// The pure rules' tests: plain JDK, no test library (the pattern of java/test's TestMain). They import nothing from
+// Minecraft, so they run against the main classes alone.
+tasks.named('test') { enabled = false }          // no JUnit here; pureTest is the test
+tasks.register('pureTest', JavaExec) {
+    group = 'verification'
+    description = 'The pure rules (friends file, join rule, the two config files, the invite), with no Minecraft.'
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs)
+    mainClass = 'moddyfriends.mod.core.TestMain'
+    workingDir = rootDir                                // the installers' shared fixtures: ../tests/fixtures
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(java_version as int) }
+}
+tasks.named('check') { dependsOn 'pureTest' }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = java_version as int
+}
+
+def props = [mod_id: mod_id, mod_version: mod_version, minecraft_version_range: minecraft_version_range,
+             neo_version_range: neo_version_range]
+tasks.named('processResources', ProcessResources) {
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+tasks.named('jar', Jar) {
+    from(rootProject.file('../LICENSE')) { rename { 'LICENSE_moddyfriends' } }
+    manifest.attributes('Implementation-Title': 'Moddy Friends', 'Implementation-Version': mod_version)
+}

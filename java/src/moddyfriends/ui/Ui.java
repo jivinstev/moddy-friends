@@ -112,7 +112,7 @@ public final class Ui {
     }
 
     /** Height of any component at a width: a Flow's own answer, else its preferred height. */
-    static int heightOf(Component c, int width) {
+    public static int heightOf(Component c, int width) {
         return c instanceof Flow ? ((Flow) c).heightFor(width) : c.getPreferredSize().height;
     }
 
@@ -870,6 +870,8 @@ public final class Ui {
      */
     public static class RadioRow extends JRadioButton implements Flow {
         final Text name, detail, note, badge;
+        /** A player's face after the round mark (a friend on the list); null: none. */
+        Face face;
 
         public RadioRow(String n, String d, String noteText, String badgeText, Color badgeColor) {
             super(n);
@@ -902,15 +904,27 @@ public final class Ui {
             });
         }
 
+        /** Shows {@code img} (null: an empty square until it arrives) after the round mark. -> the face, to fill in later. */
+        public Face face(Image img) {
+            face = new Face(32);
+            face.set(img);
+            add(face);
+            return face;
+        }
+
+        int faceWidth() {
+            return face != null ? 32 + 12 : 0;
+        }
+
         int textWidth(int width) {
-            return width - 14 - 16 - 12 - 14 - (badge != null ? badge.getPreferredSize().width + 12 : 0);
+            return width - 14 - 16 - 12 - 14 - faceWidth() - (badge != null ? badge.getPreferredSize().width + 12 : 0);
         }
 
         @Override
         public int heightFor(int width) {
             int w = textWidth(width);
             int h = name.heightFor(w) + 2 + detail.heightFor(w) + (note != null ? 2 + note.heightFor(w) : 0);
-            return Math.max(h, 20) + 20;
+            return Math.max(h, face != null ? 32 : 20) + 20;
         }
 
         @Override
@@ -920,7 +934,8 @@ public final class Ui {
 
         @Override
         public void doLayout() {
-            int x = 14 + 16 + 12, w = textWidth(getWidth()), y = 10;
+            int x = 14 + 16 + 12 + faceWidth(), w = textWidth(getWidth()), y = 10;
+            if (face != null) face.setBounds(14 + 16 + 12, (getHeight() - 32) / 2, 32, 32);
             int h0 = name.heightFor(w);
             name.setBounds(x, y, w, h0);
             y += h0 + 2;

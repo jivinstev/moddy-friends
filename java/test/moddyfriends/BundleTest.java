@@ -61,13 +61,19 @@ public class BundleTest extends T.Fixture {
     public void testRefusals() {
         bad(b -> b.put("schema", 2L), "schema");
         bad(b -> b.put("id", "2026-12-02"), "id");
-        bad(b -> m(m(v(b).get("mods")).get("essential")).put("url", "https://example.invalid/e.jar"), "cdn.modrinth.com");
-        bad(b -> m(m(v(b).get("mods")).get("essential")).put("sha512", "ab"), "sha512");
-        bad(b -> m(m(v(b).get("mods")).get("essential")).put("channel", "alpha"), "channel");
-        bad(b -> m(m(v(b).get("mods")).get("essential")).put("filename", "../x.jar"), "filename");
+        bad(b -> m(m(v(b).get("mods")).get("e4all")).put("url", "https://example.invalid/e.jar"), "cdn.modrinth.com");
+        bad(b -> m(m(v(b).get("mods")).get("e4all")).put("sha512", "ab"), "sha512");
+        bad(b -> m(m(v(b).get("mods")).get("e4all")).put("channel", "alpha"), "channel");
+        bad(b -> m(m(v(b).get("mods")).get("e4all")).put("filename", "../x.jar"), "filename");
         bad(b -> m(v(b).get("mods")).remove("voicechat"), "no pin for voicechat");
-        bad(b -> m(v(b).get("mods")).put("automodpack", m(v(b).get("mods")).get("essential")), "disabled slot");
-        bad(b -> m(m(b.get("mods")).get("essential")).put("enabled", false), "missing or disabled");
+        bad(b -> m(v(b).get("mods")).put("moddyfriends", m(v(b).get("mods")).get("e4all")), "disabled slot");
+        bad(b -> m(m(b.get("mods")).get("voicechat")).put("enabled", false), "missing or disabled");
+        bad(b -> m(m(b.get("mods")).get("e4all")).put("enabled", false), "not exactly one transport");
+        bad(b -> m(b.get("mods")).put("essential", Json.obj("name", "Essential", "modrinth", "essential")), "not exactly one transport");
+        bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("enabled", true), "not installable by this installer yet");
+        bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("github", "someone/else"), "this installer's repository");
+        bad(b -> m(m(b.get("mods")).get("moddyfriends")).put("modrinth", "x"), "not one provider");
+        bad(b -> m(m(b.get("mods")).get("automodpack")).put("why", 3L), "why is not text");
         bad(b -> m(b.get("repositories")).put("moddy", "someone/else"), "trusts");
         bad(b -> {
             Map<String, Object> r = m(m(v(b).get("moddy")).get("release"));
@@ -88,14 +94,14 @@ public class BundleTest extends T.Fixture {
         Map<String, Object> b = (Map<String, Object>) Json.copy(w.bundle);
         b.put("summary", Bundle.summarize(b));
         Bundle.validate(b);
-        T.eq(Json.obj("supported", "1.21.1, 1.21.8, 26.3", "unsupported", Json.obj("no Essential build for NeoForge", List.of("1.21.10"),
-                "only an older Essential version (1.4.1.1)", List.of("1.21.3")), "without_moddy", List.of("1.21.1")), b.get("summary"));
+        T.eq(Json.obj("supported", "1.21.1, 1.21.8, 26.3", "unsupported", Json.obj("no AutoModpack 5.0.0-rc.7 build for NeoForge", List.of("1.21.9"),
+                "no e4all build for NeoForge; no AutoModpack 5.0.0-rc.7 build for NeoForge", List.of("1.21.3")), "without_moddy", List.of("1.21.1")), b.get("summary"));
         bad(x -> {
             Map<String, Object> s = Bundle.summarize(x);
             s.put("supported", "1.21.1");
             x.put("summary", s);
         }, "summary: does not match");
-        bad(x -> m(x.get("unsupported")).put("1.21.8", "no Essential build for NeoForge"), "one the bundle supports");
+        bad(x -> m(x.get("unsupported")).put("1.21.8", "no e4all build for NeoForge"), "one the bundle supports");
         bad(x -> m(x.get("unsupported")).put("1.21.9", "see https://example.invalid/"), "short plain sentence");
         bad(x -> x.put("unsupported", List.of("1.21.9")), "unsupported: not an object");
     }

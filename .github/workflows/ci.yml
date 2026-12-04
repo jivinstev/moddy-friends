@@ -6,6 +6,8 @@
 # value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
 # with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar and
 # the window's screenshots (each OS paints them with its own fonts).
+# The lobby job runs the lobby service's tests (lobby/) on Python 3.12, offline.
+# The mod job builds and tests the Moddy Friends mod (mod/) with the Gradle version pinned in mod/gradle-version.txt.
 # The desktop job opens the real window on Windows, macOS and Linux desktops (see the job).
 name: ci
 on:
@@ -51,6 +53,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest -v
+  lobby:
+    # The friends lobby service (lobby/, docs/LOBBY_PROTOCOL.md): Python 3.12, the version its image runs; offline.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s lobby -v
   macos:
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
@@ -110,6 +121,29 @@ jobs:
   # JAVA_TOOL_OPTIONS) with java.awt.Robot through Start, Host 1, Join 1 (a made-up invitation, pasted from the
   # clipboard) and Join 2, stopping before anything is installed. It photographs the window with its title bar; a run
   # that captured nothing, or failed a step, fails the job. The photographs are the artifact desktop-shots-<os>.
+  mod:
+    # The Moddy Friends mod (mod/, docs/FRIENDS_MOD_PLAN.md): compile against NeoForge, the pure rules' tests, the jar.
+    # No Gradle wrapper jar is kept in this repository: setup-gradle installs the version pinned in mod/gradle-version.txt.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: The pinned Gradle version
+        id: gv
+        run: echo "v=$(tr -d '[:space:]' < mod/gradle-version.txt)" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.gv.outputs.v }}
+      - name: Build, test, jar
+        run: gradle -p mod --no-daemon build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moddyfriends-mod-jar
+          path: mod/build/libs/*.jar
+          if-no-files-found: error
   desktop:
     strategy:
       fail-fast: false

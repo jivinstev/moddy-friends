@@ -26,7 +26,7 @@ class Host(helpers.Case):
 
     def check_installed(self, game, expect_moddy="1.0.9"):
         names = sorted(p.name for p in (game / "mods").glob("*.jar"))
-        want = ["essential-1.21.8.jar", "voicechat-1.21.8.jar"] + (
+        want = ["automodpack-1.21.8.jar", "e4all-1.21.8.jar", "voicechat-1.21.8.jar"] + (
             [f"moddingfromamod-{expect_moddy}+mc1.21.8.jar"] if expect_moddy else [])
         for n in want:
             self.assertIn(n, names)
@@ -46,7 +46,9 @@ class Host(helpers.Case):
         self.assertEqual(self.host(d), 0)
         self.check_installed(d)
         self.assertEqual((d / "mods" / "their-mod.jar").read_bytes(), helpers.jar("theirs"))
-        self.assertIn("Essential (its menu on the title screen), add each friend", self.out())
+        self.assertIn("Add each friend to your friends list by their Java name: friends add NAME", self.out())
+        self.assertIn("choose Open to LAN", self.out())
+        self.assertNotIn("Essential", self.out())
 
     def test_prism_instance_folder_or_its_game_folder(self):
         d = helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
@@ -81,11 +83,11 @@ class Host(helpers.Case):
 
     def test_an_older_copy_of_our_mod_is_moved_aside_others_untouched(self):
         d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
-        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        (d / "mods" / "e4all-old.jar").write_bytes(helpers.jar("e4all", "# old"))
         (d / "mods" / "other.jar").write_bytes(helpers.jar("other"))
         self.host(d)
-        self.assertFalse((d / "mods" / "Essential-old.jar").exists())
-        self.assertTrue((d / "mods-replaced" / "Essential-old.jar").is_file())
+        self.assertFalse((d / "mods" / "e4all-old.jar").exists())
+        self.assertTrue((d / "mods-replaced" / "e4all-old.jar").is_file())
         self.assertTrue((d / "mods" / "other.jar").is_file())
 
     def test_a_second_run_changes_nothing(self):
@@ -208,13 +210,13 @@ class Host(helpers.Case):
                                    bundle_dir=self.w.bundle_dir)
 
     def test_the_picker_marks_unsupported_instances_and_never_offers_them(self):
-        old = helpers.curseforge(self.cf, "Old Survival", "1.21.10", "21.10.64")      # found first
+        old = helpers.curseforge(self.cf, "Old Survival", "1.21.9", "21.9.16")      # found first
         helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
         helpers.modrinth_json(self.mr, "Newer", "26.3", "26.3.0.117")
         self.assertEqual(self.pick(["9", ""]), 0)                 # 9 is not a choice; Enter takes the default
         out = self.out()
-        self.assertIn(f"  - Old Survival  (CurseForge; Minecraft 1.21.10, NeoForge 21.10.64; {old}) -- not supported: "
-                      "no Essential build for NeoForge 1.21.10", out)
+        self.assertIn(f"  - Old Survival  (CurseForge; Minecraft 1.21.9, NeoForge 21.9.16; {old}) -- not supported: "
+                      "no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9", out)
         menu = [l for l in self.log if l.startswith("  1. ") or l.startswith("  2. ") or l.startswith("  3. ")]
         self.assertEqual(len(menu), 2)
         self.assertTrue(menu[0].startswith("  1. Friends") and menu[0].endswith("(default)"), menu)
@@ -226,19 +228,19 @@ class Host(helpers.Case):
         helpers.prism(self.pr, "Friends", "1.21.8", "21.8.57")
         self.assertEqual(self.run_cli(["host", "--name", "exampleplayer", "--yes", "--dry-run", "--minecraft-dir",
                                        str(self.mc)], roots=self.roots), 0)
-        self.assertIn("not supported: only an older Essential version (1.4.1.1)", self.out())
+        self.assertIn("not supported: no e4all build for NeoForge; no AutoModpack", self.out())
         self.assertIn("Plan: Friends (Prism)", self.out())
         roots = [("CurseForge", self.cf)]
         with self.assertRaises(core.Refuse) as c:
             self.run_cli(["host", "--name", "exampleplayer", "--yes", "--minecraft-dir", str(self.mc)], roots=roots)
         self.assertIn("no NeoForge instance of a supported Minecraft version", str(c.exception))
         self.assertIn("Old Survival", str(c.exception))
-        self.assertIn("not supported: only an older Essential version (1.4.1.1)", str(c.exception))
+        self.assertIn("not supported: no e4all build for NeoForge; no AutoModpack", str(c.exception))
 
     def test_instance_of_an_unsupported_version_gives_the_reason(self):
-        d = helpers.curseforge(self.cf, "Old Survival", "1.21.10", "21.10.64")
-        with self.assertRaisesRegex(core.Refuse, r"Old Survival is Minecraft 1\.21\.10, which is not supported: no "
-                                                 r"Essential build for NeoForge 1\.21\.10\. This installer supports "
+        d = helpers.curseforge(self.cf, "Old Survival", "1.21.9", "21.9.16")
+        with self.assertRaisesRegex(core.Refuse, r"Old Survival is Minecraft 1\.21\.9, which is not supported: no "
+                                                 r"AutoModpack 5\.0\.0-rc\.7 build for NeoForge 1\.21\.9\. This installer supports "
                                                  r"1\.21\.1, 1\.21\.8, 26\.3"):
             self.host(d)
         self.assertEqual(self.w.calls, [])                       # refused before any lookup or download
@@ -277,7 +279,7 @@ class Host(helpers.Case):
 
     def test_uninstall_without_a_record_of_replaced_jars_says_so(self):
         d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
-        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        (d / "mods" / "e4all-old.jar").write_bytes(helpers.jar("e4all", "# old"))
         self.host(d)
         st = json.loads(S.path(d).read_text(encoding="utf-8"))
         del st["replaced"]                                      # as an older installer wrote it
@@ -285,22 +287,22 @@ class Host(helpers.Case):
         self.log.clear()
         self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots)
         self.assertIn("holds no list of the jars it moved to mods-replaced/", self.out())
-        self.assertTrue((d / "mods-replaced" / "Essential-old.jar").is_file())
-        self.assertFalse((d / "mods" / "Essential-old.jar").exists())
+        self.assertTrue((d / "mods-replaced" / "e4all-old.jar").is_file())
+        self.assertFalse((d / "mods" / "e4all-old.jar").exists())
 
     def test_uninstall_leaves_a_replaced_jar_that_changed_or_whose_name_is_taken(self):
         d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")
-        (d / "mods" / "Essential-old.jar").write_bytes(helpers.jar("essential", "# old"))
+        (d / "mods" / "e4all-old.jar").write_bytes(helpers.jar("e4all", "# old"))
         (d / "mods" / "voicechat-old.jar").write_bytes(helpers.jar("voicechat", "# old"))
         self.host(d)
-        (d / "mods-replaced" / "Essential-old.jar").write_bytes(b"changed")
+        (d / "mods-replaced" / "e4all-old.jar").write_bytes(b"changed")
         (d / "mods" / "voicechat-old.jar").write_bytes(b"someone else's")
         self.log.clear()
         self.run_cli(["uninstall", "--instance", str(d), "--yes"], roots=self.roots)
-        self.assertIn("mods-replaced/Essential-old.jar has changed", self.out())
+        self.assertIn("mods-replaced/e4all-old.jar has changed", self.out())
         self.assertIn("mods/voicechat-old.jar already exists", self.out())
         self.assertEqual((d / "mods" / "voicechat-old.jar").read_bytes(), b"someone else's")
-        self.assertEqual((d / "mods-replaced" / "Essential-old.jar").read_bytes(), b"changed")
+        self.assertEqual((d / "mods-replaced" / "e4all-old.jar").read_bytes(), b"changed")
 
     def test_a_tampered_replaced_record_is_refused(self):
         d = helpers.curseforge(self.cf, "Pack", "1.21.8", "21.8.57")

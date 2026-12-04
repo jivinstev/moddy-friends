@@ -262,10 +262,10 @@ public class InviteTest extends T.Fixture {
     public void testUnsupportedVersionsGiveTheBundlesReason() {
         T.raises(Refuse.BadInvite.class, "Minecraft 1.21.4 is not supported: not in this bundle",
                 () -> Invite.checkAgainstBundle(inv("mc", "1.21.4", "neo", "21.4.161"), w.bundle));
-        T.raises(Refuse.BadInvite.class, "Minecraft 1.21.10 is not supported: no Essential build for NeoForge 1.21.10. "
+        T.raises(Refuse.BadInvite.class, "Minecraft 1.21.9 is not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9. "
                 + "Bundle 2026-12-02.1 covers 1.21.1, 1.21.8, 26.3",
-                () -> Invite.checkAgainstBundle(inv("mc", "1.21.10", "neo", "21.10.64"), w.bundle));
-        T.raises(Refuse.BadInvite.class, "1.21.3 is not supported: only an older Essential version (1.4.1.1).",
+                () -> Invite.checkAgainstBundle(inv("mc", "1.21.9", "neo", "21.9.16"), w.bundle));
+        T.raises(Refuse.BadInvite.class, "1.21.3 is not supported: no e4all build for NeoForge; no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.3.",
                 () -> Invite.checkAgainstBundle(inv("mc", "1.21.3", "neo", "21.3.95"), w.bundle));
         T.eq("Minecraft before 1.21.1 is not supported", Invite.whyUnsupported(w.bundle, "1.20.1"));
         T.contains(Invite.whyUnsupported(w.bundle, "27.1"), "not in this bundle");

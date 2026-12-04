@@ -46,8 +46,8 @@ import moddyfriends.HttpNet;
 import moddyfriends.Instances;
 import moddyfriends.Invite;
 import moddyfriends.JavaFinder;
+import moddyfriends.FriendList;
 import moddyfriends.Json;
-import moddyfriends.Modrinth;
 import moddyfriends.Net;
 import moddyfriends.Refuse;
 import moddyfriends.Skins;
@@ -58,13 +58,13 @@ import static moddyfriends.ui.Ui.*;
 /**
  * The windowed installer: one window, a CardLayout of the approved design's screens (Start; Host: choose your game,
  * name and mods, installing, invite friends; Join: paste the link, check it, setting up, all set, a broken link; Fix
- * my setup). Every decision is the core's (Core, Invite, Bundle), the same as the command line's; this class only asks
+ * my setup; Your friends). Every decision is the core's (Core, Invite, Bundle), the same as the command line's; this class only asks
  * and shows. Work runs off the event thread, with progress and Cancel.
  */
 public final class App {
     public static final String START = "start", HOST_PICK = "host-pick", HOST_NAME = "host-name", HOST_INSTALL = "host-install",
             HOST_DONE = "host-done", JOIN_PASTE = "join-paste", JOIN_CHECK = "join-check", JOIN_INSTALL = "join-install",
-            JOIN_DONE = "join-done", JOIN_BAD = "join-bad", FIX = "fix";
+            JOIN_DONE = "join-done", JOIN_BAD = "join-bad", FIX = "fix", FRIENDS = "friends";
     public static final List<String> HOST_STEPS = List.of("Choose your game", "Your name and mods", "Install", "Invite friends");
     public static final List<String> JOIN_STEPS = List.of("Paste the invitation", "Check it", "Set up");
     public static final int W = 760, H = 506;          // the design's 760x540, less its 34 px drawing of a title bar
@@ -92,6 +92,8 @@ public final class App {
     Work running;
     /** The Java line on Start; null: worked out from the Java running this. */
     public String javaLine;
+    /** The friends list this window shows and changes (F13); null: this computer user's ({@link FriendList#defaultPath()}). */
+    public Path friendsFile;
 
     public App(Net net, Core.Context ctx, Path mcdir) {
         this.net = net;
@@ -99,7 +101,7 @@ public final class App {
         this.mcdir = mcdir;
         cards.setBackground(WHITE);
         for (String s : List.of(START, HOST_PICK, HOST_NAME, HOST_INSTALL, HOST_DONE, JOIN_PASTE, JOIN_CHECK, JOIN_INSTALL,
-                JOIN_DONE, JOIN_BAD, FIX)) {
+                JOIN_DONE, JOIN_BAD, FIX, FRIENDS)) {
             JPanel p = new JPanel(new BorderLayout());
             p.setBackground(WHITE);
             screens.put(s, p);
@@ -153,6 +155,7 @@ public final class App {
             case JOIN_DONE: joinDone(p); break;
             case JOIN_BAD: joinBad(p); break;
             case FIX: fix(p); break;
+            case FRIENDS: friends(p); break;
             default: break;
         }
         showing = name;
@@ -236,12 +239,51 @@ public final class App {
                     if (pasted.isEmpty()) pasted = clipboardInvitation();
                     show(JOIN_PASTE);
                 }));
-        choices.add(new Card("Fix my setup", "Put back anything that went missing after a launcher update.", KeyEvent.VK_F, e -> show(FIX)));
+        choices.add(new Pair(10, new Card("Your friends", "Who can join the games you host.", KeyEvent.VK_Y, e -> {
+            friendsSaid = null;
+            show(FRIENDS);
+        }), new Card("Fix my setup", "Put back what a launcher update removed.", KeyEvent.VK_F, e -> show(FIX))));
         b.add(choices);
         b.gapAbove(choices, 18);
         b.push();
         b.add(new MarkLine(Mark.DONE, List.of(plain(javaLine != null ? javaLine : javaLine())), 12.5f, MUTED, false, 8));
         firstFocus.put(START, host);
+    }
+
+    /** Two components side by side, each half the width, as tall as the taller (two small cards on Start). */
+    static final class Pair extends JPanel implements Flow {
+        final int gap;
+
+        Pair(int gap, Component a, Component b) {
+            super(null);
+            this.gap = gap;
+            setOpaque(false);
+            add(a);
+            add(b);
+        }
+
+        int half(int width) {
+            return (width - gap) / 2;
+        }
+
+        @Override
+        public int heightFor(int width) {
+            int h = 0;
+            for (Component c : getComponents()) h = Math.max(h, Ui.heightOf(c, half(width)));
+            return h;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(400, heightFor(400));
+        }
+
+        @Override
+        public void doLayout() {
+            int w = half(getWidth()), h = getHeight();
+            getComponent(0).setBounds(0, 0, w, h);
+            getComponent(1).setBounds(getWidth() - w, 0, w, h);
+        }
     }
 
     /** "Running on Java 21 from your Minecraft Launcher. Nothing else to install." for the Java running this. */
@@ -369,7 +411,7 @@ public final class App {
         r.add(face);
         r.add(r.grow(nameStatus));
         nm.add(r);
-        nm.add(new Text("Friends add you by this name in Essential.", 12.5f, MUTED, false, 1.5f));
+        nm.add(new Text("Your invitation carries this name, so your friends know it is you.", 12.5f, MUTED, false, 1.5f));
         b.add(nm);
 
         Column also = new Column(10, new Insets(12, 0, 0, 0)) {
@@ -399,12 +441,11 @@ public final class App {
         worldsFollow();
         b.add(also);
         b.push();
-        Text always = new Text("Always added: Essential (friends, invites, the connection) and Simple Voice Chat.", 12.5f, MUTED, false, 1.5f);
+        Text always = new Text("Always added: e4all (Open to LAN for your friends), Simple Voice Chat, and AutoModpack (sends "
+                + "your friends your other mods).", 12.5f, MUTED, false, 1.5f);
         b.add(always);
         Row legal = new Row(0);
         legal.add(new Text("Read ", 12.5f, MUTED, false, 1.5f));
-        legal.add(new Link("Essential's terms", 12.5f, e -> browse("https://essential.gg/terms-of-use")));
-        legal.add(new Text(" and ", 12.5f, MUTED, false, 1.5f));
         legal.add(new Link("our privacy notice", 12.5f, e -> browse("https://www.moddythewishwatch.com/legal#privacy")));
         legal.add(new Text(".", 12.5f, MUTED, false, 1.5f));
         b.add(legal);
@@ -499,10 +540,13 @@ public final class App {
         }.execute();
     }
 
+    /** The live name check's words, by state. */
+    static final String[] NAME_WORDS = {"", "Checking…", "Found", "No Java account has this name",
+            "Mojang's name check could not be reached", "3 to 16 letters, digits or _"};
+
     void showNameState() {
         if (nameStatus == null) return;
-        String[] words = {"", "Checking…", "Found", "No Java account has this name", "Mojang's name check could not be reached",
-                "3 to 16 letters, digits or _"};
+        String[] words = NAME_WORDS;
         nameStatus.set(nameState == 2 ? Mark.DONE : nameState >= 3 ? Mark.WARN : Mark.NONE, words[nameState]);
         nameStatus.text.setColor(nameState == 2 ? OK : nameState >= 3 ? WARN : MUTED);
         nameStatus.getAccessibleContext().setAccessibleName("Name check: " + words[nameState]);
@@ -539,7 +583,7 @@ public final class App {
         progress = new Progress(cancel);
         progress.task("check", Mark.DONE, "Checked " + chosen.name + ": Minecraft " + chosen.mc + ", NeoForge " + chosen.neoforge);
         for (Core.Spec s : hostPlan.specs) progress.file(s.name, display(hostPlan.bundle, hostPlan.mc, s), shortName(s), s.size);
-        progress.task(Core.SHARE_TASK, Mark.TODO, "Look up your other mods on Modrinth");
+        progress.task("settings", Mark.TODO, "Set e4all's Online Mode and what AutoModpack sends");
         progress.task("link", Mark.TODO, "Make your invitation link");
         progress.into(b);
         b.add(body("Your worlds, settings and other mods are not touched. Only these files are added, and Fix my setup can put "
@@ -552,9 +596,8 @@ public final class App {
         else show(back);
     }
 
-    /** "Essential 1.5.2", "Simple Voice Chat 2.6.22", "Moddy the Wish Watch 1.0.9", "Moddy Worlds: the Isle". */
+    /** "e4all 2.5.5", "Simple Voice Chat 2.6.22", "Moddy the Wish Watch 1.0.9", "Moddy Worlds: the Isle". */
     static String display(Map<String, Object> b, String mc, Core.Spec s) {
-        if (s.title != null) return s.title;
         if (s.key == null) return s.name;
         if (s.key.equals("moddy")) {
             java.util.regex.Matcher m = Core.MODDY_JAR.matcher(s.name);
@@ -567,17 +610,21 @@ public final class App {
         Map<String, Object> mod = Json.map(Json.map(b.get("mods")).get(s.key));
         Map<String, Object> pin = Json.map(Json.map(Bundle.version(b, mc).get("mods")).get(s.key));
         String v = pin == null ? "" : String.valueOf(pin.get("version_number"));
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+(\\.[0-9]+)+)$").matcher(v);
-        if (m.find()) v = m.group(1);                       // "neoforge-1.21.8-2.6.22" -> "2.6.22"
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+(\\.[0-9]+)+(-rc\\.[0-9]+)?)(-neoforge)?$").matcher(v);
+        if (m.find()) v = m.group(1);                       // "neoforge-1.21.8-2.6.22" -> "2.6.22", "2.5.5-neoforge" -> "2.5.5"
         return (mod != null ? mod.get("name") : s.key) + (v.isEmpty() ? "" : " " + v);
     }
 
     static String shortName(Core.Spec s) {
-        if (s.title != null) return s.title;
         if (s.key == null) return s.name;
         if (s.key.equals("moddy")) return "Moddy";
         if (s.key.startsWith("worlds-")) return "Moddy Worlds";
-        return s.key.equals("essential") ? "Essential" : s.key.equals("voicechat") ? "Simple Voice Chat" : s.name;
+        switch (s.key) {
+            case "e4all": return "e4all";
+            case "voicechat": return "Simple Voice Chat";
+            case "automodpack": return "AutoModpack";
+            default: return s.name;
+        }
     }
 
     // ── Host 4: invite friends ────────────────────────────────────────────────────────────────────────────────────
@@ -586,9 +633,7 @@ public final class App {
         Btn done = new Btn("Done", true, KeyEvent.VK_D, e -> show(START));
         Column b = frame(p, rail(HOST_STEPS, 3, false), null, done);
         b.add(h1("You're ready to host"));
-        b.add(body(hostPlan.shared.shared.isEmpty() && hostPlan.shared.unshared.isEmpty() && hostPlan.shared.error == null
-                ? "Send this link to your friends. It shows them how to set up a game that matches yours."
-                : "Send this link to your friends: it sets up a game that matches yours.", 14f));
+        b.add(body("Send this link to your friends. It shows them how to set up a game that matches yours.", 14f));
         Row r = new Row(8);
         JTextField link = field(hostPlan.link(), 13f, true);
         link.setEditable(false);
@@ -610,57 +655,24 @@ public final class App {
         r.add(r.grow(link));
         r.add(copy);
         b.add(r);
-        sharedMods(b, hostPlan.shared, chosen.mc);
         Column then = new Column(10, new Insets(4, 0, 0, 0));
         then.add(label("Then"));
-        then.add(numbered(1, List.of(plain("Open your launcher and play " + chosen.name + "."))));
-        then.add(numbered(2, List.of(plain("In Essential (its menu on the title screen), add each friend by their Java name."))));
-        then.add(numbered(3, List.of(plain("Open a world, choose Host/Invite in Essential's menu, and invite them."))));
+        Row first = new Row(10);
+        first.add(first.grow(numbered(1, List.of(plain("Add each friend to "), bold("Your friends"), plain(" by their Java name.")))));
+        first.add(new Link("Open Your friends", 13f, e -> {
+            friendsSaid = null;
+            show(FRIENDS);
+        }));
+        then.add(first);
+        then.add(numbered(2, List.of(plain("Open your launcher, play " + chosen.name + ", open a world and choose "),
+                bold("Open to LAN"), plain("."))));
+        then.add(numbered(3, List.of(plain("Send your friends the address e4all puts in the chat. When a friend first joins, "
+                + "AutoModpack gives them the rest of your mods and settings."))));
         if (hostPlan.moddy == null && moddyVersion == null)
             then.add(body("Moddy is not in this invitation: " + Core.noModdyLine(chosen.mc), 12.5f));
         b.add(then);
         p.putClientProperty("copy", copy);
         firstFocus.put(HOST_DONE, copy);
-    }
-
-    /** Host 4's words about the host's other mods (F12): how many friends get, and the ones they add themselves. */
-    void sharedMods(Column b, moddyfriends.Modrinth.Snapshot sh, String mc) {
-        if (sh.error != null) {
-            b.add(markBox(Mark.WARN, WARN_TINT, null, new Text("Modrinth could not be reached, so your other mods are not in "
-                    + "this link (your friends get the friend-play mods only). Host again later to add them.", 13f, INK, false, 1.5f)));
-            return;
-        }
-        int n = sh.shared.size();
-        if (n > 0) b.add(new MarkLine(Mark.DONE, "Your friends get your " + n + " other mod" + (n != 1 ? "s" : "") + " too", 14f));
-        List<String> lines = new ArrayList<>();
-        String[][] groups = {{moddyfriends.Modrinth.NOT_FOUND, "aren't on Modrinth", "isn't on Modrinth"},
-                {moddyfriends.Modrinth.NOT_FOR, "aren't on Modrinth as NeoForge mods", "isn't on Modrinth as a NeoForge mod"},
-                {moddyfriends.Modrinth.TOO_MANY, "are past the " + Invite.MAX_MODS + " a link can carry",
-                        "is past the " + Invite.MAX_MODS + " a link can carry"}};
-        for (String[] g : groups) {
-            List<String> l = sh.labels(g[0]);
-            if (l.isEmpty()) continue;
-            int k = l.size();
-            lines.add((k != 1 ? "These " + k + " mods " + g[1] : "This mod " + g[2]) + ", so your friends need to add "
-                    + (k != 1 ? "them" : "it") + " themselves: " + names(l, 6) + ".");
-        }
-        if (sh.deps.size() == 1)
-            lines.add(sh.deps.get(0)[0] + " needs " + sh.deps.get(0)[1] + ", which isn't in your link.");
-        else if (!sh.deps.isEmpty()) {
-            List<String> l = new ArrayList<>();
-            for (String[] d : sh.deps) l.add(d[0] + " needs " + d[1]);
-            lines.add("Not in your link, but needed: " + names(l, 3) + ".");
-        }
-        if (lines.isEmpty()) return;
-        Column t = new Column(4, new Insets(0, 0, 0, 0));
-        for (String line : lines) t.add(new Text(line, 13f, INK, false, 1.45f));
-        b.add(markBox(Mark.WARN, WARN_TINT, null, t));
-    }
-
-    /** "A, B, C and 4 more". */
-    static String names(List<String> l, int most) {
-        if (l.size() <= most) return String.join(", ", l);
-        return String.join(", ", l.subList(0, most)) + " and " + (l.size() - most) + " more";
     }
 
     // ── Join 1: paste the link ────────────────────────────────────────────────────────────────────────────────────
@@ -701,7 +713,6 @@ public final class App {
         }
         Work w = new Work(null, () -> {
             joinPlan = Core.planJoin(pasted, mcdir, net, ctx);
-            showExtra = false;
             joinFace = Skins.face(net, joinPlan.inv.hostUuid);
         }, () -> show(JOIN_CHECK));
         w.onRefuse = m -> {
@@ -748,63 +759,26 @@ public final class App {
         b.add(who);
         Column items = new Column(7, new Insets(0, 0, 0, 0));
         for (Core.Spec s : joinPlan.specs) {
-            if (s.optional) continue;
             String d = display(joinPlan.bundle, inv.mc, s);
-            String what = "essential".equals(s.key) ? ": friends, invites and the connection"
-                    : "voicechat".equals(s.key) ? ": talk while you play" : "";
+            String what = "e4all".equals(s.key) ? ": joins " + inv.hostName + "'s game"
+                    : "voicechat".equals(s.key) ? ": talk while you play"
+                    : "automodpack".equals(s.key) ? ": brings " + inv.hostName + "'s other mods" : "";
             items.add(new MarkLine(Mark.DONE, d + what, 14f));
         }
         b.add(items);
-        if (!inv.mods.isEmpty()) extraMods(b, items);
         if (inv.moddy == null)
             b.add(body(Json.truthy(Json.mapOrEmpty(Bundle.version(joinPlan.bundle, inv.mc), "moddy").get("release"))
                     ? inv.hostName + " plays without Moddy, so this install has none." : Core.noModdyLine(inv.mc), 12.5f));
         Box note = new Box(TINT, null, new Insets(12, 14, 12, 14), 0);
         List<Run> runs = new ArrayList<>(List.of(plain("This makes a new profile, "), bold(joinPlan.target.name),
-                plain(", in your Minecraft Launcher. Your own worlds and mods stay as they are. ")));
+                plain(", in your Minecraft Launcher. " + inv.hostName + "'s other mods arrive only in it: your own games, "
+                        + "worlds and mods stay as they are. ")));
         runs.add(plain(joinPlan.prev != null ? "It is already set up: this checks it and puts back anything missing."
                 : "First time: about " + estimateMb() + " MB to download."));
         note.add(new Text(runs, 13.5f, INK, false, 1.5f));
         b.add(note);
         firstFocus.put(JOIN_CHECK, go);
     }
-
-    /** Join 2's line for the host's other mods (F12): a count, and a disclosure with their names and what was skipped. */
-    void extraMods(Column b, Column items) {
-        Invite.Invitation inv = joinPlan.inv;
-        Modrinth.Resolved x = joinPlan.extra;
-        int n = x.specs.size(), all = inv.mods.size();
-        Row r = new Row(10);
-        String what = n == all ? n + " other mod" + (n != 1 ? "s" : "") + " from " + inv.hostName + "'s game"
-                : n + " of " + inv.hostName + "'s " + all + " other mods";
-        MarkLine m = new MarkLine(x.skipped.isEmpty() && x.deps.isEmpty() ? Mark.DONE : Mark.WARN, what, 14f);
-        r.add(m);
-        List<String> lines = new ArrayList<>();
-        for (Core.Spec s : x.specs) lines.add(Modrinth.withNote(s.title, s.note));
-        lines.sort(Modrinth.BY_NAME);
-        for (String s : x.skipped) lines.add("Not added: " + s);
-        for (String s : x.deps) lines.add("Note: " + s);
-        JTextArea list = new JTextArea(String.join("\n", lines));
-        list.setEditable(false);
-        list.setLineWrap(true);
-        list.setWrapStyleWord(true);
-        list.setFont(font(13f, false));
-        list.setForeground(INK);
-        list.setBorder(new javax.swing.border.EmptyBorder(6, 8, 6, 8));
-        list.getAccessibleContext().setAccessibleName("The other mods");
-        javax.swing.JScrollPane box = scrolled(list, 3);
-        box.setVisible(showExtra);
-        Link toggle = new Link(showExtra ? "Hide the list" : "Show the list", 13f, null);
-        toggle.addActionListener(e -> {
-            showExtra = !showExtra;
-            show(JOIN_CHECK);
-        });
-        r.add(toggle);
-        items.add(r);
-        if (showExtra) b.add(box);
-    }
-
-    boolean showExtra;
 
     /** A first join's download, before anything is fetched: the mods' pinned sizes, plus what this .minecraft lacks. */
     long estimateMb() {
@@ -836,23 +810,12 @@ public final class App {
         progress.task("Minecraft's files", Mark.TODO, "Minecraft " + inv.mc);
         progress.task("The Launcher's Java", Mark.TODO, "The Minecraft Launcher's Java");
         progress.task("NeoForge's installer", Mark.TODO, "NeoForge " + inv.neo);
-        int extra = 0;
-        for (Core.Spec s : joinPlan.specs) {
-            if (s.optional) {
-                extra++;
-                progress.group(s.name, EXTRA, display(joinPlan.bundle, inv.mc, s));
-            } else progress.file(s.name, display(joinPlan.bundle, inv.mc, s), shortName(s), s.size);
-        }
-        if (extra > 0)
-            progress.task(EXTRA, Mark.TODO, extra + " other mod" + (extra != 1 ? "s" : "") + " from " + inv.hostName + "'s game");
+        for (Core.Spec s : joinPlan.specs) progress.file(s.name, display(joinPlan.bundle, inv.mc, s), shortName(s), s.size);
         progress.task("profile", Mark.TODO, "The profile \"" + joinPlan.target.name + "\"");
         progress.into(b);
         b.add(body("Close the Minecraft Launcher while this runs: it rewrites its profile list. Your own worlds and mods are not touched.", 13f));
         firstFocus.put(JOIN_INSTALL, cancel);
     }
-
-    /** The progress row of the host's other mods: one row, however many files. */
-    static final String EXTRA = "extra-mods";
 
     // ── Join 3: all set ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -864,8 +827,10 @@ public final class App {
         Column steps = new Column(10, new Insets(0, 0, 0, 0));
         steps.add(numbered(1, List.of(plain("Open the Minecraft Launcher, pick "), bold(joinPlan.target.name),
                 plain(" and press Play. Sign in if it asks."))));
-        steps.add(numbered(2, List.of(plain("In Essential (its menu on the title screen), accept " + hn + "'s friend request."))));
-        steps.add(numbered(3, List.of(plain("When " + hn + " invites you, join from Essential's invite."))));
+        steps.add(numbered(2, List.of(plain("Ask " + hn + " to add your Java name to their friends list, and for the address "
+                + "of their game."))));
+        steps.add(numbered(3, List.of(plain("Choose Multiplayer, then Direct Connection, and paste the address. The first time, "
+                + "AutoModpack fetches " + hn + "'s other mods and settings and restarts the game once."))));
         b.add(steps);
         b.push();
         b.add(body("Is the player's Microsoft account in a family group? A guardian needs to allow multiplayer once, in "
@@ -1038,6 +1003,276 @@ public final class App {
         w.execute();
     }
 
+    // ── Your friends ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** What Add or Remove last said: {"done" or "warn", the words}; null: nothing yet. */
+    String[] friendsSaid;
+    String friendText = "";
+    Map<String, Object> friendWho;
+    BufferedImage friendFace;
+    /** The typed name's state, as {@link #nameState}: 0 empty, 1 checking, 2 found, 3 no such account, 4 unreachable, 5 not a name. */
+    int friendState;
+    int friendSeq;
+    Timer friendLookup;
+    MarkLine friendStatus;
+    Face friendFaceBox;
+    Btn addBtn, removeBtn;
+    /** The chosen row's account id. */
+    String friendChosen;
+    /** Faces fetched so far (account id -> face), and each row's face, filled in when its face arrives. */
+    final Map<String, BufferedImage> faces = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<String, Face> faceBoxes = new LinkedHashMap<>();
+    final java.util.Set<String> facesAsked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    Path friendsPath() {
+        return friendsFile != null ? friendsFile : FriendList.defaultPath();
+    }
+
+    void friends(JPanel p) {
+        Btn back = new Btn("Back", false, KeyEvent.VK_B, e -> show(START));
+        removeBtn = new Btn("Remove", false, KeyEvent.VK_R, e -> removeFriend());
+        addBtn = new Btn("Add", true, KeyEvent.VK_A, e -> addFriend());
+        Column b = frame(p, null, null, back, removeBtn);
+        // Add, beside the name, is this screen's primary button and its default (Enter adds the name just typed)
+        p.putClientProperty("default", addBtn);
+        if (frame != null) SwingUtilities.invokeLater(() -> frame.getRootPane().setDefaultButton(addBtn));
+        b.add(h1("Your friends"));
+        b.add(body("Only the friends on this list can join the games you host. Add each one by their Minecraft Java name.", 14f));
+        Map<String, Object> doc = null;
+        String bad = null;
+        try {
+            doc = FriendList.read(friendsPath());
+        } catch (Refuse r) {
+            bad = r.getMessage();
+        }
+        Column nm = new Column(6, new Insets(0, 0, 0, 0));
+        nm.add(label("A friend's Minecraft Java name"));
+        JTextField field = field(friendText, 16f, false);
+        field.getAccessibleContext().setAccessibleName("A friend's Minecraft Java name");
+        friendFaceBox = new Face(38);
+        friendStatus = new MarkLine(Mark.NONE, List.of(plain("")), 13f, MUTED, false, 6);
+        Row r = new Row(12);
+        r.add(field);
+        r.add(friendFaceBox);
+        r.add(r.grow(friendStatus));
+        r.add(addBtn);
+        nm.add(r);
+        b.add(nm);
+        if (friendsSaid != null)
+            b.add(new MarkLine("done".equals(friendsSaid[0]) ? Mark.DONE : Mark.WARN, List.of(plain(friendsSaid[1])), 13.5f,
+                    "done".equals(friendsSaid[0]) ? OK : WARN, false, 8));
+        faceBoxes.clear();
+        List<Map<String, Object>> fl = doc == null ? List.of() : FriendList.ordered(doc);
+        if (bad != null) {
+            Column t = new Column(4, new Insets(0, 0, 0, 0));
+            t.add(new Text("Your friends list can't be read", 14.5f, WARN, true, 1.4f));
+            t.add(new Text(bad, 13f, INK, false, 1.5f));
+            b.add(markBox(Mark.WARN, WARN_TINT, null, t));
+            field.setEnabled(false);
+        } else if (fl.isEmpty()) {
+            Box none = new Box(TINT, null, new Insets(12, 14, 12, 14), 0);
+            none.add(new Text("No friends yet. Type a friend's Java name above and press Add: they can then join any game you "
+                    + "host.", 13.5f, INK, false, 1.5f));
+            b.add(none);
+        } else {
+            b.add(label(fl.size() == 1 ? "1 friend" : fl.size() + " friends"));
+            ScrollColumn list = new ScrollColumn(8);
+            ButtonGroup g = new ButtonGroup();
+            List<RadioRow> rows = new ArrayList<>();
+            if (friendChosen != null && fl.stream().noneMatch(f -> friendChosen.equals(f.get("uuid")))) friendChosen = null;
+            for (Map<String, Object> f : fl) {
+                String u = (String) f.get("uuid"), added = String.valueOf(f.get("added"));
+                RadioRow row = new RadioRow((String) f.get("name"), "On your list since " + (added.length() >= 10 ? added.substring(0, 10)
+                        : added), null, null, MUTED);
+                faceBoxes.put(u, row.face(faces.get(u)));
+                row.setSelected(u.equals(friendChosen));
+                row.addActionListener(e -> {
+                    friendChosen = u;
+                    removeBtn.setEnabled(true);
+                    list.repaint();
+                });
+                g.add(row);
+                rows.add(row);
+                list.add(row);
+            }
+            arrowKeys(g, rows);
+            javax.swing.JScrollPane sp = new javax.swing.JScrollPane(list, javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                    javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            sp.setBorder(null);
+            sp.setOpaque(false);
+            sp.getViewport().setOpaque(false);
+            sp.getVerticalScrollBar().setUnitIncrement(20);
+            int rowH = rows.get(0).heightFor(600);
+            sp.setPreferredSize(new Dimension(600, Math.min(rows.size(), 3) * (rowH + 8) - 6));
+            b.add(sp);
+            b.gapAbove(sp, 6);
+            fetchFaces(fl);
+        }
+        removeBtn.setEnabled(friendChosen != null);
+        field.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {
+                friendChanged(field.getText());
+            }
+
+            public void removeUpdate(DocumentEvent e) {
+                friendChanged(field.getText());
+            }
+
+            public void changedUpdate(DocumentEvent e) {
+                friendChanged(field.getText());
+            }
+        });
+        showFriendState();
+        firstFocus.put(FRIENDS, field);
+    }
+
+    /** A column that scrolls: as wide as its viewport, as tall as its rows. */
+    static final class ScrollColumn extends Column implements javax.swing.Scrollable {
+        ScrollColumn(int gap) {
+            super(gap, new Insets(1, 1, 1, 1));
+        }
+
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        public int getScrollableUnitIncrement(java.awt.Rectangle r, int orientation, int direction) {
+            return 20;
+        }
+
+        public int getScrollableBlockIncrement(java.awt.Rectangle r, int orientation, int direction) {
+            return Math.max(20, r.height - 20);
+        }
+
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
+
+    /** Each friend's face, off the event thread, once per window. */
+    void fetchFaces(List<Map<String, Object>> fl) {
+        List<String> want = new ArrayList<>();
+        for (Map<String, Object> f : fl) if (facesAsked.add((String) f.get("uuid"))) want.add((String) f.get("uuid"));
+        if (want.isEmpty()) return;
+        new SwingWorker<Void, String>() {
+            @Override
+            protected Void doInBackground() {
+                for (String u : want) {
+                    BufferedImage i = Skins.face(net, u);
+                    if (i != null) {
+                        faces.put(u, i);
+                        publish(u);
+                    }
+                }
+                return null;
+            }
+
+            @Override
+            protected void process(List<String> got) {
+                for (String u : got) {
+                    Face f = faceBoxes.get(u);
+                    if (f != null) f.set(faces.get(u));
+                }
+            }
+        }.execute();
+    }
+
+    void friendChanged(String text) {
+        friendText = text.strip();
+        friendWho = null;
+        friendFace = null;
+        int seq = ++friendSeq;
+        if (friendText.isEmpty()) friendState = 0;
+        else if (!Invite.NAME_RE.matcher(friendText).matches()) friendState = 5;
+        else {
+            friendState = 1;
+            if (friendLookup != null) friendLookup.stop();
+            friendLookup = new Timer(450, e -> friendLookUp(friendText, seq));
+            friendLookup.setRepeats(false);
+            friendLookup.start();
+        }
+        showFriendState();
+    }
+
+    void friendLookUp(String name, int seq) {
+        new SwingWorker<Object[], Void>() {
+            @Override
+            protected Object[] doInBackground() {
+                try {
+                    Map<String, Object> w = Core.javaAccount(net, name, "their");
+                    return new Object[]{w, Skins.face(net, (String) w.get("uuid"))};
+                } catch (Refuse r) {
+                    return new Object[]{r};
+                }
+            }
+
+            @Override
+            protected void done() {
+                if (seq != friendSeq) return;
+                try {
+                    Object[] r = get();
+                    if (r[0] instanceof Refuse) friendState = ((Refuse) r[0]).getMessage().contains("could not be reached") ? 4 : 3;
+                    else {
+                        friendWho = Json.map(r[0]);
+                        friendFace = (BufferedImage) r[1];
+                        friendState = 2;
+                    }
+                } catch (Exception e) {
+                    friendState = 4;
+                }
+                showFriendState();
+            }
+        }.execute();
+    }
+
+    void showFriendState() {
+        if (friendStatus == null) return;
+        friendStatus.set(friendState == 2 ? Mark.DONE : friendState >= 3 ? Mark.WARN : Mark.NONE, NAME_WORDS[friendState]);
+        friendStatus.text.setColor(friendState == 2 ? OK : friendState >= 3 ? WARN : MUTED);
+        friendStatus.getAccessibleContext().setAccessibleName("Name check: " + NAME_WORDS[friendState]);
+        friendFaceBox.set(friendFace);
+        addBtn.setEnabled(friendState == 2);
+        friendStatus.revalidate();
+        Container2.repaintUp(friendStatus);
+    }
+
+    void addFriend() {
+        if (friendState != 2 || friendWho == null) return;
+        String n = (String) friendWho.get("name"), u = (String) friendWho.get("uuid");
+        try {
+            friendsSaid = new String[]{"done", Core.addedLine(FriendList.add(friendsPath(), u, n, null), n)};
+            if (friendFace != null) {
+                faces.put(u, friendFace);
+                facesAsked.add(u);
+            }
+            friendText = "";
+            friendWho = null;
+            friendFace = null;
+            friendState = 0;
+            friendChosen = u;
+        } catch (Refuse r) {
+            friendsSaid = new String[]{"warn", r.getMessage()};
+        }
+        show(FRIENDS);
+    }
+
+    void removeFriend() {
+        if (friendChosen == null) return;
+        try {
+            Map<String, Object> e = FriendList.remove(friendsPath(), friendChosen);
+            friendsSaid = e == null ? new String[]{"warn", "That friend is no longer on your list."}
+                    : new String[]{"done", Core.removedLine(e)};
+        } catch (Refuse r) {
+            friendsSaid = new String[]{"warn", r.getMessage()};
+        }
+        friendChosen = null;
+        show(FRIENDS);
+    }
+
     // ── progress and work ─────────────────────────────────────────────────────────────────────────────────────────
 
     /** The installing screens' bar, its line, and the task list, fed from the core's Feedback on the event thread. */
@@ -1047,9 +1282,6 @@ public final class App {
         final Map<String, MarkLine> tasks = new LinkedHashMap<>();
         final Map<String, String[]> files = new LinkedHashMap<>();        // name -> {display, short}
         final Map<String, Long> sizes = new LinkedHashMap<>(), got = new LinkedHashMap<>();
-        /** Files shown as one row (the host's other mods): file name -> the row's key. */
-        final Map<String, String> grouped = new LinkedHashMap<>(), groupTitles = new LinkedHashMap<>();
-        int groupSkipped;
         final Btn cancel;
         Column error;
         Column host;
@@ -1066,11 +1298,6 @@ public final class App {
             files.put(name, new String[]{display, shortName});
             sizes.put(name, size == null ? 0 : size);
             task(name, Mark.TODO, display);
-        }
-
-        void group(String name, String key, String title) {
-            grouped.put(name, key);
-            groupTitles.put(name, title);
         }
 
         void into(Column b) {
@@ -1107,11 +1334,7 @@ public final class App {
 
         /** What a running job says, applied on the event thread. */
         public void progress(String label, long done, long total) {
-            if (grouped.containsKey(label)) {
-                reach(grouped.get(label));
-                bar.set(0, true);
-                line.set("Downloading " + groupTitles.get(label));
-            } else if (files.containsKey(label)) {
+            if (files.containsKey(label)) {
                 reach(label);
                 got.put(label, done);
                 long all = 0, have = 0;
@@ -1128,27 +1351,7 @@ public final class App {
             }
         }
 
-        /** One of the host's other mods could not be had: the install goes on without it. */
-        public void fileSkipped(String name) {
-            if (grouped.containsKey(name)) {
-                groupSkipped++;
-                MarkLine g = tasks.get(grouped.get(name));
-                if (g != null) g.set(Mark.WARN, g.text.plainText().replaceFirst(" \\(.*\\)$", "") + " (" + groupSkipped
-                        + " could not be downloaded and checked)");
-                return;
-            }
-            MarkLine m = tasks.get(name);
-            if (m == null) return;
-            String[] f = files.get(name);
-            m.set(Mark.WARN, (f != null ? f[0] : name) + " skipped: it could not be downloaded and checked");
-            sizes.put(name, 0L);
-        }
-
         public void fileDone(String name) {
-            if (grouped.containsKey(name)) {
-                reach(grouped.get(name));
-                return;
-            }
             done(name);
             got.put(name, sizes.getOrDefault(name, 0L));
             progress(name, sizes.getOrDefault(name, 0L), sizes.getOrDefault(name, 0L));
@@ -1187,10 +1390,6 @@ public final class App {
 
                 public void fileDone(String name) {
                     SwingUtilities.invokeLater(() -> Progress.this.fileDone(name));
-                }
-
-                public void fileSkipped(String name, String why) {
-                    SwingUtilities.invokeLater(() -> Progress.this.fileSkipped(name));
                 }
 
                 public void checkCancel() {

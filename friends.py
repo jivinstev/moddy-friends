@@ -7,15 +7,19 @@
     friends.py repair [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
     friends.py uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
     friends.py invite --decode <code or link>
+    friends.py friends list | add NAME | remove NAME
 
-host       adds the pinned multiplayer mods (Essential, Simple Voice Chat) and Moddy to one of your NeoForge instances
-           and prints an invitation link for your friends.
+host       adds the pinned multiplayer mods (e4all, Simple Voice Chat, AutoModpack) and Moddy to one of your NeoForge
+           instances, sets e4all's Online Mode on and what AutoModpack sends, and prints an invitation link.
 join       makes a new, separate Minecraft Launcher profile "Play with <host>" with the host's Minecraft, NeoForge and
-           mods. Running it again with the same code repairs that install.
+           the mods that connect it (AutoModpack brings the host's other mods when you join). Running it again with
+           the same code repairs that install.
 repair     puts back any file this installer installed that is missing or changed.
 uninstall  moves the files this installer installed to mods-removed-moddy-friends/ and puts back any jar it had moved
            to mods-replaced/ (worlds and other mods stay).
 invite     prints what an invitation says.
+friends    your friends list (only friends on it can join the games you host): list it, add a friend by their Java
+           name (checked with Mojang), remove one by name or account id.
 
 host --dry-run prints the invitation link it would produce, labelled as a dry run.
 Exit 0 = done (or, with --dry-run, planned); 1 = refused or failed, with the reason; 2 = usage.
@@ -56,6 +60,10 @@ def make_parser():
         common(sub.add_parser(name, help=text))
     i = sub.add_parser("invite", help="print what an invitation says")
     i.add_argument("--decode", required=True, metavar="CODE")
+    f = sub.add_parser("friends", help="your friends list: list, add NAME, remove NAME")
+    f.add_argument("action", choices=("list", "add", "remove"))
+    f.add_argument("who", nargs="?", metavar="NAME", help="a Java name (remove also takes an account id)")
+    f.add_argument("--friends-file", help=argparse.SUPPRESS)     # the tests' file (default: this computer user's)
     return ap
 
 
@@ -65,6 +73,8 @@ def run(a, net=None, ask=None, log=print, **kw):
     if a.cmd == "invite":
         log(json.dumps(invite.decode(a.decode), indent=2))
         return 0
+    if a.cmd == "friends":
+        return core.friends_cmd(a, net, log, a.friends_file)
     fn = {"host": core.host, "join": core.join, "repair": core.repair, "uninstall": core.uninstall}[a.cmd]
     takes = {"host": ("roots", "bundle_dir"), "join": ("game", "plat", "bundle_dir"), "repair": ("roots",),
              "uninstall": ("roots",)}[a.cmd]     # test seams: fake launcher folders, bundles, NeoForge step

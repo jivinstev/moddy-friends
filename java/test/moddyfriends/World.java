@@ -24,8 +24,6 @@ public final class World implements Net {
     public final List<String> calls = Collections.synchronizedList(new ArrayList<>());
     public final Map<String, Map<String, Object>> accounts = new LinkedHashMap<>();
     public boolean mojangDown;
-    public final Map<String, Map<String, Object>> mrVersions = new LinkedHashMap<>(), mrProjects = new LinkedHashMap<>();
-    public boolean modrinthDown;
     public final List<Object> releases = new ArrayList<>();
     public final Map<String, Object> bundle;
     public final Path bundleDir;
@@ -57,13 +55,13 @@ public final class World implements Net {
         for (Object[] r : rows) {
             String mc = (String) r[0];
             Map<String, Object> vm = new LinkedHashMap<>();
-            String[][] mods = {{"essential", "essential"}, {"voicechat", "voicechat"}};
+            String[][] mods = {{"e4all", "e4all"}, {"voicechat", "voicechat"}, {"automodpack", "automodpack"}};
             for (int i = 0; i < mods.length; i++) {
                 String name = mods[i][0] + "-" + mc + ".jar";
                 byte[] data = jar(mods[i][1], "# " + mc);
                 String url = mrUrl(i, name);
                 blobs.put(url, data);
-                vm.put(mods[i][0], Json.obj("channel", "release", "version_id", ("V" + i).repeat(4), "version_number", "1.0",
+                vm.put(mods[i][0], Json.obj("channel", mods[i][0].equals("automodpack") ? "beta" : "release", "version_id", ("V" + i).repeat(4), "version_number", "1.0",
                         "filename", name, "size", (long) data.length, "sha512", Files2.hash(data, "sha512"), "url", url));
             }
             Object md = null;
@@ -77,13 +75,14 @@ public final class World implements Net {
                         "arena", Json.obj("release", null, "prerelease", null, "unknown", null));
             versions.put(mc, Json.obj("neoforge", r[1], "neoforge_from", "test", "mods", vm, "moddy", md, "worlds", wd));
         }
-        Map<String, Object> mods = Json.obj("essential", Json.obj("name", "Essential", "modrinth", "essential"),
+        Map<String, Object> mods = Json.obj("e4all", Json.obj("name", "e4all", "modrinth", "e4all"),
                 "voicechat", Json.obj("name", "Simple Voice Chat", "modrinth", "simple-voice-chat"),
-                "automodpack", Json.obj("name", "AutoModpack", "modrinth", "automodpack", "enabled", false, "why", "F3"));
+                "automodpack", Json.obj("name", "AutoModpack", "modrinth", "automodpack", "version", "5.0.0-rc.7", "why", "F17"),
+                "moddyfriends", Json.obj("name", "Moddy Friends", "github", Bundle.FRIENDS_REPO, "enabled", false, "why", "F16"));
         bundle = Json.obj("schema", 1L, "id", "2026-12-02.1", "repositories",
                 Json.obj("moddy", Bundle.TRUSTED_REPOS.get(0), "worlds", Bundle.TRUSTED_REPOS.get(1)), "mods", mods,
-                "versions", versions, "unsupported", Json.obj("1.21.10", "no Essential build for NeoForge",
-                        "1.21.3", "only an older Essential version (1.4.1.1)"));
+                "versions", versions, "unsupported", Json.obj("1.21.9", "no AutoModpack 5.0.0-rc.7 build for NeoForge",
+                        "1.21.3", "no e4all build for NeoForge; no AutoModpack 5.0.0-rc.7 build for NeoForge"));
         Bundle.validate(bundle);
         bundleDir = tmp.resolve("bundles");
         Files.createDirectories(bundleDir);
@@ -115,54 +114,6 @@ public final class World implements Net {
         if (b == null) throw new IOException("no fixture for " + url);
         if (b.length > max) throw new IOException(url + " is more than " + max + " bytes");
         return b;
-    }
-
-    /** A mod on the fake Modrinth (tests/helpers.py's add_mod): project PRJ&lt;n&gt;, version VER&lt;n&gt;. -> the jar's bytes. */
-    public byte[] addMod(int n, String modid, String mc, String title, String clientSide, List<String> loaders, String display,
-                         List<Object> deps, String filename) {
-        String pid = String.format("PRJ%05d", n), vid = String.format("VER%05d", n);
-        byte[] data = jar(modid, display != null ? "displayName=\"" + display + "\"\n" : "");
-        String name = filename != null ? filename : modid + "-" + n + ".jar";
-        String url = "https://cdn.modrinth.com/data/" + pid + "/versions/" + vid + "/"
-                + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
-        blobs.put(url, data);
-        mrProjects.put(pid, Json.obj("id", pid, "title", title != null ? title : Character.toUpperCase(modid.charAt(0)) + modid.substring(1),
-                "client_side", clientSide));
-        mrVersions.put(vid, Json.obj("id", vid, "project_id", pid, "name", modid + " 1.0", "loaders", new ArrayList<Object>(loaders),
-                "game_versions", new ArrayList<Object>(List.of(mc)), "dependencies", new ArrayList<Object>(deps),
-                "files", new ArrayList<Object>(List.of(Json.obj("url", url, "filename", name, "primary", true, "size", (long) data.length,
-                        "hashes", Json.obj("sha512", Files2.hash(data, "sha512"), "sha1", Files2.hash(data, "sha1")))))));
-        return data;
-    }
-
-    public byte[] addMod(int n, String modid) {
-        return addMod(n, modid, "1.21.8", null, "required", List.of("neoforge"), null, List.of(), null);
-    }
-
-    @Override
-    public Object modrinth(String path, Object body) throws IOException {
-        calls.add("modrinth:" + path.split("\\?")[0]);
-        if (modrinthDown) throw new IOException("api.modrinth.com unreachable");
-        if (path.equals("version_files")) {
-            Map<String, Object> b = Json.map(body);
-            T.eq("sha512", b.get("algorithm"));
-            List<Object> want = Json.list(b.get("hashes"));
-            Map<String, Object> out = new LinkedHashMap<>();
-            for (Map<String, Object> v : mrVersions.values())
-                for (Object f : Json.list(v.get("files"))) {
-                    Object h = Json.map(Json.map(f).get("hashes")).get("sha512");
-                    if (want.contains(h)) out.put((String) h, Json.copy(v));
-                }
-            return out;
-        }
-        int k = path.indexOf("?ids=");
-        String base = path.substring(0, k);
-        List<Object> ids = Json.list(Json.parse(java.net.URLDecoder.decode(path.substring(k + 5), StandardCharsets.UTF_8)));
-        Map<String, Map<String, Object>> src = base.equals("versions") ? mrVersions : mrProjects;
-        T.check(base.equals("versions") || base.equals("projects"), "a known Modrinth path: " + path);
-        List<Object> out = new ArrayList<>();
-        for (Object i : ids) if (src.containsKey(i)) out.add(Json.copy(src.get(i)));
-        return out;
     }
 
     @Override
