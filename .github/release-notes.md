@@ -1,7 +1,8 @@
 **Moddy: Play with Friends @TAG@** (pre-release: not yet promoted for players)
 
-Play modded Minecraft Java Edition (NeoForge) with friends: the host shares an invitation link, and each friend gets a
-matching, separate game with the same mods and voice chat. Nothing runs in the background, and it never starts the game.
+Moddy for Minecraft Java Edition (NeoForge), three ways: let friends join your game (the host shares an invitation
+link, and each friend gets a matching, separate game with the same mods and voice chat), join a friend's game, or just
+install Moddy to play by yourself. Nothing runs in the background, and it never starts the game.
 
 ## Install: paste one line
 
@@ -28,8 +29,9 @@ no shortcut, no app, nothing that keeps running. Paste it again to open the wind
 If it says there is no Java yet: open the Minecraft Launcher and play Minecraft once (it installs the Java), then paste
 the line again.
 
-Add a command to skip the window: `... | sh -s -- join <code>` on macOS and Linux, `... join <code>` on Windows (or
-`host`, `repair`, `uninstall`, `friends list`). A command needs the same Java: with none, the line says to play Minecraft
+Add `join <code>` to open the window straight at a friend's invitation: `... | sh -s -- join <code>` on macOS and
+Linux, `... join <code>` on Windows. Any other command runs in the terminal instead of the window (`solo`, `host`,
+`repair`, `uninstall`, `friends list`, or `join <code> --yes`). A command needs the same Java: with none, the line says to play Minecraft
 once first.
 
 ## Or download and double-click
@@ -57,7 +59,7 @@ Check a download against `SHA256SUMS` if you want to be sure it is this release'
 - `install.sh`, `install.ps1`: the paste line's scripts, with this release's tag and the sha256 of `moddy-friends.jar`
   written in.
 - `moddy-friends.jar`: the installer itself; `java -jar moddy-friends.jar` opens the window, and with a command it runs
-  that command (`host`, `join`, `repair`, `uninstall`, `friends`, `invite --decode`, `java`).
+  that command (`host`, `join`, `solo`, `repair`, `uninstall`, `friends`, `invite --decode`, `java`).
 - `Moddy-Friends-Windows.zip`: `moddy-friends.jar` and `Moddy Friends.cmd`, which finds a Java and opens the window.
 - `Moddy-Friends-macOS.zip`: `moddy-friends.jar`, `Moddy Friends.command` and the `moddy-friends.sh` it runs (both
   executable).
