@@ -1,0 +1,15 @@
+# 26.3: from<TAB>to (plain type, member:, re:) -- see prepare-sources.py
+# ---- Moddy Friends, own rows for 26.3 (not in the shared 26.3 table). authlib 10: the yggdrasil package is gone; ProfileResult
+# and ProfileNotFoundException are in services, and the profile repository is the game`s own, Minecraft.services().profileRepository()
+# (YggdrasilAuthenticationService is gone). The Open to LAN settings are WorldOptionsScreen (same package), where guests' commands
+# are their own button, "options.worldOptions.guest.command_access" ("selectWorld.allowCommands" there is the WORLD's own).
+# Both the 1.21.1 and the 26.2 name of the screen are rewritten, so the result does not depend on which table runs first.
+com.mojang.authlib.yggdrasil.ProfileNotFoundException	com.mojang.authlib.services.ProfileNotFoundException
+com.mojang.authlib.yggdrasil.ProfileResult	com.mojang.authlib.services.ProfileResult
+re:new YggdrasilAuthenticationService\(mc\.getProxy\(\)\)\.createProfileRepository\(\)	mc.services().profileRepository()
+re:import com\.mojang\.authlib\.yggdrasil\.YggdrasilAuthenticationService;\n	
+net.minecraft.client.gui.screens.MultiplayerOptionsScreen	net.minecraft.client.gui.screens.WorldOptionsScreen
+net.minecraft.client.gui.screens.ShareToLanScreen	net.minecraft.client.gui.screens.WorldOptionsScreen
+MultiplayerOptionsScreen	WorldOptionsScreen
+ShareToLanScreen	WorldOptionsScreen
+re:"selectWorld\.allowCommands"	"options.worldOptions.guest.command_access"

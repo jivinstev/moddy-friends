@@ -3,9 +3,8 @@ package moddyfriends.mod.client;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.GameProfileRepository;
 import com.mojang.authlib.ProfileLookupCallback;
-import com.mojang.authlib.yggdrasil.ProfileNotFoundException;
-import com.mojang.authlib.yggdrasil.ProfileResult;
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
+import com.mojang.authlib.services.ProfileNotFoundException;
+import com.mojang.authlib.services.ProfileResult;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -78,7 +77,7 @@ final class Profiles {
         Util.nonCriticalIoPool().execute(() -> {
             Lookup[] got = {new Lookup(Found.UNREACHABLE, name, null)};
             try {
-                if (repo == null) repo = new YggdrasilAuthenticationService(mc.getProxy()).createProfileRepository();
+                if (repo == null) repo = mc.services().profileRepository();
                 repo.findProfilesByNames(new String[]{name}, new ProfileLookupCallback() {
                     @Override
                     public void onProfileLookupSucceeded(String mv$name, UUID mv$id) { GameProfile p = new GameProfile(mv$id, mv$name);

@@ -16,7 +16,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.MultiplayerOptionsScreen;
+import net.minecraft.client.gui.screens.WorldOptionsScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -51,7 +51,7 @@ public final class ClientEvents {
         Screen s = e.getScreen();
         hideOnlineMode(s);
         Minecraft mc = Minecraft.getInstance();
-        if (s instanceof MultiplayerOptionsScreen) lockAllowCommands(s);
+        if (s instanceof WorldOptionsScreen) lockAllowCommands(s);
         if (s instanceof PauseScreen p && p.showsPauseMenu()) {
             e.addListener(Button.builder(Component.literal("Friends"), b -> mc.gui.setScreen(new FriendsScreen(s)))
                     .bounds(6, 6, 90, 20).build());
@@ -90,7 +90,7 @@ public final class ClientEvents {
     @SuppressWarnings({"unchecked", "rawtypes"})
     static void lockAllowCommands(Screen s) {
         for (GuiEventListener l : s.children()) {
-            if (l instanceof CycleButton c && mentions(c.getMessage(), "selectWorld.allowCommands")) {
+            if (l instanceof CycleButton c && mentions(c.getMessage(), "options.worldOptions.guest.command_access")) {
                 try {
                     c.setValue(Boolean.FALSE);
                 } catch (RuntimeException ignored) {
