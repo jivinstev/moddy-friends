@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/** The JSON reader and writer: strict reading, and Python's exact bytes when writing. */
+/** The JSON reader and writer: strict reading, and the exact bytes Python's json.dumps writes (tools/pin-bundle.py writes the bundles). */
 public class JsonTest {
     public void testValues() {
         Map<String, Object> m = Json.map(Json.parse(" {\"a\": [1, -2, 3.5, 1e2, true, false, null, \"x\\u00e9\\n\"], \"b\": {}} "));
@@ -74,25 +74,6 @@ public class JsonTest {
             }
         }
         T.check(n >= 2, "bundles found");
-    }
-
-    /** Python reads what this writes as the same value, and writes it back as the same bytes (random documents). */
-    public void testPythonAgreesOnRandomDocuments() throws Exception {
-        T.python();
-        Random rnd = new Random(7);
-        List<Object> docs = new ArrayList<>();
-        for (int k = 0; k < 300; k++) docs.add(random(rnd, 0));
-        StringBuilder in = new StringBuilder();
-        for (Object d : docs) in.append(Json.compact(d).replace("\n", "\\n")).append('\n');
-        Object[] r = T.py(in.toString(), "-c", "import sys, json\nfor line in sys.stdin.read().splitlines():\n"
-                + "    v = json.loads(line)\n    print(json.dumps(json.dumps(v, indent=2, sort_keys=True)))\n"
-                + "    print(json.dumps(json.dumps(v, separators=(',', ':'), ensure_ascii=False)))\n");
-        T.eq(0, r[0], (String) r[1]);
-        String[] lines = ((String) r[1]).split("\n");
-        for (int k = 0; k < docs.size(); k++) {
-            T.eq(Json.parse(lines[2 * k]), Json.pretty(docs.get(k)), "pretty #" + k);
-            T.eq(Json.parse(lines[2 * k + 1]), Json.compact(docs.get(k)), "compact #" + k);
-        }
     }
 
     static Object random(Random r, int depth) {

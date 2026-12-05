@@ -2,15 +2,12 @@
 """Build the files a release of this installer publishes (adapted from mc-mod-version-upgrade's player-install
 `--bundle`, MIT; THIRD_PARTY.md).
 
-    python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> [--jar java/build/moddy-friends.jar]
+    python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> --jar java/build/moddy-friends.jar
 
 Writes into DIR:
-  * moddy-friends.zip: friends.py, moddy_friends/, vendor/mmvu/, bundles/, LICENSE and THIRD_PARTY.md, byte-identical
-    for the same sources (sorted entries, fixed timestamps);
-  * install.sh and install.ps1 (the paste line) with the tag, the zip's sha256, the jar's sha256 (empty without
-    --jar: such a bootstrap never runs a jar) and the portable-Python pins (bootstrap/portable-python.txt) written in;
+  * install.sh and install.ps1 (the paste line) with the tag and the jar's sha256 written in;
   * bundle-<id>.json for every bundle in bundles/ (what `join` fetches when its own copy has no such bundle);
-  * with --jar, the windowed installer: moddy-friends.jar, and the same jar with its launch script for each system,
+  * the installer: moddy-friends.jar, and the same jar with its launch script for each system,
     Moddy-Friends-Windows.zip (`Moddy Friends.cmd`), Moddy-Friends-macOS.zip (`Moddy Friends.command` and the
     `moddy-friends.sh` it runs, both executable) and Moddy-Friends-Linux.tar.gz (`moddy-friends.sh`, executable), each
     in a folder "Moddy Friends", byte-identical for the same inputs (sorted entries, fixed times and owners);
@@ -22,9 +19,12 @@ import argparse, gzip, hashlib, io, pathlib, re, sys, tarfile, zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from moddy_friends import bundle as B  # noqa: E402
-from moddy_friends.mmvu import PI  # noqa: E402
 
-PINS_FILE = "bootstrap/portable-python.txt"
+
+class Refuse(Exception):
+    """A release that must not be built."""
+
+
 BOOTSTRAPS = ("bootstrap/install.sh", "bootstrap/install.ps1")
 TAG_RE = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|friends-v[0-9]+")
 FOLDER = "Moddy Friends"
@@ -77,52 +77,29 @@ def java_assets(jar_bytes, root=ROOT):
     return out
 
 
-def stamp(text, tag, zip_sha, jar_sha, pin_lines):
+def stamp(text, tag, jar_sha):
     """-> a bootstrap template with its release's values written in."""
-    return (text.replace("@JAR_SHA@", jar_sha).replace("@TAG@", tag).replace("@SHA@", zip_sha)
-            .replace("@PYTHON_PINS@", pin_lines))
+    return text.replace("@JAR_SHA@", jar_sha).replace("@TAG@", tag)
 
 
-def zip_files(root):
-    out = ["friends.py", "LICENSE", "THIRD_PARTY.md"]
-    out += [p.relative_to(root).as_posix() for p in (root / "moddy_friends").glob("*.py")]
-    out += [p.relative_to(root).as_posix() for p in (root / "vendor" / "mmvu").iterdir() if p.is_file()]
-    out += [p.relative_to(root).as_posix() for p in (root / "bundles").glob("*.json")]
-    return sorted(set(out))
-
-
-def build(out, tag, root=ROOT, jar=None):
-    """-> {asset name: sha256}. `jar`: the windowed installer's jar (a path), whose downloads are added."""
+def build(out, tag, jar, root=ROOT):
+    """-> {asset name: sha256}. `jar`: the installer's jar (a path)."""
     if not TAG_RE.fullmatch(tag):
-        raise PI.Refuse(f"--tag {tag!r}: a release tag is v<X.Y.Z> (or friends-v<N>)")
-    pins = PI.python_pins((root / PINS_FILE).read_text(encoding="utf-8"))
-    pin_lines = "\n".join(f"{k} {mb} {s} {u}" for k, mb, s, u in pins)
+        raise Refuse(f"--tag {tag!r}: a release tag is v<X.Y.Z> (or friends-v<N>)")
     for bid in B.local_ids(root / "bundles"):
         B.load_local(bid, root / "bundles")          # a bundle that does not validate is never published
+    jb = pathlib.Path(jar).read_bytes()
+    if not jb.startswith(b"PK"):
+        raise Refuse(f"--jar {jar}: not a jar")
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in zip_files(root):
-            zi = zipfile.ZipInfo(rel, date_time=(2020, 1, 1, 0, 0, 0))
-            zi.external_attr = 0o644 << 16
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(zi, (root / rel).read_bytes())
-    data = buf.getvalue()
-    sha = hashlib.sha256(data).hexdigest()
-    (out / "moddy-friends.zip").write_bytes(data)
-    sums = {"moddy-friends.zip": sha}
-    jar_sha = ""
-    if jar is not None:
-        jb = pathlib.Path(jar).read_bytes()
-        if not jb.startswith(b"PK"):
-            raise PI.Refuse(f"--jar {jar}: not a jar")
-        for name, data in java_assets(jb, root).items():
-            (out / name).write_bytes(data)
-            sums[name] = hashlib.sha256(data).hexdigest()
-        jar_sha = sums["moddy-friends.jar"]
+    sums = {}
+    for name, data in java_assets(jb, root).items():
+        (out / name).write_bytes(data)
+        sums[name] = hashlib.sha256(data).hexdigest()
+    jar_sha = sums["moddy-friends.jar"]
     for rel in BOOTSTRAPS:
-        text = stamp((root / rel).read_text(encoding="utf-8"), tag, sha, jar_sha, pin_lines)
+        text = stamp((root / rel).read_text(encoding="utf-8"), tag, jar_sha)
         name = rel.rsplit("/", 1)[1]
         with open(out / name, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -140,12 +117,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Build this installer's release files.")
     ap.add_argument("--out", required=True)
     ap.add_argument("--tag", required=True)
-    ap.add_argument("--jar", help="the windowed installer's jar (java/build/moddy-friends.jar), to publish with it")
+    ap.add_argument("--jar", required=True, help="the installer's jar (java/build/moddy-friends.jar)")
     a = ap.parse_args(argv)
     try:
-        for k, v in sorted(build(a.out, a.tag, jar=a.jar).items()):
+        for k, v in sorted(build(a.out, a.tag, a.jar).items()):
             print(f"{v}  {k}")
-    except (PI.Refuse, B.BadBundle) as e:
+    except (Refuse, B.BadBundle, OSError) as e:
         print(f"release-bundle: {e}", file=sys.stderr)
         return 1
     return 0

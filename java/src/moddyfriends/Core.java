@@ -55,7 +55,7 @@ public final class Core {
         }
     }
 
-    /** The command line's options (friends.py's argparse). */
+    /** The command line's options. */
     public static final class Args {
         public String cmd, instance, minecraftDir, name, worlds, bundle, code, decode, action, who, friendsFile;
         public boolean yes, dryRun, noModdy;

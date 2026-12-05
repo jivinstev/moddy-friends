@@ -1,13 +1,11 @@
-"""Fixtures shared by the tests: fake mod jars, a fake bundle that pins them, a fake network, fake instances."""
-import hashlib, io, json, pathlib, sqlite3, sys, tempfile, unittest, urllib.parse, zipfile
+"""Fixtures shared by the tests: fake mod jars, a fake bundle that pins them, a fake network."""
+import hashlib, io, json, pathlib, sys, tempfile, unittest, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import friends  # noqa: E402
 from moddy_friends import bundle as B, invite as V  # noqa: E402
-from moddy_friends.mmvu import PI  # noqa: E402
 
 UUID = "0123456789abcdef0123456789abcdef"
 
@@ -133,52 +131,9 @@ class Case(unittest.TestCase):
     def out(self):
         return "\n".join(self.log)
 
-    def run_cli(self, argv, **kw):
-        a = friends.make_parser().parse_args(argv)
-        kw.setdefault("bundle_dir", self.w.bundle_dir)
-        return friends.run(a, net=self.w, ask=PI.Ask(True, out=self.log.append), log=self.log.append, **kw)
-
     def code(self, **over):
         inv = {"host": {"name": "ExamplePlayer", "uuid": UUID}, "mc": "1.21.8", "neo": "21.8.57",
                "bundle": "2026-12-02.1", "moddy": "1.0.9", "worlds": []}
         inv.update(over)
         return V.encode(inv)
 
-
-# ── instance fixtures ──────────────────────────────────────────────────────────────────────────────────────────────
-def curseforge(root, name, mc, neo):
-    d = pathlib.Path(root) / name
-    (d / "mods").mkdir(parents=True)
-    (d / "minecraftinstance.json").write_text(json.dumps({"name": name, "gameVersion": mc, "baseModLoader": {
-        "name": f"neoforge-{neo}", "minecraftVersion": mc}}), encoding="utf-8")
-    return d
-
-
-def prism(root, name, mc, neo):
-    d = pathlib.Path(root) / name
-    (d / ".minecraft" / "mods").mkdir(parents=True)
-    (d / "mmc-pack.json").write_text(json.dumps({"components": [{"uid": "net.minecraft", "version": mc},
-                                                                {"uid": "net.neoforged", "version": neo}]}), encoding="utf-8")
-    (d / "instance.cfg").write_text(f"InstanceType=OneSix\nname={name}\n", encoding="utf-8")
-    return d
-
-
-def modrinth_json(root, name, mc, neo):
-    d = pathlib.Path(root) / name
-    (d / "mods").mkdir(parents=True)
-    (d / "profile.json").write_text(json.dumps({"metadata": {"name": name, "game_version": mc, "loader": "neoforge",
-                                                             "loader_version": {"id": neo}}}), encoding="utf-8")
-    return d
-
-
-def modrinth_db(app, name, mc, neo):
-    app = pathlib.Path(app)
-    d = app / "profiles" / name
-    (d / "mods").mkdir(parents=True)
-    con = sqlite3.connect(str(app / "app.db"))
-    con.execute("CREATE TABLE IF NOT EXISTS profiles (path TEXT PRIMARY KEY, install_stage TEXT, name TEXT, "
-                "game_version TEXT, mod_loader TEXT, mod_loader_version TEXT)")
-    con.execute("INSERT INTO profiles VALUES (?, 'installed', ?, ?, 'neoforge', ?)", (name, name, mc, neo))
-    con.commit()
-    con.close()
-    return d

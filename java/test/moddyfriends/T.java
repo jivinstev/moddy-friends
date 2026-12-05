@@ -85,7 +85,7 @@ public final class T {
         throw new AssertionError("want " + type.getSimpleName() + (words == null ? "" : " (" + words + ")") + ", nothing thrown");
     }
 
-    // ── Python, for the tests that check the two tools against each other ─────────────────────────────────────────
+    // ── Python, for tests that make a fixture with it (a launcher's SQLite database) ─────────────────────────────────
 
     static String python;
 
@@ -101,13 +101,13 @@ public final class T {
                 // try the next name
             }
         }
-        throw new Skip("no Python 3.9+ here (the cross-tool checks need the Python installer)");
+        throw new Skip("no Python 3.9+ here (this test makes its fixture with it)");
     }
 
     /** The repository's root (the tests run from it: java java/Build.java test). */
     public static Path root() {
         Path p = Path.of(".").toAbsolutePath().normalize();
-        while (p != null && !Files.isRegularFile(p.resolve("friends.py"))) p = p.getParent();
+        while (p != null && !Files.isRegularFile(p.resolve("java/Build.java"))) p = p.getParent();
         if (p == null) throw new AssertionError("run the tests from the repository");
         return p;
     }

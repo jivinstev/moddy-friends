@@ -140,6 +140,8 @@ jobs:
           fi
           ls -l "$RUNNER_TEMP/jar"
           echo "path=$(ls "$RUNNER_TEMP"/jar/*.jar | head -1)" >> "$GITHUB_OUTPUT"
+      - name: The installer under test (java -jar moddy-friends.jar, built from this commit)
+        run: java java/Build.java jar
       - name: Tier 1 (stub session, local lobby)
         env:
           MC: ${{ matrix.mc }}

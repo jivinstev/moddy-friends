@@ -18,9 +18,10 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   records what it owns and repair touches only that.
 - **Treat an invitation as untrusted input**: it carries no URL, path or command; every field is validated against
   an enum, a bound or a pattern.
-- **Portable Python**: Python 3.9, standard library only, runs on macOS, Windows and Linux (the same rules as
-  mc-mod-version-upgrade's CLAUDE.md "Portability" section: `encoding="utf-8"` on every text open, paths compared as
-  resolved `Path`s, no GNU-only tools, sorted directory listings).
+- **Portable Python** for the tools and tests (the installer itself is the jar, F22): Python 3.9, standard library
+  only, runs on macOS, Windows and Linux (the same rules as mc-mod-version-upgrade's CLAUDE.md "Portability" section:
+  `encoding="utf-8"` on every text open, paths compared as resolved `Path`s, no GNU-only tools, sorted directory
+  listings).
 - **Run `./tools/install-hooks.sh` once per clone.** It points git at `tools/git-hooks/`: before every commit and
   push they run the secret scan (`tools/secret-scan.py`: token shapes, and the live values of your environment's
   API keys, never printed), the leak scan (`tools/leak-scan.py`: emails, routable IPs, keys, forbidden names), the
@@ -36,13 +37,14 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   it does not take it out of the history.
 - Workers on this repository run Opus 5.5 at medium effort (decided 2026-12-02).
 
-## The Java installer (`java/`)
+## The installer (`java/`)
 - **Java 21 bytecode** (`--release 21`), so one jar runs on Java 21 (Minecraft 1.21.x) and Java 25 (26.x). **JDK only,
   Swing/AWT for the window: no runtime dependency**, and no test library either (`java/test/.../TestMain.java` runs
   the tests). Build with `java java/Build.java` from the root: no Gradle wrapper (this repository keeps no jar).
-- **It stays interchangeable with the Python tool**: the same commands, flags, rules and words, and the same state
-  file bytes. A behaviour change lands in both, with tests in both; `InteropTest` runs `friends.py` against the jar's
-  installs (and the other way round), and `InviteTest` and `JsonTest` hold the two to the same answers.
+- **It is the only installer** (F22, owner 2026-12-05): the window and the commands, and the paste line runs nothing
+  else. Do not add an installer in another language. It keeps reading, repairing and uninstalling what the removed
+  Python installer wrote (`tests/fixtures/state/`, `MiscTest`), and it reads the bundles `tools/pin-bundle.py` writes
+  (`moddy_friends/bundle.py` is the schema's other reader: a schema change lands in both, with tests in both).
 - The window (`java/src/moddyfriends/ui/`) only asks and shows: every decision is the core's (`Core`, `Invite`,
   `Bundle`), so the window and the commands cannot disagree. It follows the owner's approved design (ten screens,
   760x540); `ShotsTest` paints every screen to `java/build/shots/` (a CI artifact): look at them after a UI change.

@@ -9,8 +9,7 @@ import java.util.function.Consumer;
 
 /**
  * A mod from this repository's own GitHub releases (Moddy Friends) in an interim bundle (F21): the schema, and host,
- * join, repair, re-run and uninstall installing it like any other pinned jar. tests/test_github_mod.py is the same, for
- * the Python installer; InteropTest#testAnInterimHostOfOneToolIsRepairedByTheOther holds the two to one state file.
+ * join, repair, re-run and uninstall installing it like any other pinned jar.
  */
 public class GithubModTest extends Case {
     static final String NAME = "moddyfriends-0.1.0+mc1.21.8.jar";

@@ -44,13 +44,16 @@ nothing in the background.
 
 ## Commands
 
+The installer is one jar, `moddy-friends.jar` (`java/`; F22). With no command it opens its window (below); with one it
+runs that command in the terminal:
+
 ```
-python3 friends.py host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
-python3 friends.py join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
-python3 friends.py repair [--instance DIR] [--yes] [--dry-run]
-python3 friends.py uninstall [--instance DIR] [--yes] [--dry-run]
-python3 friends.py invite --decode <code or link>
-python3 friends.py friends list | add NAME | remove NAME
+java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
+java -jar moddy-friends.jar join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
+java -jar moddy-friends.jar repair|uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
+java -jar moddy-friends.jar invite --decode <code or link>
+java -jar moddy-friends.jar friends list | add NAME | remove NAME
+java -jar moddy-friends.jar java        the Javas on this machine, in the order the launch scripts try them
 ```
 
 - `host`: asks which instance (or `--instance`), refuses a Minecraft version the bundle does not cover (with the
@@ -73,18 +76,16 @@ python3 friends.py friends list | add NAME | remove NAME
   off. At most 200 friends.
 
 A player normally runs it through the paste line (below), which runs the jar on the Java the Minecraft Launcher
-already installed and needs no Python; only when there is no Java does a command fall back to `friends.py` (with a
-pinned portable Python when the computer has none), checked against the zip's sha256 stamped into the bootstrap:
+already installed, checked against the jar's sha256 stamped into the bootstrap:
 
 ```
 curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.sh | sh -s -- join <code>
 & ([scriptblock]::Create((irm https://github.com/jivinstev/moddy-friends/releases/download/<tag>/install.ps1))) join <code>
 ```
 
-`python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> [--jar java/build/moddy-friends.jar]` builds a release's
-files: `moddy-friends.zip` (deterministic), the stamped `install.sh` and `install.ps1` (the tag, the zip's and, with
-`--jar`, the jar's sha256), every `bundle-<id>.json`, with `--jar` the windowed installer's downloads (below), and
-`SHA256SUMS`. A release is cut by
+`python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> --jar java/build/moddy-friends.jar` builds a release's
+files: the stamped `install.sh` and `install.ps1` (the tag and the jar's sha256), every `bundle-<id>.json`, the jar and
+its downloads per system (below), and `SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
 and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. A person promotes
 it to a full release; until then `releases/latest/download/...` links do not reach it (they resolve full releases only).
@@ -112,8 +113,7 @@ The window opens. Nothing asks for permission, because nothing new is opened fro
 
 Add a command after it to skip the window: `... | sh -s -- join <code>` (or `host`, `repair`, `uninstall`, `friends
 list`), or `... join <code>` on Windows. With no Java 21 or newer, the line says to open the Minecraft Launcher and play
-Minecraft once (it installs the Java), then paste it again; a command still runs then, with `friends.py` instead of the
-jar (and a pinned portable Python, 25-36 MB, when the computer has no Python 3.9+).
+Minecraft once (it installs the Java), then paste it again; the same with a command.
 
 ## Or download and double-click (the fallback)
 
@@ -187,22 +187,12 @@ when a copy is stale, and the jar reads the file itself. With no Java, the launc
 paste line. `java -jar moddy-friends.jar java` lists every Java it can see, in that order; `MODDY_FRIENDS_WHICH_JAVA=1`
 makes a launch script or the paste line print the one it would use.
 
-`java/` is the same installer rewritten in Java, so a player needs nothing but the Java their Minecraft already has:
-one jar, Java 21 bytecode (it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's
-own libraries only. It has the same commands and flags as `friends.py`, the same rules and the same words, and the two
-are interchangeable: each reads, repairs and uninstalls what the other installed (the state file, the settings files
-and the friends list are byte for byte the same).
+`java/` is the installer, so a player needs nothing but the Java their Minecraft already has: one jar, Java 21 bytecode
+(it runs on Java 21, which Minecraft 1.21.x uses, and on Java 25, which 26.x uses), the JDK's own libraries only. It
+was first written beside a Python installer, `friends.py`, which it replaced (F22); it still reads, repairs and
+uninstalls what that one installed (`tests/fixtures/state/`).
 
-```
-java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
-java -jar moddy-friends.jar join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
-java -jar moddy-friends.jar repair|uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
-java -jar moddy-friends.jar invite --decode <code or link>
-java -jar moddy-friends.jar friends list | add NAME | remove NAME
-java -jar moddy-friends.jar java        the Javas on this machine, in the order the launch scripts try them
-```
-
-What differs from the Python tool, on purpose:
+How it works, beyond the commands above:
 
 - **Downloads are cached**, content-addressed by their pinned hash (`~/.cache/moddy-friends`, `~/Library/Caches/moddy-friends`
   or `%LOCALAPPDATA%\moddy-friends\cache`; `MODDY_FRIENDS_CACHE` to move it). A cached file is checked again before
@@ -213,8 +203,7 @@ What differs from the Python tool, on purpose:
   `resources.download.minecraft.net`, `libraries.minecraft.net`) and `maven.neoforged.net`. Anything else, a redirect
   included, is refused before a connection is made. (`api.modrinth.com` left the list with F17: nothing looks a mod up
   on Modrinth any more.)
-- **NeoForge's installer runs on the Java running the installer** (Python runs it on the Launcher's Java, which it
-  fetches first). The Launcher's Java is still put where the Launcher keeps it, for the game.
+- **NeoForge's installer runs on the Java running the installer**. The Launcher's Java is still put where the Launcher keeps it, for the game.
 - **The Modrinth App's `app.db` is read by the installer's own read-only SQLite reader** (`java/src/moddyfriends/Sqlite.java`,
   from the published file format; the JDK has no SQLite), including rows still in its write-ahead log.
 
@@ -222,7 +211,7 @@ Build and test it with a JDK 21 or newer, from the repository's root (no Gradle,
 
 ```
 java java/Build.java          # compile, test, then java/build/moddy-friends.jar
-java java/Build.java test     # the tests only (the cross-tool tests need Python 3.9+, and are skipped without it)
+java java/Build.java test     # the tests only (one makes a SQLite fixture with Python 3.9+, and is skipped without it)
 ```
 
 ## Supported versions
@@ -301,24 +290,24 @@ guessed.
   neither GitHub's API nor the release pages for Moddy-Worlds, so their sha256s were computed from the downloaded jars
   and their status left unknown. `host --worlds` still installs them (they are asked for by name) and says so; Moddy
   itself is never installed from an `unknown` pin. A pin run where the API or the release pages answer fills the flag.
-- Tested on Linux (Python 3.9 and 3.13), including a real `join` into a scratch Minecraft folder. macOS and Windows
+- Tested on Linux, including a real `join` into a scratch Minecraft folder. macOS and Windows
   run in CI only once the repository is public; nobody has yet run it against a real Prism, Modrinth App or CurseForge
   install, or opened the profile it makes in the real Minecraft Launcher.
 
 ## Layout
 
-- `friends.py`, `moddy_friends/`: the installer (Python 3.9+, standard library only); `friendlist.py` the friends list,
-  `configs.py` the host's settings files.
-- `java/`: the Java installer (Java 21 bytecode, JDK only; the window is Swing); `java/Build.java` builds and tests it;
+- `java/`: the installer (Java 21 bytecode, JDK only; the window is Swing); `java/Build.java` builds and tests it;
   `launchers/`: the scripts that start it on a Java the computer already has.
+- `moddy_friends/`: the Python modules the tools and the end-to-end tests share (Python 3.9+, standard library only):
+  `bundle.py` and `invite.py` (the bundle schema and the invitation format), `mmvu.py` and `net.py`.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
-  (MIT), unchanged; `THIRD_PARTY.md` says which commit and why.
+  (MIT), unchanged, which the end-to-end tests use to set up real games; `THIRD_PARTY.md` says which commit and why.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release;
   `launchers/java-places.txt` and `tools/java-places.py`: where the scripts look for a Java.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken;
   `docs/FRIENDS_MOD_PLAN.md`: the plan for e4all with a friends list.
-- Tests: `python3 -m unittest` (fixtures only, no network); `java java/Build.java test` for the Java installer. The
-  friends list and settings cases in `tests/fixtures/friends/` and `tests/fixtures/configs/` are read by both suites.
+- Tests: `java java/Build.java test` for the installer; `python3 -m unittest` for the tools and the bootstrap (fixtures
+  only, no network). The installer's cases live in `tests/fixtures/`.
 - `tools/install-hooks.sh`: **run once per clone.** It turns on the commit and push checks in `tools/git-hooks/`: the
   secret scan (`tools/secret-scan.py`, `tools/secret_patterns.py`), the leak scan (`tools/leak-scan.py`, plus an
   optional forbidden-names list kept outside the repository, `FORBIDDEN_NAMES_FILE`), the licence scan

@@ -1,16 +1,15 @@
 """The paste line (bootstrap/install.sh, install.ps1), stamped by tools/release-bundle.py: it finds a Java 21+ in the
 launch scripts' order (launchers/java-places.txt, written into every script by tools/java-places.py), checks the jar's
-sha256 before anything runs, and opens the window with no command, runs the jar with one, and falls back to friends.py
-only when there is no Java (with no command and no Java it says to play Minecraft once).
+sha256 before anything runs, and opens the window with no command or runs the jar with one. With no Java it says to play
+Minecraft once, whatever the arguments, and downloads nothing.
 
 The POSIX cases run install.sh with a stand-in `java` (a shell script that records its arguments) placed where each
-launcher keeps its Javas, and a PATH with no java on it. install.ps1 runs here only for the fallback, on Windows; the
+launcher keeps its Javas, and a PATH with no java on it. install.ps1 runs here only with no Java, on Windows; the
 Java installer's LauncherTest runs both bootstraps with a real Java on every system, and CI's desktop job pastes the
 line for real.
 """
-import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, unittest, zipfile
+import hashlib, os, pathlib, shutil, subprocess, tempfile, unittest, zipfile
 
-import helpers
 from test_bundle import load_tool
 
 REL = load_tool("release-bundle")
@@ -89,7 +88,7 @@ class PasteLineSh(unittest.TestCase):
         self.tmp = pathlib.Path(self._td.name).resolve()
         self.jar = stub_jar(self.tmp / "release.jar")
         self.out = self.tmp / "out"
-        REL.build(self.out, "v0.0.1", jar=self.jar)
+        REL.build(self.out, "v0.0.1", self.jar)
         self.home = self.tmp / "home"
         self.rec = self.tmp / "rec.txt"
         self.path = path_without_java(self.tmp)
@@ -142,7 +141,6 @@ class PasteLineSh(unittest.TestCase):
         r = self.run_sh("join", "CODE", "--yes")
         self.assertEqual(r.returncode, 7, r.stderr)
         self.assertEqual(self.recorded(), ["-jar", str(self.cached_jar()), "join", "CODE", "--yes"])
-        self.assertFalse((self.cached_jar().parent / "friends.py").exists())     # the Python installer stays away
 
     def test_a_wrong_jar_is_refused_before_anything_runs(self):
         self.java(".minecraft/runtime/java-runtime-delta/linux/java-runtime-delta")
@@ -187,40 +185,26 @@ class PasteLineSh(unittest.TestCase):
         self.assertIn("open the Minecraft Launcher and play Minecraft once", lines[0])
         self.assertFalse((self.home / ".moddy-friends").exists())                  # nothing was downloaded
 
-    def test_no_java_and_a_command_falls_back_to_friends_py(self):
-        code = helpers.V.encode({"host": {"name": "ExamplePlayer", "uuid": helpers.UUID}, "mc": "1.21.8",
-                                 "neo": "21.8.57", "bundle": "2026-12-02.1", "moddy": None, "worlds": []})
-        py_dir = pathlib.Path(sys.executable).resolve().parent
-        if not (py_dir / "java").exists():                          # this Python first, as long as no java comes too
-            self.path = str(py_dir) + os.pathsep + self.path
-        r = self.run_sh("invite", "--decode", code,
-                        extra={"MODDY_FRIENDS_ZIP": str(self.out / "moddy-friends.zip")})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn('"ExamplePlayer"', r.stdout)
-        self.assertTrue((self.home / ".moddy-friends" / "installer" / "v0.0.1" / "friends.py").is_file())
-        self.assertIsNone(self.recorded())
-
-    def test_a_release_without_a_jar_keeps_the_python_installer(self):
-        out = self.tmp / "nojar"
-        REL.build(out, "v0.0.1")
-        self.assertIn('JAR_SHA=""', (out / "install.sh").read_text(encoding="utf-8"))
-        self.java(".minecraft/runtime/java-runtime-delta/linux/java-runtime-delta")
-        self.out = out
-        r = self.run_sh()
-        self.assertEqual(r.returncode, 1)
-        self.assertIsNone(self.recorded())
+    def test_no_java_and_a_command_says_the_same_and_downloads_nothing(self):
+        for args in (["join", "CODE"], ["host", "--yes"], ["invite", "--decode", "x"]):
+            r = self.run_sh(*args)
+            self.assertEqual(r.returncode, 1, args)
+            self.assertEqual(r.stdout, "")
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+            self.assertIn("open the Minecraft Launcher and play Minecraft once", r.stderr)
+            self.assertFalse((self.home / ".moddy-friends").exists())
 
 
 @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "install.ps1 is the Windows bootstrap")
 class PasteLinePs1(unittest.TestCase):
-    """install.ps1 with no Java: a command falls back to friends.py, and no command says to play Minecraft once."""
+    """install.ps1 with no Java: with or without a command, it says to play Minecraft once and downloads nothing."""
 
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.tmp = pathlib.Path(self._td.name).resolve()
         self.jar = stub_jar(self.tmp / "release.jar")
         self.out = self.tmp / "out"
-        REL.build(self.out, "v0.0.1", jar=self.jar)
+        REL.build(self.out, "v0.0.1", self.jar)
         self.home = self.tmp / "home"
 
     def tearDown(self):
@@ -231,7 +215,7 @@ class PasteLinePs1(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k.upper() not in ("JAVA_HOME", "PSMODULEPATH")}
         env.update({"USERPROFILE": str(self.home), "APPDATA": str(self.home / "AppData" / "Roaming"),
                     "LOCALAPPDATA": str(self.home / "AppData" / "Local"), "PATH": path_without_java(self.tmp),
-                    "MODDY_FRIENDS_ZIP": str(self.out / "moddy-friends.zip"), "MODDY_FRIENDS_JAR": str(self.jar)})
+                    "MODDY_FRIENDS_JAR": str(self.jar)})
         script = str(self.out / "install.ps1").replace("'", "''")
         argv = " ".join("'" + a.replace("'", "''") + "'" for a in args)
         cmd = (f"& ([scriptblock]::Create([IO.File]::ReadAllText('{script}'))) {argv}; "
@@ -246,15 +230,11 @@ class PasteLinePs1(unittest.TestCase):
         self.assertIn("open the Minecraft Launcher and play Minecraft once", r.stdout)
         self.assertFalse((self.home / "AppData" / "Local" / "moddy-friends").exists())
 
-    def test_no_java_and_a_command_falls_back_to_friends_py(self):
-        code = helpers.V.encode({"host": {"name": "ExamplePlayer", "uuid": helpers.UUID}, "mc": "1.21.8",
-                                 "neo": "21.8.57", "bundle": "2026-12-02.1", "moddy": None, "worlds": []})
-        r = self.run_ps("invite", "--decode", code)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('"ExamplePlayer"', r.stdout)
-        inst = self.home / "AppData" / "Local" / "moddy-friends" / "installer" / "v0.0.1"
-        self.assertTrue((inst / "friends.py").is_file())
-        self.assertFalse((inst / "moddy-friends.jar").exists())
+    def test_no_java_and_a_command_says_the_same(self):
+        r = self.run_ps("invite", "--decode", "x")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("open the Minecraft Launcher and play Minecraft once", r.stdout)
+        self.assertFalse((self.home / "AppData" / "Local" / "moddy-friends").exists())
 
 
 class Stamp(unittest.TestCase):
@@ -262,17 +242,18 @@ class Stamp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             t = pathlib.Path(td)
             jar = stub_jar(t / "j.jar")
-            sums = REL.build(t / "o", "v0.0.1", jar=jar)
+            sums = REL.build(t / "o", "v0.0.1", jar)
             sha = hashlib.sha256(jar.read_bytes()).hexdigest()
             self.assertEqual(sums["moddy-friends.jar"], sha)
             sh = (t / "o" / "install.sh").read_text(encoding="utf-8")
             ps = (t / "o" / "install.ps1").read_text(encoding="utf-8")
             self.assertIn(f'JAR_SHA="{sha}"', sh)
             self.assertIn(f"$JarSha = '{sha}'", ps)
-            self.assertIn(f'SHA="{sums["moddy-friends.zip"]}"', sh)
+            self.assertNotIn("moddy-friends.zip", sums)
             for text in (sh, ps):
                 self.assertNotIn("@JAR_SHA@", text)
-                self.assertNotIn("@SHA@", text)
+                self.assertNotIn("@TAG@", text)
+                self.assertNotIn("python", text.lower())
 
 
 if __name__ == "__main__":

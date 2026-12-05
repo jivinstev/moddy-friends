@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/** Invitation format v1: every rule of docs/DECISIONS.md (tests/test_invite.py's cases), and the Python tool's answers. */
+/** Invitation format v1: every rule of docs/DECISIONS.md (tests/fixtures/invites.json's cases). */
 public class InviteTest extends T.Fixture {
     static final Map<String, Object> GOOD = Json.obj("v", 1L, "host", Json.obj("name", "ExamplePlayer", "uuid", World.UUID),
             "mc", "1.21.8", "neo", "21.8.57", "bundle", "2026-12-02.1", "moddy", "1.0.17", "worlds", List.of("isle"));
@@ -45,7 +45,7 @@ public class InviteTest extends T.Fixture {
         Invite.Invitation inv = Invite.decode(raw(GOOD));
         T.eq(inv, Invite.decode(Invite.encode(inv)));
         T.notContains(Invite.encode(inv), "=");
-        T.eq(raw(GOOD), Invite.encode(inv));        // the same bytes as Python's encode
+        T.eq(raw(GOOD), Invite.encode(inv));        // the bytes tests/fixtures/invites.json records
     }
 
     public void testTheLinkAndTheCodeAreTheSameInvitation() {
@@ -179,62 +179,6 @@ public class InviteTest extends T.Fixture {
     public void testEncodeRefusesWhatDecodeRefuses() {
         T.raises(Refuse.BadInvite.class, null, () -> Invite.encode(new Invite.Invitation("ExamplePlayer", World.UUID, "1.21.8",
                 "26.3.0.117.1", "2026-12-02.1", "1.0.9", List.of())));
-    }
-
-    /** Thousands of mangled codes: Java and Python accept the same ones, refuse the rest with the same words. */
-    public void testPythonGivesTheSameAnswerForEveryMangledCode() throws Exception {
-        T.python();
-        Random rnd = new Random(1234);
-        String good = raw(GOOD);
-        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_=+/#%!. \n";
-        List<String> cases = new ArrayList<>();
-        for (int k = 0; k < 3000; k++) {
-            int kind = rnd.nextInt(5);
-            String s;
-            if (kind == 0) {
-                StringBuilder b = new StringBuilder();
-                for (int n = rnd.nextInt(1200); n > 0; n--) b.append(alphabet.charAt(rnd.nextInt(alphabet.length())));
-                s = b.toString();
-            } else if (kind == 1) {
-                char[] c = good.toCharArray();
-                for (int n = 1 + rnd.nextInt(5); n > 0; n--) c[rnd.nextInt(c.length)] = alphabet.charAt(rnd.nextInt(alphabet.length()));
-                s = new String(c);
-            } else if (kind == 2) s = good.substring(0, rnd.nextInt(good.length()));
-            else if (kind == 3) {
-                byte[] blob = new byte[rnd.nextInt(300)];
-                rnd.nextBytes(blob);
-                s = Base64.getUrlEncoder().withoutPadding().encodeToString(blob);
-            } else {
-                Map<String, Object> d = mod();
-                Object[] values = {null, true, false, 0L, 1L, -1L, 2.5, "", "x", "1.21.8", List.of(), Json.obj(), List.of("isle"),
-                        Json.obj("name", "abc"), "a".repeat(300), "21.8.57", "2026-12-02.1", host("abc", World.UUID)};
-                String[] keys = {"v", "host", "mc", "neo", "bundle", "moddy", "worlds"};
-                for (int n = 1 + rnd.nextInt(3); n > 0; n--) d.put(keys[rnd.nextInt(keys.length)], values[rnd.nextInt(values.length)]);
-                s = raw(d);
-            }
-            cases.add(s);
-        }
-        StringBuilder in = new StringBuilder();
-        for (String c : cases) in.append(Json.compact(c)).append('\n');
-        Object[] r = T.py(in.toString(), "-c", "import sys, json\nsys.path.insert(0, '.')\nfrom moddy_friends import invite as V\n"
-                + "for line in sys.stdin.read().splitlines():\n    try:\n        d = V.decode(json.loads(line))\n"
-                + "        print(json.dumps(['ok', V.encode(d)]))\n    except V.BadInvite as e:\n        print(json.dumps(['no', str(e)]))\n");
-        T.eq(0, r[0], (String) r[1]);
-        String[] lines = ((String) r[1]).split("\n");
-        T.eq(cases.size(), lines.length);
-        int accepted = 0;
-        for (int k = 0; k < cases.size(); k++) {
-            List<Object> want = Json.list(Json.parse(lines[k]));
-            List<Object> got;
-            try {
-                got = List.of("ok", Invite.encode(Invite.decode(cases.get(k))));
-                accepted++;
-            } catch (Refuse.BadInvite e) {
-                got = List.of("no", e.getMessage());
-            }
-            T.eq(want, got, "case " + k + ": " + cases.get(k));
-        }
-        T.check(accepted > 10, "some mangled cases are still invitations (" + accepted + ")");
     }
 
     // ── against the bundle ────────────────────────────────────────────────────────────────────────────────────────

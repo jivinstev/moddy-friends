@@ -1,6 +1,6 @@
 """The bundle: the committed one validates, the schema refuses what it should, fetching finds the right file; and
 tools/pin-bundle.py's choices, against a fake Modrinth, NeoForge maven and GitHub."""
-import copy, hashlib, importlib.util, io, json, pathlib, unittest, urllib.error
+import copy, hashlib, importlib.util, io, json, pathlib, unittest, urllib.error, urllib.parse
 from contextlib import redirect_stdout
 
 import helpers

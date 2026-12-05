@@ -1,0 +1,77 @@
+{
+  "bundle": "2026-12-02.1",
+  "config": [
+    {
+      "created": true,
+      "kind": "keys",
+      "path": "config/e4all/e4all.toml",
+      "sha256": "b25172bfa74277e4e5caac292cef1917de91359f610774f5c6f8d6a9708e697c"
+    },
+    {
+      "created": true,
+      "kind": "file",
+      "path": "automodpack/server.conf",
+      "sha256": "4d0fe0f3706dea5a453958cd36bf1acb8514bc501dc24694a47d92c240590e9c"
+    },
+    {
+      "created": true,
+      "kind": "pin",
+      "path": "automodpack/client.conf",
+      "sha256": "7f2320be529bbdeb9d24d3d70f47fbea5b81965dab001bb260f77a727a411955"
+    }
+  ],
+  "files": [
+    {
+      "key": "automodpack",
+      "name": "automodpack-1.21.8.jar",
+      "ours": true,
+      "path": "mods/automodpack-1.21.8.jar",
+      "sha256": "c0e577e78bfe9d1d93e4ca5bf056c62061d450bf69eb24bf7acfad76644afe11",
+      "sha512": "f17ab03d6564a84da3681d6d1595c0634fa51b48f7d629de225ac33c252ce7821b2cab0f3880d33a6e9b11eef72695e3b82c590a4a6b7a1e8a9de0025e8c9379",
+      "size": 221,
+      "url": "https://cdn.modrinth.com/data/PROJ0002/versions/VERS0002/automodpack-1.21.8.jar"
+    },
+    {
+      "key": "e4all",
+      "name": "e4all-1.21.8.jar",
+      "ours": true,
+      "path": "mods/e4all-1.21.8.jar",
+      "sha256": "e71d777f227f2cb1a6188a2e0cfd05601ee61dde1ace4b65112046d735922fe4",
+      "sha512": "87e3a943c7b4a6a549309b205c2374d17f4b65c0fdbf61e0a915caf9eb4da68893d14a4bbf291b5a5071996c40de9ae72b198a20d15fe24be7453260a6d50a5a",
+      "size": 215,
+      "url": "https://cdn.modrinth.com/data/PROJ0000/versions/VERS0000/e4all-1.21.8.jar"
+    },
+    {
+      "key": "voicechat",
+      "name": "voicechat-1.21.8.jar",
+      "ours": true,
+      "path": "mods/voicechat-1.21.8.jar",
+      "sha256": "fd053f7db75babf44d25ef598e628ab9d4d42bd10be62ae5f2a502812da25038",
+      "sha512": "de0ed70904e4ed357302ba336ab5e1fec6c72b712c585f83e1bf1d8c388199a18eafebf580c5a10e1cf1c2c2820e2af5ac5254a01be7b5122cb87d4a83ca00bf",
+      "size": 219,
+      "url": "https://cdn.modrinth.com/data/PROJ0001/versions/VERS0001/voicechat-1.21.8.jar"
+    },
+    {
+      "key": "moddy",
+      "name": "moddingfromamod-1.0.9+mc1.21.8.jar",
+      "ours": true,
+      "path": "mods/moddingfromamod-1.0.9+mc1.21.8.jar",
+      "sha256": "d9dca507bef50e90ef5458c79433470447c131fce2e3ef768c56dc677c269517",
+      "size": 224,
+      "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.8/moddingfromamod-1.0.9%2Bmc1.21.8.jar"
+    }
+  ],
+  "host": {
+    "name": "ExamplePlayer",
+    "uuid": "0123456789abcdef0123456789abcdef"
+  },
+  "mc": "1.21.8",
+  "moddy": "1.0.9",
+  "neoforge": "21.8.57",
+  "profile": null,
+  "replaced": [],
+  "role": "host",
+  "schema": 1,
+  "tool": "moddy-friends",
+  "worlds": []
+}

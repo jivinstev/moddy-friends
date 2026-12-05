@@ -12,7 +12,7 @@ SITE_DIST is the built site (its friends/join.html and friends-join.js); this sc
      page's Linux command is read and the page screenshotted. The host face comes from the account service, which may
      not answer here: then the page shows its own default face, which is fine.
   3. That command is `curl … install.sh | bash -s -- join <code>`. No release exists yet, so the curl|bash bootstrap is
-     replaced by what it runs, `friends.py <the arguments after "--">`, plus --minecraft-dir <scratch>, with NO --yes:
+     replaced by what it runs, `java -jar moddy-friends.jar <the arguments after "--">`, plus --minecraft-dir <scratch>, with NO --yes:
      it runs in a pseudo-terminal (`script`) and the "Install it?" question is answered on that terminal, as a player
      does. (Stage 4 runs the real bootstrap.)
   4. The guest's state file and launcher profile match the host's Minecraft, NeoForge and Moddy versions.
@@ -45,7 +45,7 @@ def main():
     b = E.load_bundle()
     game, _launcher, _extra = S2.make_layout("prism", home, work)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / ".local" / "share"))
-    run = lambda *args: subprocess.run([sys.executable, str(E.ROOT / "friends.py")] + list(args), env=env,
+    run = lambda *args: subprocess.run(E.installer(home) + list(args), env=env, stdin=subprocess.DEVNULL,
                                        capture_output=True, text=True, encoding="utf-8", timeout=1800)
     r = run("host", "--name", a.name, "--yes", "--dry-run")
     c(r.returncode == 0, "host --dry-run exits 0", r.stderr[-300:])
@@ -89,7 +89,7 @@ def main():
       args[:1])
     mcdir = root / "guest" / ".minecraft"
     mcdir.mkdir(parents=True)
-    cmd = " ".join(shlex.quote(x) for x in [sys.executable, str(E.ROOT / "friends.py")] + args +
+    cmd = " ".join(shlex.quote(x) for x in E.installer() + args +
                    ["--minecraft-dir", str(mcdir)])
     with E.game_lock():
         g = subprocess.run(["script", "-qec", cmd, "/dev/null"], input="y\n", capture_output=True, text=True,

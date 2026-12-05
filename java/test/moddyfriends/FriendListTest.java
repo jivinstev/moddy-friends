@@ -9,9 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The friends list (FriendList) and the {@code friends} command (tests/test_friends.py). The cases in
- * tests/fixtures/friends/ are the Python tests' too, so the two installers read and write the file the same way, byte
- * for byte.
+ * The friends list (FriendList) and the {@code friends} command. The cases in tests/fixtures/friends/ hold it to the
+ * file's bytes, which the Moddy Friends mod reads too.
  */
 public class FriendListTest extends Case {
     static final Path FIX = T.root().resolve("tests/fixtures/friends");

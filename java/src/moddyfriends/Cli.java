@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The command line, with friends.py's commands and flags, so scripts and tests can use either tool:
+ * The command line:
  *
  * <pre>
  * java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID]
@@ -51,7 +51,7 @@ public final class Cli {
         }
     }
 
-    /** friends.py's argparse rules: options anywhere, --opt VALUE or --opt=VALUE, unknown options refused. */
+    /** argparse's rules: options anywhere, --opt VALUE or --opt=VALUE, unknown options refused. */
     public static Core.Args parse(String[] argv, Map<String, String> hidden) {
         if (argv.length == 0) throw new Usage("a command is required");
         Core.Args a = new Core.Args();
@@ -138,6 +138,7 @@ public final class Cli {
         Map<String, String> hidden = new java.util.HashMap<>();
         hidden.put("--bundle-dir", null);          // the tests' bundles (default: the ones inside the jar)
         hidden.put("--friends-file", null);        // the tests' friends list (default: this computer user's)
+        hidden.put("--mojang-standin", null);      // the e2e tests' name check, on 127.0.0.1 only (MojangStandin)
         Core.Args a;
         try {
             a = parse(argv, hidden);
@@ -149,6 +150,14 @@ public final class Cli {
         if (ctx == null) ctx = new Core.Context();
         if (hidden.get("--bundle-dir") != null) ctx.bundles = Bundle.folder(Path.of(hidden.get("--bundle-dir")));
         if (net == null) net = new HttpNet();
+        if (hidden.get("--mojang-standin") != null) {
+            try {
+                net = new MojangStandin(net, hidden.get("--mojang-standin"));
+            } catch (Refuse e) {
+                err.println("moddy-friends: " + e.getMessage());
+                return 2;
+            }
+        }
         if (ask == null) ask = new Ask(a.yes, fb::log, Ask::readTerminal);
         try {
             return dispatch(a, net, ask, fb, ctx);

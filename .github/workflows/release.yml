@@ -1,5 +1,5 @@
 # A release, built here from a tag: the windowed installer's jar (java java/Build.java, tests first, on Temurin 21),
-# its downloads per system, the terminal installer's files (tools/release-bundle.py), every bundle and SHA256SUMS,
+# its downloads per system, the paste line's scripts (tools/release-bundle.py), every bundle and SHA256SUMS,
 # published as a GitHub PRE-release. A person promotes it to a full release; releases/latest/download/... only resolves
 # full releases. The downloads are not signed (docs/DECISIONS.md F11): the notes say how to get past each warning.
 #
@@ -60,7 +60,7 @@ jobs:
         run: |
           python tools/release-bundle.py --out dist --tag "$TAG" --jar java/build/moddy-friends.jar
           for f in moddy-friends.jar Moddy-Friends-Windows.zip Moddy-Friends-macOS.zip Moddy-Friends-Linux.tar.gz \
-                   install.sh install.ps1 moddy-friends.zip SHA256SUMS; do
+                   install.sh install.ps1 SHA256SUMS; do
             test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
           done
           ls dist/bundle-*.json
