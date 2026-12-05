@@ -36,7 +36,9 @@ SMOKE_CHECKS = {
 # A check that fails on a version for a known, filed reason: {check id: {Minecraft version: "#issue: why"}}. The
 # harness records such a FAIL as KNOWN. Remove the row in the change that fixes it.
 KNOWN_ISSUES = {
-    "join.refused-message-shown": {"1.21.4": "#34: a refused friend can see a bare \"Disconnected\""},
+    # accepted, not a bug to fix (#34, closed): the friend is refused and the host offered [Add as friend] either way;
+    # the relay can close before the refusal's words reach the friend's screen, which then says only "Disconnected"
+    "join.refused-message-shown": {"1.21.4": "#34 (accepted): a refused friend can see a bare \"Disconnected\""},
 }
 
 
