@@ -22,6 +22,8 @@
 #   Actions > release-check > Run workflow: tag vX.Y.Z, hold (check, never promote)
 name: release-check
 on:
+  push:                      # TEMPORARY: registers the workflow for a dispatch from this branch; removed before merge
+    branches: [claude/release-check]
   workflow_dispatch:
     inputs:
       tag:
