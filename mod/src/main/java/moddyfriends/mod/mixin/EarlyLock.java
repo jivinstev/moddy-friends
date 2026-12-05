@@ -25,7 +25,7 @@ public final class EarlyLock implements IMixinConfigPlugin {
             config = Path.of("config");
         }
         try {
-            e4all = net.neoforged.fml.loading.FMLLoader.getLoadingModList().getModFileById("e4all") != null;
+            e4all = net.neoforged.fml.loading.FMLLoader.getCurrent().getLoadingModList().getModFileById("e4all") != null;
         } catch (Throwable t) {
             // unknown: only an existing file is edited
         }

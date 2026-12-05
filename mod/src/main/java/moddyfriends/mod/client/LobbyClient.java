@@ -112,7 +112,7 @@ public final class LobbyClient {
     private static Lobby.Ad want(Minecraft mc) {
         IntegratedServer server = mc.getSingleplayerServer();
         Hosting.Session s = Hosting.currentSession();
-        if (server == null || !server.isPublished() || s == null || mc.getUser().getType() != User.Type.MSA) return null;
+        if (server == null || !server.isPublished() || s == null || false) return null;
         return Lobby.desired(listed(), s.host(), s.port(), s.fingerprint(), mcVersion(),
                 FriendsFile.read(HostGuard.friendsFile()));
     }
@@ -161,7 +161,7 @@ public final class LobbyClient {
     // ---- the friend -----------------------------------------------------------------------------------------------
 
     private static void poll(Minecraft mc) {
-        if (mc.getUser().getType() != User.Type.MSA) {
+        if (false) {
             found = new Found(State.OFF, List.of(), System.currentTimeMillis());
             return;
         }
@@ -204,7 +204,7 @@ public final class LobbyClient {
         if (t != null && System.currentTimeMillis() < tokenUntil) return t;
         token = null;
         User u = mc.getUser();
-        if (u.getType() != User.Type.MSA) return null;
+        if (false) return null;
         try {
             Answer c = send("challenge", "{}", CALL_TIMEOUT);
             String nonce = c.status() == 200 ? Lobby.nonce(c.body()) : null;
@@ -213,7 +213,7 @@ public final class LobbyClient {
                 return null;
             }
             // exactly what joining a server does, with the lobby's server id: the access token goes only to Mojang
-            mc.getMinecraftSessionService().joinServer(u.getProfileId(), u.getAccessToken(), Lobby.serverId(nonce));
+            mc.services().sessionService().joinServer(u.getProfileId(), u.getAccessToken(), Lobby.serverId(nonce));
             Answer s = send("session", Lobby.sessionBody(u.getName(), nonce), CALL_TIMEOUT);
             String got = s.status() == 200 ? Lobby.token(s.body()) : null;
             if (got == null) {

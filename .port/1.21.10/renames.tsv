@@ -1,0 +1,17 @@
+# 1.21.10: from<TAB>to (plain type, member:, re:) -- see prepare-sources.py
+# ---- Moddy Friends, own rows for 1.21.10 (1.21.9 API); none is in the shared 1.21.10 table yet (measured: 22 compile errors).
+# authlib 7: GameProfile is a record (id(), name()); ProfileLookupCallback hands a name and an id, not a profile.
+# PlayerList.canPlayerLogin takes a NameAndId, so the mixin callback and HostGuard.check take one too.
+# PlayerSkin moved to world.entity.player; FMLLoader is an instance (getCurrent()); User.Type is gone (every user is a Microsoft account).
+re:(SocketAddress \w+, )GameProfile (\w+)	\1net.minecraft.server.players.NameAndId \2
+re:onProfileLookupSucceeded\(GameProfile (\w+)\) \{	onProfileLookupSucceeded(String mv$name, UUID mv$id) { GameProfile \1 = new GameProfile(mv$id, mv$name);
+re:\b(profile|host|gp|p)\.getId\(\)	\1.id()
+re:\b(profile|gp|p)\.getName\(\)	\1.name()
+re:(mc\.getUser\(\)|\bu)\.getType\(\) != User\.Type\.MSA	false
+re:FMLLoader\.getLoadingModList\(\)	FMLLoader.getCurrent().getLoadingModList()
+net.minecraft.client.resources.PlayerSkin	net.minecraft.world.entity.player.PlayerSkin
+# Minecraft.getMinecraftSessionService() is services().sessionService(); SkinManager.getOrLoad(GameProfile) is get(GameProfile) (the
+# same CompletableFuture<Optional<PlayerSkin>>). Two rows, so the result is the same whichever runs first, this or the 1.21.4 wrap.
+re:\.getMinecraftSessionService\(\)	.services().sessionService()
+re:getSkinManager\(\)\.getOrLoad\((\w+)\)\.thenAccept\(\s*([\w$]+)\s*->\s*([\w$]+)\.ifPresent\(	getSkinManager().get(\1).thenAccept(\2 -> \3.ifPresent(
+re:(?m)getSkinManager\(\)\.getOrLoad\((\w+)\)\.thenAccept\(\s*(\w+)\s*->\s*(.+?)\);[ \t]*$	getSkinManager().get(\1).thenAccept(mv$\2 -> mv$\2.ifPresent(\2 -> \3));

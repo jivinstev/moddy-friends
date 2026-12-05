@@ -18,7 +18,7 @@ import moddyfriends.mod.core.FriendsFile;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 /**
  * Faces and names through Minecraft's own code and hosts only: the profile lookup by name (Minecraft's own profile
@@ -40,11 +40,11 @@ final class Profiles {
             Minecraft mc = Minecraft.getInstance();
             Util.nonCriticalIoPool().execute(() -> {
                 try {
-                    ProfileResult r = mc.getMinecraftSessionService().fetchProfile(id, false);
+                    ProfileResult r = mc.services().sessionService().fetchProfile(id, false);
                     if (r == null) return;
                     GameProfile gp = r.profile();
-                    mc.getSkinManager().getOrLoad(gp).thenAccept(mv$skin -> mv$skin.ifPresent(skin -> SKINS.put(uuidHex, skin)));
-                    refreshName(uuidHex, gp.getName());
+                    mc.getSkinManager().get(gp).thenAccept(mv$skin -> mv$skin.ifPresent(skin -> SKINS.put(uuidHex, skin)));
+                    refreshName(uuidHex, gp.name());
                 } catch (Exception e) {
                     E4allBridge.LOG.info("moddyfriends: a profile lookup failed ({})", e.getClass().getSimpleName());
                     ASKED.remove(uuidHex);
@@ -81,8 +81,8 @@ final class Profiles {
                 if (repo == null) repo = new YggdrasilAuthenticationService(mc.getProxy()).createProfileRepository();
                 repo.findProfilesByNames(new String[]{name}, new ProfileLookupCallback() {
                     @Override
-                    public void onProfileLookupSucceeded(GameProfile p) {
-                        got[0] = new Lookup(Found.FOUND, p.getName(), p.getId());
+                    public void onProfileLookupSucceeded(String mv$name, UUID mv$id) { GameProfile p = new GameProfile(mv$id, mv$name);
+                        got[0] = new Lookup(Found.FOUND, p.name(), p.id());
                     }
 
                     @Override

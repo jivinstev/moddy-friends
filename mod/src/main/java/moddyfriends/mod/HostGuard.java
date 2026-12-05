@@ -47,7 +47,7 @@ public final class HostGuard {
         PENDING.remove(uuidHex);
     }
 
-    public static Component check(MinecraftServer server, SocketAddress address, GameProfile profile) {
+    public static Component check(MinecraftServer server, SocketAddress address, net.minecraft.server.players.NameAndId profile) {
         if (server == null || server.isDedicatedServer()) return null;
         if (address == null || address instanceof LocalAddress || server.isSingleplayerOwner(profile)) return null;
 
@@ -61,10 +61,10 @@ public final class HostGuard {
             return Component.literal(waiting);
         }
 
-        UUID id = profile.getId();
+        UUID id = profile.id();
         FriendsFile.Snapshot list = FriendsFile.read(friendsFile());
         JoinRule.Verdict v = JoinRule.decide(false, id, list);
-        String name = profile.getName();
+        String name = profile.name();
         E4allBridge.LOG.info("moddyfriends: a join: {}", v);   // no name, uuid or address in a log (the owner's decision, 2026-12-04)
         switch (v) {
             case ADMIT:
@@ -96,7 +96,7 @@ public final class HostGuard {
     public static void tellHost(MinecraftServer server, Component msg) {
         server.execute(() -> {
             GameProfile host = server.getSingleplayerProfile();
-            ServerPlayer p = host == null ? null : server.getPlayerList().getPlayer(host.getId());
+            ServerPlayer p = host == null ? null : server.getPlayerList().getPlayer(host.id());
             if (p != null) p.sendSystemMessage(msg);
             else E4allBridge.LOG.info("moddyfriends: a message for the host was dropped (the host is not in the world)");
         });

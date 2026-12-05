@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
     @Inject(method = "canPlayerLogin", at = @At("RETURN"), cancellable = true)
-    private void moddyfriends$friendsOnly(SocketAddress address, GameProfile profile, CallbackInfoReturnable<Component> cir) {
+    private void moddyfriends$friendsOnly(SocketAddress address, net.minecraft.server.players.NameAndId profile, CallbackInfoReturnable<Component> cir) {
         Component ours = HostGuard.check(((PlayerList) (Object) this).getServer(), address, profile);
         if (ours != null) cir.setReturnValue(ours);
     }
