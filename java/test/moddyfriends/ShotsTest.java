@@ -81,6 +81,7 @@ public class ShotsTest extends T.Fixture {
         Path pack = World.curseforge(cf, "My Adventure Pack", "1.21.8", "21.8.57");
         Files.write(pack.resolve("mods/homemade.jar"), World.jar("homemade", "displayName=\"My Homemade Mod\"\n"));
         World.modrinthJson(mr, "Skyblock Tweaks", "1.21.1", "21.1.200");
+        World.modrinthJson(mr, "Creative Builds", "1.21.3", "21.3.95");
         World.prism(pr, "Old Survival", "1.21.9", "21.9.16");
         Path official = tmp.resolve("official");
         Files.createDirectories(official.resolve("mods"));
@@ -199,7 +200,8 @@ public class ShotsTest extends T.Fixture {
         // other version Play with friends does not cover yet says it is not ready
         T.contains(s, "Old Survival");
         T.contains(s, "Minecraft 1.21.9 only ever had a test version of NeoForge, so Moddy can't be added to it.");
-        T.contains(s, "Play with friends isn't ready for Minecraft 1.21.1 yet.");
+        T.contains(s, "Play with friends isn't ready for Minecraft 1.21.3 yet.");
+        T.contains(s, "Friends only, no Moddy");                           // 1.21.1: Moddy Friends, no Moddy release
         T.check(!s.contains("Not supported"), "no technical reason on the screen");
         T.check(!"Old Survival".equals(((Instances.Instance) get("chosen")).name), "the beta-only game is not chosen");
         T.check(!row("Old Survival").isEnabled(), "the beta-only game's row cannot be picked");
@@ -237,7 +239,7 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "Adding friend play to My Adventure Pack");
         T.contains(s, "e4all 2.5.5 downloaded and verified");
         T.contains(s, "AutoModpack 5.0.0-rc.7 downloaded and verified");
-        T.contains(s, "Moddy Friends 0.1.0 downloaded and verified");     // the interim bundle (F21)
+        T.contains(s, "Moddy Friends 0.2.0 downloaded and verified");     // the version ladder's full release
         T.contains(s, "Set e4all's Online Mode and what AutoModpack sends");
         T.contains(s, "Downloading Moddy: 21 of 31 MB");
         shot(4, "host-installing");
@@ -414,7 +416,7 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "Minecraft 1.21.8");
         T.contains(s, "Minecraft 26.3");
         T.contains(s, "Also Play with friends");
-        T.eq("1.21.8", get("soloMc"));
+        T.eq("26.3", get("soloMc"));                                  // the newest that also has Play with friends
         shot(23, "solo-choose-a-version");
         Core.SoloPlan sp = Core.planSolo(Bundle.newestLocal(Bundle.folder(T.root().resolve("bundles"))), "1.21.8", mc);
         set("soloPlan", sp);
