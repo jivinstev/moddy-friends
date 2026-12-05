@@ -241,16 +241,17 @@ java java/Build.java test     # the tests only (one makes a SQLite fixture with 
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-05.1`:
+From bundle `2026-12-05.2`:
 
 - **Play with friends:** 1.21.8.
-- **Not with friends, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
-- **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
+- **Not with friends, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3.
+- **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.3.
 - **Just Moddy** (NeoForge and Moddy, no multiplayer mods): 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3; of these, Just Moddy only: 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3.
 
 The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
 instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
-reason.
+reason. A Minecraft version NeoForge only ever had a test (beta) version for (the bundle's `beta_only`) is not listed
+anywhere: no picker offers it, and a game already on one is shown greyed with one line saying so (F24).
 
 ## The bundle
 

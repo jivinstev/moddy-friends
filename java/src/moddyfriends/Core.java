@@ -265,11 +265,21 @@ public final class Core {
 
     // ── host ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /** The newest bundle this installer holds, or null when it holds none it can read (repair works without one). */
+    static Map<String, Object> newestBundleOrNull(Context ctx) {
+        try {
+            return Bundle.newestLocal(ctx.bundles);
+        } catch (Refuse e) {
+            return null;
+        }
+    }
+
     public static Map<String, Object> loadBundle(Net net, String bid, Bundle.Store store) {
         return bid != null ? Bundle.fetch(bid, net, store) : Bundle.newestLocal(store);
     }
 
     static Refuse unsupportedRefusal(Map<String, Object> b, String name, String mc) {
+        if (Bundle.isBetaOnly(b, mc)) return new Refuse(Bundle.betaOnlyLine(mc));
         String tail = Bundle.soloSupports(b, mc)
                 ? " Just Moddy works on Minecraft " + mc + ": solo --mc " + mc + " gives it its own launcher profile." : "";
         return new Refuse(name + " is Minecraft " + mc + ", which is not supported: " + Invite.whyUnsupported(b, mc)
@@ -287,8 +297,29 @@ public final class Core {
         String d = i.describe();
         if (isSolo(i.gameDir)) return d + " -- " + SOLO_KEPT;
         if (Bundle.supports(b, i.mc)) return d;
+        if (Bundle.isBetaOnly(b, i.mc)) return d + " -- " + Bundle.betaOnlyLine(i.mc);
         if (Bundle.soloSupports(b, i.mc)) return d + " -- Just Moddy only: " + Invite.whyUnsupported(b, i.mc);
         return d + " -- not supported: " + Invite.whyUnsupported(b, i.mc);
+    }
+
+    /**
+     * Why a game cannot be picked, in one short plain line for a parent (F24): a beta-only version says so; any other
+     * version Play with friends does not cover yet says it is not ready for it.
+     */
+    public static String notOfferedLine(Map<String, Object> b, String mc) {
+        if (Bundle.isBetaOnly(b, mc)) return Bundle.betaOnlyLine(mc);
+        if (mc != null && Invite.MC_RE.matcher(mc).matches() && Invite.compareMc(mc, Invite.FLOOR) < 0)
+            return "Minecraft " + mc + " is older than Moddy supports.";
+        return "Play with friends isn't ready for Minecraft " + mc + " yet.";
+    }
+
+    /**
+     * Whether an install this installer made may be repaired: null if so, else the one line saying why not (a game on a
+     * beta-only version, F24). Removing it is always allowed.
+     */
+    public static String unrepairable(Map<String, Object> b, Map<String, Object> st) {
+        Object mc = st == null ? null : st.get("mc");
+        return mc instanceof String && Bundle.isBetaOnly(b, (String) mc) ? Bundle.betaOnlyLine((String) mc) : null;
     }
 
     /** True when this installer made {@code gameDir} as a Just Moddy install (its state file says role "solo"). */
@@ -808,6 +839,7 @@ public final class Core {
         Map<String, Map<String, Object>> so = Bundle.soloVersions(b);
         if (so.isEmpty()) throw new Refuse("bundle " + b.get("id") + " offers Just Moddy on no Minecraft version");
         if (a.mc != null) {
+            if (Bundle.isBetaOnly(b, a.mc)) throw new Refuse(Bundle.betaOnlyLine(a.mc));
             if (!so.containsKey(a.mc))
                 throw new Refuse("Just Moddy is not offered for Minecraft " + a.mc + ": bundle " + b.get("id")
                         + " pins no full Moddy release for it. Just Moddy is offered for " + String.join(", ", so.keySet()) + ".");
@@ -848,6 +880,7 @@ public final class Core {
         p.bundle = b;
         p.mc = mc;
         p.entry = Bundle.soloVersions(b).get(mc);
+        if (p.entry == null && Bundle.isBetaOnly(b, mc)) throw new Refuse(Bundle.betaOnlyLine(mc));
         if (p.entry == null) throw new Refuse("Just Moddy is not offered for Minecraft " + mc + " by bundle " + b.get("id"));
         p.mcdir = mcdir;
         p.target = soloTarget(mcdir, mc);
@@ -993,6 +1026,8 @@ public final class Core {
     public static int repair(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {
         Path d = findStateDir(a, ask, ctx);
         Map<String, Object> st = State.read(d);
+        String no = unrepairable(newestBundleOrNull(ctx), st);
+        if (no != null) throw new Refuse(no);
         List<String> names = toRepair(d, st);
         if (names.isEmpty()) {
             fb.log(d + ": every file is in place; nothing to do.");

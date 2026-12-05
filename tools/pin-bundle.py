@@ -20,7 +20,8 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     from its release URL and hashed here. When the release page cannot be read either, the flag is not guessed: the
     newest tag whose jar downloads is recorded under `unknown` (next to `release` and `prerelease`).
   * NeoForge: the version Moddy's full release was built on (neo_version in its gradle.properties at the tag), else
-    the newest NeoForge release of that line on maven.neoforged.net (a beta only when the line has no release).
+    the newest NeoForge release of that line on maven.neoforged.net. A version whose line has only betas there is
+    never offered (F24): it is listed in `beta_only`, and in `unsupported` with BETA_WHY.
   * Every candidate version left out is recorded with its reason (`unsupported`: "no Simple Voice Chat build for
     NeoForge", ...), and `summary` says the same for the website (bundle.summarize()).
   * Moddy Friends (this repository's own mod, F16): from this repository's releases, tagged
@@ -153,10 +154,23 @@ def neo_line(mc):
     return ".".join(p[1:3]) if p[0] == "1" else ".".join((p + ["0"])[:3])
 
 
-def neo_newest(versions, mc):
+def neo_of(versions, mc):
     line = neo_line(mc) + "."
-    mine = [v for v in versions if v.startswith(line) and re.fullmatch(r"[0-9.]+(-beta)?", v)
+    return [v for v in versions if v.startswith(line) and re.fullmatch(r"[0-9.]+(-beta)?", v)
             and v[len(line):].split("-")[0].isdigit()]
+
+
+def neo_beta_only(versions, mc):
+    """True when NeoForge only ever had beta (test) releases for Minecraft `mc` (F24: such a version is never offered)."""
+    mine = neo_of(versions, mc)
+    return bool(mine) and all(v.endswith("-beta") for v in mine)
+
+
+BETA_WHY = "only ever had a test version of NeoForge, so Moddy can't be added to it"
+
+
+def neo_newest(versions, mc):
+    mine = neo_of(versions, mc)
     rel = [v for v in mine if not v.endswith("-beta")]
     pool = rel or mine
     return max(pool, key=vkey) if pool else None
@@ -377,7 +391,12 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
         log(f"  Moddy Friends: no {'release' if interim else 'full release'} for any version; a disabled slot")
     neos = re.findall(r"<version>([^<]+)</version>", get(NEO_META).decode("utf-8", "replace"))
     versions, unsupported = {}, {}
+    beta = [mc for mc in mcs if neo_beta_only(neos, mc)]
     for mc in mcs:
+        if mc in beta:
+            log(f"  {mc}: left out (NeoForge only ever had a beta for it)")
+            unsupported[mc] = BETA_WHY
+            continue
         mods = {}
         for k, m in mods_spec.items():
             if "github" in m:
@@ -418,14 +437,14 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
     if not with_friends:
         mods["moddyfriends"]["enabled"] = False
     b = {"schema": B.SCHEMA, "id": bid, "repositories": {"moddy": MODDY_REPO, "worlds": WORLDS_REPO},
-         "mods": mods, "versions": versions, "unsupported": unsupported}
+         "mods": mods, "versions": versions, "unsupported": unsupported, "beta_only": beta}
     pre = sorted({(v["mods"]["moddyfriends"]["version_number"], mc) for mc, v in versions.items()
                   if (v["mods"].get("moddyfriends") or {}).get("prerelease")}, key=lambda t: (vkey(t[0]), vkey(t[1])))
     if pre:
         b["interim"] = (f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
                         f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
                         "releases replace it (F21)")
-    b["solo"] = solo_part(gh, mcs, versions)
+    b["solo"] = solo_part(gh, [mc for mc in mcs if mc not in beta], versions)
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 
@@ -462,9 +481,9 @@ def build_solo(get, bid, base, log=print, git=run_git):
     gh = GitHub(get, git, log)
     mcs = sorted(set(game_versions(get)) | set(base["versions"]) | set(base.get("unsupported") or {}), key=vkey)
     b = {k: json.loads(json.dumps(base[k])) for k in ("schema", "repositories", "mods", "versions", "unsupported",
-                                                      "interim") if k in base}
+                                                      "interim", "beta_only") if k in base}
     b["id"] = bid
-    b["solo"] = solo_part(gh, mcs, b["versions"], log)
+    b["solo"] = solo_part(gh, [mc for mc in mcs if mc not in B.beta_only(b)], b["versions"], log)
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 

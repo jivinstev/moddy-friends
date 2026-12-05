@@ -32,6 +32,13 @@ Since 2026-12-02.2 two more top-level keys (an older bundle has neither, and is 
                 "without_moddy": ["<mc>", ...]}                 says anything else
 
 `moddy: null` means Moddy has no release for that Minecraft version; `worlds: null` that the run did not pin them.
+Since 2026-12-05.2 a top-level `beta_only` (F24; an older bundle has none, and is still read):
+
+    "beta_only": ["<mc>", ...]   oldest first: the Minecraft versions NeoForge only ever had a beta (test) release for.
+                                 Never offered (in neither `versions` nor `solo`, and left out of the summary); a game
+                                 already on one is shown greyed with beta_only_line() and cannot be picked. Each is
+                                 usually also in `unsupported`, with a reason an older installer can show.
+
 A mod with `"enabled": false` is a reserved slot that nothing installs (Moddy Friends until its first release).
 A mod comes from Modrinth (`modrinth`: its slug) or from this repository's GitHub releases (`github`); `version` pins
 one version for every Minecraft version, and `why` says why a pin or a slot is the way it is.
@@ -197,6 +204,14 @@ def validate(b):
                   "not a Minecraft version, or one the bundle supports")
             _need(isinstance(why, str) and re.fullmatch(r"[A-Za-z0-9 .,;:()'+-]{3,120}", why), f"unsupported.{mc}",
                   "the reason is not a short plain sentence")
+    bo = b.get("beta_only")
+    if bo is not None:
+        _need(isinstance(bo, list), "beta_only", "not a list")
+        for mc in bo:
+            _need(isinstance(mc, str) and re.fullmatch(r"[0-9]+(\.[0-9]+)+", mc), "beta_only", f"{mc!r} is not a Minecraft version")
+            _need(mc not in vs and mc not in (b.get("solo") or {}), "beta_only",
+                  f"{mc} is offered (versions or solo), and a beta-only version never is")
+        _need(bo == invite.sorted_mc(set(bo)), "beta_only", "not sorted oldest first, or a version twice")
     if "solo" in b:
         _check_solo(b)
     if "summary" in b:
@@ -261,12 +276,25 @@ def solo_default(b):
     return (solo_order(b) or [None])[0]
 
 
+def beta_only(b):
+    """The Minecraft versions NeoForge only ever had a beta for (F24): never offered, and a game on one is shown greyed
+    with beta_only_line(). An older bundle has no `beta_only` (none)."""
+    return list(b.get("beta_only") or [])
+
+
+def beta_only_line(mc):
+    """The one line a player sees for a game on a beta-only version (the Java installer has the same words)."""
+    return f"Minecraft {mc} only ever had a test version of NeoForge, so Moddy can't be added to it."
+
+
 def summarize(b):
     """The website's (and the README's) view of a bundle: the supported versions on one line, the unsupported ones
-    grouped by reason, and the supported versions with no full Moddy release (the installer installs no Moddy there)."""
+    grouped by reason, and the supported versions with no full Moddy release (the installer installs no Moddy there).
+    A beta-only version is left out altogether (F24: it is not put in front of anyone)."""
     vs = b["versions"]
     groups = {}
-    for mc in invite.sorted_mc(b.get("unsupported") or {}):
+    beta = set(beta_only(b))
+    for mc in [m for m in invite.sorted_mc(b.get("unsupported") or {}) if m not in beta]:
         groups.setdefault(b["unsupported"][mc], []).append(mc)
     return {"supported": ", ".join(invite.sorted_mc(vs)),
             "unsupported": groups,

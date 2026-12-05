@@ -207,6 +207,21 @@ public final class Bundle {
                 need(full(REASON, e.getValue()), "unsupported." + e.getKey(), "the reason is not a short plain sentence");
             }
         }
+        Object boo = b.get("beta_only");
+        if (boo != null) {
+            List<Object> bo = Json.list(boo);
+            need(bo != null, "beta_only", "not a list");
+            Map<String, Object> so = Json.mapOrEmpty(b, "solo");
+            List<String> mcs = new ArrayList<>();
+            for (Object m : bo) {
+                need(m instanceof String && Invite.MC_RE.matcher((String) m).matches(), "beta_only",
+                        Json.repr(String.valueOf(m)) + " is not a Minecraft version");
+                need(!vs.containsKey(m) && !so.containsKey(m), "beta_only",
+                        m + " is offered (versions or solo), and a beta-only version never is");
+                mcs.add((String) m);
+            }
+            need(mcs.equals(Invite.sortedMc(new java.util.HashSet<>(mcs))), "beta_only", "not sorted oldest first, or a version twice");
+        }
         if (b.containsKey("solo")) checkSolo(b);
         if (b.containsKey("summary"))
             need(summarize(b).equals(b.get("summary")), "summary", "does not match the bundle (regenerate it with summarize())");
@@ -296,12 +311,34 @@ public final class Bundle {
         return Json.truthy(m.getOrDefault("enabled", true));
     }
 
-    /** The website's (and the README's) view of a bundle. */
+    /**
+     * The Minecraft versions NeoForge only ever had a beta (test) release for (F24): never offered anywhere, and a game
+     * on one is shown greyed with {@link #betaOnlyLine}. An older bundle has no {@code beta_only} (none).
+     */
+    public static List<String> betaOnly(Map<String, Object> b) {
+        List<String> out = new ArrayList<>();
+        List<Object> l = b == null ? null : Json.list(b.get("beta_only"));
+        if (l != null) for (Object o : l) out.add((String) o);
+        return out;
+    }
+
+    public static boolean isBetaOnly(Map<String, Object> b, String mc) {
+        return mc != null && betaOnly(b).contains(mc);
+    }
+
+    /** The one line a player sees for a game on a beta-only version (moddy_friends/bundle.py has the same words). */
+    public static String betaOnlyLine(String mc) {
+        return "Minecraft " + mc + " only ever had a test version of NeoForge, so Moddy can't be added to it.";
+    }
+
+    /** The website's (and the README's) view of a bundle; a beta-only version is left out altogether (F24). */
     public static Map<String, Object> summarize(Map<String, Object> b) {
         Map<String, Object> vs = Json.map(b.get("versions"));
         Map<String, Object> un = Json.mapOrEmpty(b, "unsupported");
         Map<String, Object> groups = new LinkedHashMap<>();
+        List<String> beta = betaOnly(b);
         for (String mc : Invite.sortedMc(un.keySet())) {
+            if (beta.contains(mc)) continue;
             @SuppressWarnings("unchecked")
             List<Object> l = (List<Object>) groups.computeIfAbsent((String) un.get(mc), k -> new ArrayList<>());
             l.add(mc);

@@ -195,9 +195,20 @@ public class ShotsTest extends T.Fixture {
         T.contains(s, "A new game made for you");
         T.contains(s, "My Adventure Pack");
         T.contains(s, "Full support");
-        T.contains(s, "Not supported: Moddy Friends is not released for this version yet");   // the interim bundle (F21)
-        T.contains(s, "Not supported: no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
+        // F24: a game on a version NeoForge only ever had a test release for is greyed with one plain line, and any
+        // other version Play with friends does not cover yet says it is not ready
+        T.contains(s, "Old Survival");
+        T.contains(s, "Minecraft 1.21.9 only ever had a test version of NeoForge, so Moddy can't be added to it.");
+        T.contains(s, "Play with friends isn't ready for Minecraft 1.21.1 yet.");
+        T.check(!s.contains("Not supported"), "no technical reason on the screen");
+        T.check(!"Old Survival".equals(((Instances.Instance) get("chosen")).name), "the beta-only game is not chosen");
+        T.check(!row("Old Survival").isEnabled(), "the beta-only game's row cannot be picked");
         shot(2, "host-choose-your-game");
+        layout(app.root());
+        javax.swing.JViewport vp = scroller(app.root()).getViewport();
+        vp.setViewPosition(new java.awt.Point(0, Math.max(0,
+                vp.getView().getPreferredSize().height - vp.getExtentSize().height)));
+        shot(28, "host-choose-your-game-greyed");
 
         set("chosen", find("My Adventure Pack"));
         set("hostNameText", "ExamplePlayer");
@@ -298,6 +309,31 @@ public class ShotsTest extends T.Fixture {
         app.show(App.FIX);
         T.contains(screen(), "Simple Voice Chat was missing and is back.");
         shot(13, "fix-my-setup-done");
+
+        // F24: an install on a beta-only version (an older bundle offered 1.21.6) is greyed with its line; it cannot be
+        // fixed, and it can still be removed
+        Path beta = mc.resolve("instances/moddy-friends-exampleplayer-1.21.6");
+        State.write(beta, Json.obj("role", "guest", "bundle", "2026-12-04.1", "mc", "1.21.6", "neoforge", "21.6.20-beta",
+                "host", Json.obj("name", "BlockBuilder42", "uuid", "11111111111111111111111111111111"), "moddy", null,
+                "worlds", List.of(), "profile", "moddy-friends-exampleplayer-1.21.6", "files", List.of(), "replaced", List.of()));
+        set("installs", null);
+        set("fixChosen", null);
+        set("fixOutcome", null);
+        app.show(App.FIX);
+        s = screen();
+        T.contains(s, "Play with BlockBuilder42");
+        T.contains(s, "Minecraft 1.21.6 only ever had a test version of NeoForge, so Moddy can't be added to it.");
+        T.check(row("Play with BlockBuilder42").dim, "the beta-only install is greyed");
+        T.check(!row("Play with ExamplePlayer").dim, "the others are not");
+        shot(27, "fix-my-setup-beta-only");
+        click(app.root(), "Play with BlockBuilder42");
+        T.check(!button("Check and fix").isEnabled(), "a beta-only install cannot be fixed");
+        T.check(button("Remove friend play from this game…").isEnabled(), "and can still be removed");
+        try (var walk = Files.walk(beta)) {
+            for (Path q : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(q);
+        }
+        set("installs", null);
+        set("fixChosen", null);
 
         // Your friends: empty, then a list with faces, a name typed and found, and what Add said
         app.show(App.START);
@@ -565,5 +601,38 @@ public class ShotsTest extends T.Fixture {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** The button (or link, or list row) on the screen whose text is {@code text}. */
+    javax.swing.AbstractButton button(String text) {
+        javax.swing.AbstractButton b = findButton(app.root(), text);
+        if (b == null) throw new AssertionError("no button " + text);
+        return b;
+    }
+
+    static javax.swing.AbstractButton findButton(Component c, String text) {
+        if (!c.isVisible()) return null;
+        if (c instanceof javax.swing.AbstractButton && text.equals(((javax.swing.AbstractButton) c).getText()))
+            return (javax.swing.AbstractButton) c;
+        if (c instanceof Container)
+            for (Component k : ((Container) c).getComponents()) {
+                javax.swing.AbstractButton b = findButton(k, text);
+                if (b != null) return b;
+            }
+        return null;
+    }
+
+    Ui.RadioRow row(String name) {
+        return (Ui.RadioRow) button(name);
+    }
+
+    static javax.swing.JScrollPane scroller(Component c) {
+        if (c instanceof javax.swing.JScrollPane && c.isVisible()) return (javax.swing.JScrollPane) c;
+        if (c instanceof Container)
+            for (Component k : ((Container) c).getComponents()) {
+                javax.swing.JScrollPane sp = scroller(k);
+                if (sp != null) return sp;
+            }
+        return null;
     }
 }

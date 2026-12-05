@@ -872,6 +872,12 @@ public final class Ui {
         final Text name, detail, note, badge;
         /** A player's face after the round mark (a friend on the list); null: none. */
         Face face;
+        /** Drawn greyed like a disabled row while it can still be chosen (an install that can be removed, not fixed). */
+        public boolean dim;
+
+        boolean greyed() {
+            return dim || !isEnabled();
+        }
 
         public RadioRow(String n, String d, String noteText, String badgeText, Color badgeColor) {
             super(n);
@@ -952,7 +958,7 @@ public final class Ui {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
-            if (!isEnabled()) g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.55f));
+            if (greyed()) g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.55f));
             boolean sel = isSelected();
             g2.setColor(WHITE);
             g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 16, 16));
@@ -977,7 +983,7 @@ public final class Ui {
 
         @Override
         protected void paintChildren(Graphics g) {
-            if (isEnabled()) {
+            if (!greyed()) {
                 super.paintChildren(g);
                 return;
             }
