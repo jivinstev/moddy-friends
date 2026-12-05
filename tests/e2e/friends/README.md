@@ -107,6 +107,11 @@ Notes for whoever changes it:
 - AutoModpack's first-join review screen writes no log line when it opens. The harness finds it by pixels on the
   friend's 854x480 window (`amp_review_layout`) and clicks the same places a player would (the risk box, Download, then
   "Yes, close the game"), then starts the game again. A change of AutoModpack's version can move them.
+- When a pack file is on neither Modrinth nor CurseForge, the review screen shows a red warning and a risk box, and
+  Download stays disabled until the box is ticked. The box itself is locked for a ten-second read countdown after the
+  screen opens (a click before then does nothing). The harness waits that out, ticks the box (`tick_risk_box`), and
+  presses Download only once a frame shows Download live (`*-amp-risk-ticked-N.png`). `amp.no-not-found` still fails
+  such a run: in CI every pack file must be found.
 - The carrier jar in the host's `mods/` is excluded from AutoModpack's pack (`automodpack/server.conf`), or the friend
   would be sent it.
 - The harness puts the Moddy Friends jar under test into both instances itself, replacing any copy the bundle pins.
@@ -127,6 +132,27 @@ and the made-up account, which tier 1 has checked on the same build. The verdict
 The harness clicks Moddy Friends' Play with Friends button by its place (top left, at the window's automatic GUI
 scale), not by its label: releases before #36 labelled it "Friends", the same as Minecraft's own button from 26.2, and
 the carrier's `@click button` takes the first match. The point clicked is inside both the old and the new button.
+
+## A mod only the host has (`--host-mod`, on demand)
+
+`--host-mod JAR` (repeatable) is a short run of its own, for when the question is "does AutoModpack carry a mod the
+host has and the friend does not, through e4all's relay, and take it away again?". It is **on demand only**: no
+workflow or schedule runs it. Bring a jar that is on neither Modrinth nor CurseForge (check its sha512 with Modrinth's
+`POST /v2/version_files`), so AutoModpack's red "not found" risk screen is pressed through too; keep the jar out of the
+repository.
+
+```bash
+python3 tests/e2e/friends/harness.py --mc 26.2 --host-mod /path/to/a-mod.jar --work /tmp/e2e/work --out /tmp/e2e/out
+python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
+```
+
+The host starts with the jar in its `mods/`, has the friend on its list (written to its friends file), and the friend joins through the relay
+(AutoModpack's review, the restart, the join). `hostmod.synced`: the friend's game loads the jar's mod ids (read from
+its `neoforge.mods.toml`) and the friend's computer has a file with the jar's sha256. Then the host closes, deletes
+the jar and starts again (AutoModpack makes its pack at each start), and the friend joins once more.
+`hostmod.removed`: the friend's game no longer loads the mod and no copy is left in its game folder (AutoModpack keeps
+replaced and removed files in its own store, its instance timeline, so a player can roll back; the detail lists them). Each detail lists the friend's
+launches and AutoModpack's screens. No refusal, lobby, voice, next session or made-up account: the full run checks those.
 
 ## What tier 1 does not prove
 

@@ -320,6 +320,87 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual(self.H.gui_scale(639, 479), 1)
         self.assertEqual(self.H.window_point(854, 480, self.H.FRIENDS_BUTTON_GUI), (122, 32))
 
+    def test_automodpacks_review_screen_is_read_off_its_pixels(self):
+        # the colours measured on 26.2 frames of AutoModpack 5.0.0-rc.7's review screen (x, y -> r, g, b)
+        H = self.H
+        risk = {(760, 563): (44, 44, 44), (237, 517): (6, 6, 6), (253, 517): (44, 44, 44), (237, 443): (6, 6, 6),
+                (253, 443): (44, 44, 44)}           # a "not found" file: Download disabled until the risk box is ticked
+        plain = {(760, 563): (111, 111, 111), (237, 517): (6, 6, 6), (253, 517): (44, 44, 44), (237, 443): (4, 9, 7),
+                 (253, 443): (5, 9, 7)}             # every file found: Download live, no risk box
+        loading = {(760, 563): (240, 50, 60), (237, 517): (240, 50, 60), (253, 517): (255, 255, 255)}
+        ticked = dict(risk)
+        ticked[(760, 563)] = (111, 111, 111)
+        px = lambda frame: (lambda png, x, y: frame.get((x, y)))
+        self.assertEqual(H.amp_review_layout("f", px(risk)), "risk")
+        self.assertEqual(H.amp_review_layout("f", px(plain)), "plain")
+        self.assertIsNone(H.amp_review_layout("f", px(loading)))
+        self.assertIsNone(H.amp_review_layout("f", px({})))
+        self.assertFalse(H.download_live("f", px(risk)))
+        self.assertTrue(H.download_live("f", px(plain)))
+        self.assertTrue(H.download_live("f", px(ticked)))
+        update = {(760, 563): (111, 111, 111), (237, 517): (16, 13, 9), (253, 517): (15, 13, 9),  # "Review update"
+                  (430, 563): (117, 117, 117), (533, 563): (16, 16, 9)}
+        wait = {(760, 563): (112, 112, 112), (237, 517): (16, 13, 9), (253, 517): (15, 13, 9),    # "Preparing update"
+                (430, 563): (50, 49, 34), (533, 563): (115, 115, 115)}
+        self.assertFalse(H.amp_update_layout("f", px(wait)))
+        self.assertTrue(H.amp_update_layout("f", px(update)))
+        self.assertIsNone(H.amp_review_layout("f", px(update)))
+        for frame in (risk, plain, ticked, loading, {}):
+            self.assertFalse(H.amp_update_layout("f", px(frame)))
+
+    def test_the_risk_box_is_ticked_after_the_countdown_and_checked_on_a_frame(self):
+        H = self.H
+        clicks, frames = [], iter([False, True])
+        guest = type("G", (), {"click": lambda self, x, y: clicks.append((x, y)),
+                               "shot": lambda self, name: name})()
+        sleep, live = H.time.sleep, H.download_live
+        H.time.sleep, H.download_live = (lambda s: None), (lambda png: next(frames))
+        try:
+            ok, frame = H.tick_risk_box(guest, "first-1")
+        finally:
+            H.time.sleep, H.download_live = sleep, live
+        # the first click did not take (Download still disabled): tried once more, and never a third time
+        self.assertTrue(ok)
+        self.assertEqual(clicks, [H.AMP_RISK_BOX, H.AMP_RISK_BOX])
+        self.assertEqual(frame, "first-1-amp-risk-ticked-2")
+
+    def test_host_mod_reads_mod_ids_and_finds_copies(self):
+        H = self.H
+        toml = ('modLoader="javafml"\n[[mods]]\nmodId="examplemod"\nversion="1"\n[[mixins]]\nconfig="x.json"\n'
+                '[[dependencies.examplemod]]\nmodId="neoforge"\ntype="required"\n[[mods]]\n  modId = \'second\'\n')
+        self.assertEqual(H.mods_toml_ids(toml), ["examplemod", "second"])
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            jar = d / "example.jar"
+            import zipfile
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("META-INF/neoforge.mods.toml", toml)
+            self.assertEqual(H.jar_mod_ids(jar), ["examplemod", "second"])
+            (d / "game/mods").mkdir(parents=True)
+            (d / "game/store/ab").mkdir(parents=True)
+            (d / "game/store/ab/cdef").write_bytes(jar.read_bytes())       # AutoModpack's own name for it
+            (d / "game/mods/other.jar").write_bytes(b"x" * jar.stat().st_size)
+            self.assertEqual(H.copies_of(d / "game", H.sha256(jar), jar.stat().st_size), ["store/ab/cdef"])
+
+    def test_host_mod_is_a_run_of_its_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            jar = pathlib.Path(d) / "example.jar"
+            jar.write_bytes(b"PK")
+            self.assertIsNone(self.H.check_args(self.args("--host-mod", str(jar))))
+            self.assertIn("--host-mod", self.H.check_args(self.args("--host-mod", str(jar), "--smoke")))
+            self.assertIn("no such file", self.H.check_args(self.args("--host-mod", str(jar) + ".missing")))
+            # the carrier refuses a script whose @repeat count is outside 1-1000 (the run then never opens)
+            ctx = type("Ctx", (), {"a": self.args("--host-mod", str(jar), "--no-voice")})()
+            for part in (1, 2):
+                text = self.H.host_mod_script(ctx, {"friend": {"name": "TestFriend"}}, part)
+                counts = [int(n) for n in __import__("re").findall(r"@repeat (\d+)", text)]
+                self.assertTrue(counts and all(1 <= n <= 1000 for n in counts), counts)
+        import verdict as VD
+        rows = [{"id": "hostmod.synced", "verdict": "PASS", "detail": ""}]
+        self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 1)
+        rows.append({"id": "hostmod.removed", "verdict": "PASS", "detail": ""})
+        self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 0)
+
     def test_the_refusal_words_are_read_off_the_screen(self):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
         self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))

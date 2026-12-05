@@ -4,6 +4,7 @@
     python3 verdict.py --result OUT/result.json [--control none|broken-join-rule]
 
 --control none              exit 0 when every check passed (SKIPs allowed, at most MAX_SKIPS), else 1.
+A run made with --host-mod (result "mode": "host-mod") must have both HOST_MOD_CHECKS.
 A run made with --smoke (result "mode": "smoke") must have every check in SMOKE_CHECKS: the smoke runs only what
 needs a real signed-in account (tier 2), so a missing one is a check that never ran.
 A FAIL listed in KNOWN_ISSUES for the run's Minecraft version is recorded as KNOWN by the harness: reported here with
@@ -32,6 +33,9 @@ SMOKE_CHECKS = {
     "join.friend": "the friend joins: the real session's join and hasJoined",
     "log.names-no-one": "real names: no Moddy Friends log line names a player",
 }
+
+# --host-mod (result "mode": "host-mod", on demand, never CI): the run must have both, one row per host mod.
+HOST_MOD_CHECKS = ("hostmod.synced", "hostmod.removed")
 
 # A check that fails on a version for a known, filed reason: {check id: {Minecraft version: "#issue: why"}}. The
 # harness records such a FAIL as KNOWN. Remove the row in the change that fixes it.
@@ -73,6 +77,10 @@ def judge(result, control, max_skips=MAX_SKIPS):
         missing = [c for c in SMOKE_CHECKS if c not in by]
         if missing:
             return 1, [f"**FAIL**: the smoke did not run {', '.join(missing)}."] + note
+    if result.get("mode") == "host-mod":
+        missing = [c for c in HOST_MOD_CHECKS if c not in by]
+        if missing:
+            return 1, [f"**FAIL**: the host-mod run did not reach {', '.join(missing)}."] + note
     if len(skipped) > max_skips:
         return 1, [f"**FAIL**: {len(skipped)} check(s) skipped ({', '.join(skipped)}); a CI run may skip none."] + note
     return 0, [f"**PASS**: {len(rows)} checks" + (f", {len(skipped)} skipped" if skipped else "")

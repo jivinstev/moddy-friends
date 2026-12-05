@@ -18,6 +18,12 @@ with --session real --lobby prod --credentials DIR, started by the maintainer fr
               the lobby, the refusal and its words on the friend's screen, the host adding the friend by NAME from
               Friends (the game's own name lookup), the friend joining, the log rule. No voice, AutoModpack checks,
               guest commands, next session or made-up account: tier 1 has checked those on the same build.
+--host-mod JAR  (repeatable) on demand, never CI: a short run of its own instead of the sessions above. The host
+              starts with JAR in its mods/, the friend (already on the host's list) joins through the relay and
+              AutoModpack brings it; then the host closes, deletes JAR, starts again, and the friend joins once more.
+              Checks that the friend's game loaded JAR's mods with JAR's exact bytes, and then that it no longer loads
+              them and keeps no copy in its game folder (AutoModpack's own store keeps old files for a rollback). Bring a jar found on neither Modrinth nor CurseForge to exercise AutoModpack's
+              "not found" risk screen too.
 --break join-rule   the negative control: build Moddy Friends from mod/ with the join rule turned off (every guest
               admitted) and run with that jar. The run must go red, on the join-rule checks.
 
@@ -270,6 +276,59 @@ def hardlink_tree(src, dst):
                     shutil.copy2(os.path.join(dp, n), t)
 
 
+def jar_mod_ids(jar):
+    """The mod ids a jar declares: each [[mods]] table's modId in META-INF/neoforge.mods.toml (or mods.toml)."""
+    import zipfile
+    with zipfile.ZipFile(jar) as z:
+        names = set(z.namelist())
+        name = next((n for n in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml") if n in names), None)
+        if not name:
+            return []
+        text = z.read(name).decode("utf-8", "replace")
+    return mods_toml_ids(text)
+
+
+def mods_toml_ids(text):
+    """The modId of every [[mods]] table in a mods.toml (a [[dependencies.X]] table's modId is not one)."""
+    ids = []
+    for block in re.split(r"(?m)^\s*\[\[", text)[1:]:
+        if re.match(r"\s*mods\s*\]\]", block):
+            m = re.search(r"""(?m)^\s*modId\s*=\s*["']([^"']+)["']""", block)
+            if m:
+                ids.append(m.group(1))
+    return ids
+
+
+def mod_loaded(game, modid):
+    """-> what shows that the game's current launch loaded `modid` (its log), or None."""
+    t = game.text()
+    if modid in RI.loaded_mods(t) or re.search(r"\bmod/" + re.escape(modid) + r"\b", t):
+        return "latest.log"
+    return None
+
+
+def copies_of(root, digest, size):
+    """Every file under root with this sha256, by its path under root (any name: AutoModpack keeps its own copies)."""
+    out = []
+    for dp, _, fn in os.walk(root):
+        for n in sorted(fn):
+            f = pathlib.Path(dp) / n
+            try:
+                if f.stat().st_size == size and sha256(f) == digest:
+                    out.append(f.relative_to(root).as_posix())
+            except OSError:
+                pass
+    return sorted(out)
+
+
+def player_copies(ctx, game, hm):
+    """A host mod's copies on the player's computer: in the game's folder, and in AutoModpack's shared data (under the
+    game's XDG_DATA_HOME)."""
+    xdg = ctx.work / "xdg" / XDG_DIRS[game.role]
+    return (["game/" + x for x in copies_of(game.dir, hm["sha256"], hm["size"])]
+            + (["data/" + x for x in copies_of(xdg, hm["sha256"], hm["size"])] if xdg.is_dir() else []))
+
+
 def amp_fingerprint(game_dir):
     """The SHA-256 fingerprint of AutoModpack's certificate in a host's game folder (64 hex), or None."""
     pem = read(pathlib.Path(game_dir) / "automodpack/credentials/certificate.crt")
@@ -428,6 +487,7 @@ class Ctx:
         self.installer_jar = None
         self.lobby_url = None
         self.vid = None
+        self.host_mods = []                         # --host-mod: [{"name", "sha256", "size", "ids"}]
 
     def audio_env(self, role):
         """Each game's own PulseAudio sink and microphone (lan/audio-rig.sh) when --voice is on, else no sound."""
@@ -918,14 +978,22 @@ def current_invite(ctx, host, after=None, timeout=180):
 # AutoModpack's first-join screens, at 1280x720 (the game's window is 854x480, centred): read off screenshots of
 # AutoModpack 5.0.0-rc.7. The review screen: tick "I understand the risk and trust this server", then Download (its
 # "Keep existing mod files" box is left as a friend would leave it). The restart screen: "Yes, close the game".
-# The review screen logs nothing when it opens, so it is recognised by its pixels: Download's grey face at
-# AMP_BUTTON_FACE and a checkbox at (253, 517) ("Keep N existing mod files", or the risk box below it when a file was
-# not found on Modrinth or CurseForge, which also puts the Keep box at (253, 443)).
+# The review screen logs nothing when it opens, so it is recognised by its pixels: Download's face at AMP_BUTTON_FACE
+# (grey when live, dark while the risk box is unticked) and a checkbox at (253, 517) ("Keep N existing mod files", or
+# the risk box below it when a file was not found on Modrinth or CurseForge, which also puts the Keep box at (253, 443)).
+# The risk box is locked for a ten-second read countdown after the screen opens (a click before then does nothing), so
+# the harness waits it out, ticks the box, and presses Download only once a frame shows Download live.
+# A later join to a host whose pack changed (a mod added or removed) shows "Review update" instead: Back, Review files
+# and Update, Update where Download is (live grey), and no checkbox; its log line is AMP_UPDATE, not AMP_SCAN.
 AMP_SCAN = "scanning existing mods before the review screen"
+AMP_UPDATE = "Modpack update required"
 AMP_RESTART = "asking the player to restart"
 AMP_RISK_BOX, AMP_DOWNLOAD, AMP_CLOSE = (253, 517), (846, 563), (795, 563)
 AMP_BUTTON_FACE = (760, 563)
+AMP_UPDATE_BACK, AMP_BUTTON_GAP = (430, 563), (533, 563)
 GREY_BUTTON, CHECKBOX = (111, 111, 111), ((44, 44, 44), (51, 51, 51))
+DISABLED_BUTTON = (44, 44, 44)          # Download's face while the risk box is unticked
+AMP_RISK_READ_S = 10                    # AutoModpack's read countdown before the risk box can be ticked
 
 
 def pixel(png, x, y):
@@ -936,18 +1004,48 @@ def pixel(png, x, y):
     return tuple(int(v) for v in m.groups()) if m else None
 
 
-def amp_review_layout(png):
+def amp_review_layout(png, px=pixel):
     """None (not AutoModpack's review screen), "plain" (every file found: Download is live) or "risk" (a file was not
-    found: the risk box must be ticked first)."""
-    if not near(pixel(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) or not checkbox_at(png, AMP_RISK_BOX[1]):
+    found: the risk box must be ticked first, and until it is Download is disabled)."""
+    if not near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON, DISABLED_BUTTON)) or not checkbox_at(png, AMP_RISK_BOX[1], px):
         return None
-    return "risk" if checkbox_at(png, 443) else "plain"
+    return "risk" if checkbox_at(png, 443, px) else "plain"
 
 
-def checkbox_at(png, y):
-    """AutoModpack's checkbox in the row at y: its black edge at x=237 and its grey face at x=253 (the panel behind
-    it is the blurred world, never both)."""
-    return near(pixel(png, 237, y), ((6, 6, 6),)) and near(pixel(png, AMP_RISK_BOX[0], y), CHECKBOX)
+def amp_update_layout(png, px=pixel):
+    """AutoModpack's "Review update" screen (a pack that changed since the last join): Update live where Download is,
+    no checkbox in the row where the first-install screens always have one, Back's face at AMP_UPDATE_BACK and the gap
+    between Back and Review files at AMP_BUTTON_GAP (AutoModpack's "Preparing update" wait screen has one wide grey
+    Cancel there instead, and no Back)."""
+    return (near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) and not checkbox_at(png, AMP_RISK_BOX[1], px)
+            and near(px(png, *AMP_UPDATE_BACK), (GREY_BUTTON,), tol=8) and not near(px(png, *AMP_BUTTON_GAP), (GREY_BUTTON,), tol=8))
+
+
+def download_live(png, px=pixel):
+    """AutoModpack's Download button is live (its grey face), not disabled."""
+    return near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,))
+
+
+def checkbox_at(png, y, px=pixel):
+    """AutoModpack's (unticked) checkbox in the row at y: its black edge at x=237 and its grey face at x=253 (the panel
+    behind it is the blurred world, never both)."""
+    return near(px(png, 237, y), ((6, 6, 6),)) and near(px(png, AMP_RISK_BOX[0], y), CHECKBOX)
+
+
+def tick_risk_box(guest, label, tries=4):
+    """The risk screen: wait out AutoModpack's read countdown, tick "I understand the risk and trust this server", and
+    check on a frame that Download went live; a click that did not take is tried again (a click on a ticked box would
+    untick it, so only while Download is still disabled). -> (ticked, the frame that shows it)."""
+    time.sleep(AMP_RISK_READ_S + 2)
+    png = None
+    for i in range(tries):
+        guest.click(*AMP_RISK_BOX)
+        time.sleep(1.5)
+        png = guest.shot(f"{label}-amp-risk-ticked-{i + 1}")
+        if download_live(png):
+            return True, png
+        time.sleep(2)
+    return False, png
 
 
 def near(rgb, colours, tol=4):
@@ -956,8 +1054,8 @@ def near(rgb, colours, tol=4):
 
 
 def attempt(ctx, guest, host, address, timeout=420, label="join"):
-    """Launch `guest` joining `address`; press through AutoModpack's first-join screens as a friend does (the risk box,
-    Download, then "Yes, close the game"); watch both logs. -> "joined" | "refused" | "exited" | "timeout". The game is
+    """Launch `guest` joining `address`; press through AutoModpack's screens as a friend does (the risk box, Download,
+    or Update on a pack that changed; then "Yes, close the game"); watch both logs. -> "joined" | "refused" | "exited" | "timeout". The game is
     left running when joined or refused; the caller stops it. Every AutoModpack screen met is listed in
     ctx.amp_screens."""
     name = guest.acc["name"]
@@ -989,9 +1087,26 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
                 time.sleep(2)
                 guest.shot(f"{label}-amp-review-{layout}")
                 ctx.amp_screens.append(f"{label}: review ({layout})")
-                for xy in ((AMP_RISK_BOX, AMP_DOWNLOAD) if layout == "risk" else (AMP_DOWNLOAD,)):
-                    guest.click(*xy)
+                ticked = True
+                if layout == "risk":
+                    ticked, frame = tick_risk_box(guest, label)
+                    ctx.amp_screens.append(f"{label}: risk box " + ("ticked, Download live" if ticked else
+                                                                    "would not tick, Download still disabled")
+                                           + f" ({pathlib.Path(frame).name if frame else 'no frame'})")
+                if ticked:
+                    guest.click(*AMP_DOWNLOAD)
                     time.sleep(1.5)
+            else:
+                png.unlink()
+        if AMP_UPDATE in g and "update" not in done and "review" not in done and AMP_RESTART not in g:
+            png = guest.shot(f"{label}-amp-wait")
+            if amp_update_layout(png):
+                done.add("update")
+                time.sleep(2)
+                guest.shot(f"{label}-amp-review-update")
+                ctx.amp_screens.append(f"{label}: review update")
+                guest.click(*AMP_DOWNLOAD)          # Update is where Download is
+                time.sleep(1.5)
             else:
                 png.unlink()
         if AMP_RESTART in g and "restart" not in done:
@@ -1019,7 +1134,7 @@ def run(a):
     ck = ctx.checks
     acc = accounts(ctx)
     result = {"mc": a.mc, "session": a.session, "lobby": a.lobby, "path": a.path, "control": a.break_ or None,
-              "mode": "smoke" if a.smoke else "full"}
+              "mode": "smoke" if a.smoke else "host-mod" if a.host_mod else "full"}
     displays, games = [], []
     try:
         jar = pathlib.Path(a.moddyfriends).resolve() if a.moddyfriends else None
@@ -1039,6 +1154,14 @@ def run(a):
         hdir, fdir = install(ctx, acc, jar)
         if hdir is None:
             return finish(ctx, result)
+        for src in a.host_mod or ():
+            src = pathlib.Path(src).resolve()
+            shutil.copyfile(src, hdir / "mods" / src.name)
+            ctx.host_mods.append({"name": src.name, "sha256": sha256(src), "size": src.stat().st_size,
+                                  "ids": jar_mod_ids(src)})
+            print(f"  host mod {src.name} ({', '.join(ctx.host_mods[-1]['ids']) or 'no mod id'}) in the host's mods/",
+                  flush=True)
+        result["host_mods"] = ctx.host_mods
         carrier = fetch_carrier(a.mc, ctx.work / "carrier" / f"gatec-carrier-{a.mc}.jar")
         shutil.copyfile(carrier, hdir / "mods" / carrier.name)
         exclude_from_pack(hdir, "mods/gatec-carrier*.jar")
@@ -1054,8 +1177,11 @@ def run(a):
         friend = Game(ctx, "friend", ctx.work / "mc-friend", fdir, acc["friend"])
         games = [host, friend]
         mods_before = sorted(p.name for p in (fdir / "mods").glob("*.jar"))
-        session_a(ctx, acc, host, friend, mods_before)
-        if not a.smoke:
+        if a.host_mod:
+            host_mod_session(ctx, acc, host, friend)
+        else:
+            session_a(ctx, acc, host, friend, mods_before)
+        if not a.smoke and not a.host_mod:
             madeup = Game(ctx, "madeup", ctx.work / "mc-friend", mdir, acc["madeup"])
             shutil.copytree(fdir, mdir, ignore=shutil.ignore_patterns("logs", "crash-reports"))
             games.append(madeup)
@@ -1216,6 +1342,89 @@ def session_a(ctx, acc, host, friend, mods_before):
     res = wait_for(lambda: pt_finished(ptout) or not host.alive(), 240)
     ck.add("host.playtest-a", "the host's playtest for session A passed", "SMOKEHARNESS_BOOT_TEST: PASS" in host.text(),
            pt_summary(ptout))
+    host.stop()
+
+
+def host_mod_script(ctx, acc, part):
+    friend = acc["friend"]["name"]
+    lines = [f"@intent --host-mod, part {part}: open to friends; the friend comes (AutoModpack's sync first) and goes",
+             "@world flat seed=%d" % (3 + part), "@continue-on-fail"] + env_allows(ctx) + [
+        "", "@step open to friends", "time set noon", "gamerule doDaylightCycle false", "gamerule doMobSpawning false",
+        publish_command(ctx), "@wait 2s",
+        "", "@step the friend joins",
+        "@repeat 1000 until execute if entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
+        "@shot friend-in",
+        "", "@step the friend leaves",
+        "@allow error Exception caught in connection",
+        "@repeat 1000 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat"]
+    return "\n".join(lines) + "\n"
+
+
+def join_through_sync(ctx, friend, host, address, label, tries=3):
+    """The friend joins as a friend does: AutoModpack's sync closes the game, the friend starts it again. -> outcomes."""
+    outs = []
+    for i in range(tries):
+        o = attempt(ctx, friend, host, address, timeout=300, label=f"{label}-{i + 1}")
+        outs.append(o)
+        if o != "exited" or any("would not tick" in x for x in ctx.amp_screens):
+            break
+    return outs
+
+
+def host_mod_session(ctx, acc, host, friend):
+    """--host-mod: the friend gets the host's mod through AutoModpack, and loses it once the host deletes it."""
+    ck, hms = ctx.checks, ctx.host_mods
+    # part 1: the host with the mods; the friend already on the host's list (FriendsFile's format; the game's
+    # /moddyfriends add takes only someone who just tried to join, and the refusal is the full run's to test)
+    ctx.host_friends.parent.mkdir(parents=True, exist_ok=True)
+    ctx.host_friends.write_text(json.dumps({"schema": 1, "friends": [
+        {"uuid": acc["friend"]["uuid"].replace("-", "").lower(), "name": acc["friend"]["name"], "added": ""}]}),
+        encoding="utf-8")
+    launch_host(ctx, host, host_mod_script(ctx, acc, 1), "host-mod-1")
+    up = host_ready(ctx, host)
+    ck.add("host.opens", "the host, with the host mod(s) in mods/, opens to friends", up)
+    if not up:
+        return
+    address = current_invite(ctx, host)
+    outs = join_through_sync(ctx, friend, host, address or "", "hostmod-1") if address else ["no address"]
+    seen = [x for x in ctx.amp_screens if x.startswith("hostmod-1")]
+    for hm in hms:
+        loaded = {i: mod_loaded(friend, i) for i in hm["ids"]} if outs[-1] == "joined" else {}
+        cps = player_copies(ctx, friend, hm)
+        ck.add("hostmod.synced", f"the friend gets the host's {hm['name']}: its game loads it and has its exact bytes",
+               outs[-1] == "joined" and bool(loaded) and all(loaded.values()) and bool(cps),
+               f"friend launches {len(outs)} ({', '.join(outs)}); loaded: {loaded}; same sha256 at {cps or 'nowhere'}; "
+               f"AutoModpack: {'; '.join(seen) or 'no screen'}")
+    if outs[-1] == "joined":
+        friend.shot("hostmod-1-in-world")
+    friend.stop()
+    old = (address or "").split("#")[0]
+    wait_for(lambda: not host.alive(), 20)
+    host.stop()
+    # part 2: the host closes the game, deletes the mods, starts again (AutoModpack makes its pack at each start)
+    for hm in hms:
+        (host.dir / "mods" / hm["name"]).unlink()
+    n = len(ctx.amp_screens)
+    launch_host(ctx, host, host_mod_script(ctx, acc, 2), "host-mod-2")
+    up = host_ready(ctx, host)
+    address = current_invite(ctx, host, after=old) if up else None
+    outs = join_through_sync(ctx, friend, host, address, "hostmod-2") if address else ["the host did not open"]
+    for hm in hms:
+        loaded = {i: mod_loaded(friend, i) for i in hm["ids"]} if outs[-1] == "joined" else {}
+        cps = player_copies(ctx, friend, hm)
+        # AutoModpack keeps every file it replaced or removed in its shared store (data/, "the instance timeline"), so
+        # a player can roll back; only a copy in the game's folder is one the game can load
+        in_game = [c for c in cps if c.startswith("game/")]
+        ck.add("hostmod.removed", f"once the host deletes {hm['name']}, the friend's next join no longer loads it and "
+               "keeps no copy in its game folder", outs[-1] == "joined" and not any(loaded.values()) and not in_game,
+               f"friend launches {len(outs)} ({', '.join(outs)}); still loaded: {[i for i, v in loaded.items() if v]}; "
+               f"copies in the game folder: {in_game or 'none'}; kept in AutoModpack's store: "
+               f"{[c for c in cps if not c.startswith('game/')] or 'none'}; "
+               f"AutoModpack: {'; '.join(ctx.amp_screens[n:]) or 'no screen'}")
+    if outs[-1] == "joined":
+        friend.shot("hostmod-2-in-world")
+    friend.stop()
+    wait_for(lambda: not host.alive(), 20)
     host.stop()
 
 
@@ -1390,6 +1599,8 @@ def make_parser():
     ap.add_argument("--mod-src", help="the mod/ folder --break builds from (default: this checkout's mod/)")
     ap.add_argument("--smoke", action="store_true", help="tier 2's short pass: only the checks that need a real "
                     "signed-in account (verdict.SMOKE_CHECKS); no voice, made-up account or next session")
+    ap.add_argument("--host-mod", action="append", metavar="JAR", help="on demand: the host-only mod run (a jar put "
+                    "in the host's mods/, synced to the friend, then deleted); repeatable")
     ap.add_argument("--break", dest="break_", choices=("join-rule",), help="the negative control")
     ap.add_argument("--work", default=str(ROOT / "tests/e2e/friends/out/work"))
     ap.add_argument("--out", default=str(ROOT / "tests/e2e/friends/out/run"))
@@ -1414,6 +1625,11 @@ def check_args(a):
         return "--smoke is not a control run: drop --break"
     if a.smoke and a.path != "relay":
         return "--smoke checks the lobby and the relay: use --path relay"
+    if a.host_mod and (a.smoke or a.break_):
+        return "--host-mod is a run of its own: drop --smoke and --break"
+    for j in a.host_mod or ():
+        if not pathlib.Path(j).is_file():
+            return f"--host-mod {j}: no such file"
     return None
 
 
@@ -1423,7 +1639,7 @@ def main(argv=None):
     if err:
         print(f"harness: {err}", file=sys.stderr)
         return 2
-    if a.smoke:
+    if a.smoke or a.host_mod:
         a.voice = False
     return run(a)
 
