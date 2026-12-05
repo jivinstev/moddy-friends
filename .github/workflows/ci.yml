@@ -161,6 +161,9 @@ jobs:
         via: [download, paste]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # the bundles the window reads: the checkout's (the drive sets moddyfriends.bundleDir), not the published one (F27)
+      MODDY_FRIENDS_BUNDLE_DIR: ${{ github.workspace }}/bundles
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

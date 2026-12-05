@@ -2,7 +2,7 @@
 """Pin the multiplayer bundle: one file covering every Minecraft version the multiplayer mods support (F9).
 
     python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--interim] [--hold KEY=VERSION ...]
-                                [--take moddy|isle|arena=X.Y.Z ...] [--friends-from ID] [--force] [--print]
+                                [--take moddy|isle|arena=X.Y.Z ...] [--friends-from ID] [--follow ID] [--force] [--print]
 
 For each Minecraft release version from 1.21.1 up (Modrinth's own game-version list, never a fixed one):
   * e4all (Modrinth `e4all`, F13) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
@@ -50,6 +50,16 @@ interim release was tested with rather than whatever is newest that day.
 installs, on each version that has it (other versions keep their newest full release); the newest pre-release stays in
 `prerelease`. It is the maintainer's choice of a whole ladder ahead of its full release (F26), so the bundle says so in
 `interim`. A pin bump like this is checked by tools/pin-check.py, not the end-to-end test (F26).
+
+--follow ID is what the unattended follow workflow runs (F27, tools/follow.py): bundle ID with only Moddy's and Moddy
+Worlds' FULL releases followed. Everything that decides how friends connect is held exactly as ID has it: `mods`, every
+version's multiplayer pins (e4all, Simple Voice Chat, AutoModpack, Moddy Friends), `unsupported`, `beta_only`, and the
+set of Play with friends versions (none added, none removed). Per version, Moddy's and each world's `release` moves
+only to a NEWER full release (never backwards, never to a pre-release: a pin chosen with --take stays until a full
+release passes it); `prerelease` and `unknown` are held; NeoForge follows a moved Moddy (the version it was built on).
+Just Moddy keeps its versions (plus a friends version that gains a full Moddy release) and follows the same rule.
+`interim` is rewritten to say what is still a pre-release. Needs GitHub's release list (the API; in CI, its token).
+--interim, --hold, --take, --no-worlds and --friends-from have nothing to do with it and are refused.
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
 same (then nothing is written; --force writes anyway). The same inputs give the same bytes (sorted keys, no
@@ -554,6 +564,100 @@ def build_solo(get, bid, base, log=print, git=run_git):
     return B.validate(json.loads(json.dumps(b)))
 
 
+# ── --follow (F27) ──────────────────────────────────────────────────────────────────────────────────────────────────
+def forward(old, new):
+    """`new` when it is a newer version than `old` (or there is no `old`), else `old`: a pin never moves backwards."""
+    if new and (not old or vkey(new["version"]) > vkey(old["version"])):
+        return new
+    return old
+
+
+def is_pre(gh, repo, tag):
+    """True when the release `tag` of `repo` is a pre-release (from the API's release list)."""
+    return any(r.get("tag_name") == tag and r.get("prerelease") for r in gh.releases(repo) or [])
+
+
+def newest_full(gh, repo, name, mc, asset_fmt, extra=None):
+    """The newest FULL release pin of series `name` for `mc` (never a pre-release), or None."""
+    return (pins_for(gh, repo, name, mc, asset_fmt, extra) or {}).get("release")
+
+
+def build_follow(get, bid, base, log=print, git=run_git):
+    """Bundle `bid`: `base` with Moddy's and Moddy Worlds' newer full releases followed, and nothing else moved
+    (--follow; see the module's docstring)."""
+    gh = GitHub(get, git, log)
+    for repo in (MODDY_REPO, WORLDS_REPO, B.FRIENDS_REPO):
+        if gh.releases(repo) is None:
+            raise Fail(f"--follow: GitHub's release list for {repo} could not be read (set GITHUB_TOKEN)")
+    b = {k: json.loads(json.dumps(base[k])) for k in ("schema", "repositories", "mods", "versions", "unsupported",
+                                                      "beta_only") if k in base}
+    b["id"] = bid
+    moddy_fmt = "moddingfromamod-{ver}+mc{mc}.jar"
+    kept_pre = {}                                  # TAKE_NAMES key -> {version}: a held release that is a pre-release
+
+    def follow_entry(e, repo, series, key, mc, fmt, extra=None):
+        e = dict(e) if e else None
+        old = (e or {}).get("release")
+        new = forward(old, newest_full(gh, repo, series, mc, fmt, extra))
+        if new is not old:
+            log(f"  {mc}: {TAKE_NAMES[key]} {old['version'] if old else 'none'} -> {new['version']}")
+            e = e or empty_entry()
+            e["release"] = new
+        elif old and is_pre(gh, repo, old["tag"]):
+            kept_pre.setdefault(key, set()).add(old["version"])
+        return e, new is not old
+
+    for mc in B.invite.sorted_mc(b["versions"]):
+        v = b["versions"][mc]
+        md, moved = follow_entry(v.get("moddy"), MODDY_REPO, "moddingfromamod", "moddy", mc, moddy_fmt)
+        v["moddy"] = md
+        if moved:
+            neo = props(gh.file_at(MODDY_REPO, md["release"]["tag"], "gradle.properties")).get("neo_version")
+            if neo:
+                v["neoforge"], v["neoforge_from"] = neo, f"Moddy {md['release']['tag']}"
+        if v.get("worlds") is not None:
+            for w in ("isle", "arena"):
+                e, _ = follow_entry(v["worlds"].get(w), WORLDS_REPO, w, w, mc, "moddy" + w + "-{ver}+mc{mc}.jar",
+                                    core_of(gh, w))
+                v["worlds"][w] = e or empty_entry()
+    solo = {}
+    base_solo = B.solo_versions(base)
+    for mc in B.invite.sorted_mc(set(base_solo) | set(b["versions"])):
+        v = b["versions"].get(mc)
+        if v is not None:
+            rel = (v.get("moddy") or {}).get("release")
+            if rel:
+                solo[mc] = {"neoforge": v["neoforge"], "neoforge_from": v["neoforge_from"], "moddy": rel}
+            continue
+        e = json.loads(json.dumps(base_solo[mc]))
+        new = forward(e["moddy"], newest_full(gh, MODDY_REPO, "moddingfromamod", mc, moddy_fmt))
+        if new is not e["moddy"]:
+            neo = props(gh.file_at(MODDY_REPO, new["tag"], "gradle.properties")).get("neo_version")
+            if neo:
+                log(f"  {mc}: Just Moddy: Moddy {e['moddy']['version']} -> {new['version']}")
+                e = {"neoforge": neo, "neoforge_from": f"Moddy {new['tag']}", "moddy": new}
+            else:
+                log(f"  {mc}: Moddy {new['version']} names no neo_version; Just Moddy kept at {e['moddy']['version']}")
+        elif is_pre(gh, MODDY_REPO, e["moddy"]["tag"]):
+            kept_pre.setdefault("moddy", set()).add(e["moddy"]["version"])
+        solo[mc] = e
+    b["solo"] = solo
+    why = []
+    pre = sorted({(v["mods"]["moddyfriends"]["version_number"], mc) for mc, v in b["versions"].items()
+                  if (v["mods"].get("moddyfriends") or {}).get("prerelease")}, key=lambda t: (vkey(t[0]), vkey(t[1])))
+    if pre:
+        why.append(f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
+                   f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
+                   "releases replace it (F21)")
+    if kept_pre:
+        why.append(", ".join(f"{TAKE_NAMES[k]} {', '.join(sorted(kept_pre[k], key=vkey))}" for k in sorted(kept_pre))
+                   + " chosen by the maintainer ahead of a full release (F26)")
+    if why:
+        b["interim"] = "; ".join(why)
+    b["summary"] = B.summarize(b)
+    return B.validate(json.loads(json.dumps(b)))
+
+
 def pin_word(e):
     if not e:
         return "none"
@@ -587,6 +691,9 @@ def main(argv=None, get=http_get, log=print):
     ap.add_argument("--take", action="append", default=[], metavar="SERIES=VERSION",
                     help="pin this release of moddy, isle or arena as the release on every version that has it, "
                          "even a pre-release (the maintainer's choice ahead of a full release; an interim bundle, F26)")
+    ap.add_argument("--follow", metavar="ID",
+                    help="bundle ID with only Moddy's and Moddy Worlds' newer full releases followed, everything that "
+                         "decides how friends connect held exactly (F27: the unattended follow workflow)")
     ap.add_argument("--force", action="store_true", help="write even when the newest bundle says the same")
     ap.add_argument("--print", action="store_true", help="print the bundle, write nothing")
     a = ap.parse_args(argv)
@@ -608,10 +715,18 @@ def main(argv=None, get=http_get, log=print):
     bid = next_id(out, a.date)
     if a.friends_from and (a.interim or holds or a.no_worlds or take):
         ap.error("--friends-from keeps that bundle's friends pins: --interim, --hold, --take and --no-worlds have nothing to do")
+    if a.follow and (a.friends_from or a.interim or holds or a.no_worlds or take):
+        ap.error("--follow holds every friends pin and follows full releases only: --friends-from, --interim, --hold, "
+                 "--take and --no-worlds have nothing to do")
     if a.no_worlds and any(k in take for k in ("isle", "arena")):
         ap.error("--take isle/arena pins Moddy Worlds: not with --no-worlds")
     try:
-        if a.friends_from:
+        if a.follow:
+            base = B.load_local(a.follow, out)
+            if base is None:
+                raise Fail(f"--follow {a.follow}: no such bundle in {out}")
+            b = build_follow(get, bid, base, log)
+        elif a.friends_from:
             base = B.load_local(a.friends_from, out)
             if base is None:
                 raise Fail(f"--friends-from {a.friends_from}: no such bundle in {out}")

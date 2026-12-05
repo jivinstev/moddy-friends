@@ -87,6 +87,7 @@ java -jar moddy-friends.jar java        the Javas on this machine, in the order 
   since. Both read `.moddy-friends.json`, the record this installer keeps in each instance, and touch nothing else: not
   worlds, not other settings, not other mods. `uninstall` leaves a guest's launcher profile (delete it in the Launcher
   if you want).
+- `--bundle ID` (`host`, `solo`) installs that published bundle rather than the current one (F27).
 - `solo`: asks which Minecraft version (or `--mc`; Enter takes the newest one that also has Play with friends), then
   installs NeoForge, Moddy and the profile "Moddy". Running it again repairs it; `repair` and `uninstall` cover it.
 - `friends`: `list` prints the list and where it is kept; `add NAME` checks the name with Mojang and stores the account
@@ -102,7 +103,8 @@ curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/in
 ```
 
 `python3 tools/release-bundle.py --out DIR --tag v<X.Y.Z> --jar java/build/moddy-friends.jar` builds a release's
-files: the stamped `install.sh` and `install.ps1` (the tag and the jar's sha256), every `bundle-<id>.json`, the jar and
+files: the stamped `install.sh` and `install.ps1` (the tag and the jar's sha256), every committed `bundle-<id>.json` (the
+installer reads bundles from the `bundles` release, F27; these copies keep older invitations working), the jar and
 its downloads per system (below), and `SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
 and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. Once the owner has
@@ -272,6 +274,26 @@ pre-release, and the bundle then says so in its `interim` field; `--hold KEY=VER
 version (with the reason). The installers download Moddy Friends like any other pin, check its sha512, record it in
 the state file, and repair and uninstall it.
 
+**Where the installer gets the bundle (F27).** The jar carries no bundle. When it runs, `host` and `solo` read
+`current.json` from this repository's rolling pre-release `bundles`
+(`https://github.com/jivinstev/moddy-friends/releases/download/bundles/current.json`, a plain download, not GitHub's
+API), and `join` fetches the bundle its invitation names, `bundle-<id>.json`, from the same release (older ones also
+from the installer releases that carried them). There is no built-in copy to fall back on: without the download it says
+it needs the internet. A bundle written for a newer installer (a higher `schema`) is refused with words saying to
+download the newest installer from the site. Every `bundle-<id>.json` ever published stays on that release, never
+deleted or replaced, because invitations name them.
+
+**Following Moddy and Moddy Worlds (F27).** `.github/workflows/follow.yml` runs every hour with no person and no model
+(`tools/follow.py`): `pin-bundle.py --follow <newest bundle>` moves Moddy and Moddy Worlds to their newest **full**
+releases (and NeoForge with Moddy), holding Moddy Friends, every multiplayer mod and the set of versions exactly; a
+pre-release is never followed (`--take` stays the maintainer's). If only those pins moved, it runs the pin check
+(`pin-check.yml`, F26) in the same run, and only when that is green commits the bundle and the "Supported versions"
+section above to `main`, uploads `bundle-<id>.json` and makes it `current.json`. Anything else publishes nothing and
+opens or updates the one `follow-red` issue (it closes itself on the next good run). A bundle a person merges is
+published by the next run if it only moves pins; one that changes how friends connect waits for its end-to-end test
+and then **Actions > follow > Run workflow, publish_committed** (which is also how the first `current.json` is made).
+A weekly run keeps GitHub from disabling the schedule after 60 days without activity.
+
 **The interim bundles, `bundles/2026-12-04.2.json` to `2026-12-05.2.json` (F21).** Since `2026-12-05.3` every supported
 version pins the version ladder's full release of Moddy Friends 0.2.0, each one checked by the end-to-end tests with
 the stand-in and with real accounts before it was promoted. Before that, players kept the 1.21.8 that works today until the version
@@ -311,6 +333,8 @@ guessed.
 - **An invitation naming an older bundle** installs that bundle's set: from `2026-12-04.2` to `2026-12-05.2` that is
   Moddy Friends on 1.21.8 alone, and before them no Moddy Friends, so there the host's game does not check the friends
   list.
+- **The installer needs the internet to read the current bundle** (F27): it carries none of its own, so with
+  GitHub unreachable it stops and says so rather than installing an old set.
 - **The address is new every session** (e4all; F13): the host sends it each time. A friend's profile and mods stay.
 - **AutoModpack 5.0.0-rc.7 is a beta**, the version tested through e4all; on a first join it restarts the friend's
   game once.
@@ -333,6 +357,7 @@ guessed.
 - `vendor/mmvu/`: the player installer of [mc-mod-version-upgrade](https://github.com/jivinstev/mc-mod-version-upgrade)
   (MIT), unchanged, which the end-to-end tests use to set up real games; `THIRD_PARTY.md` says which commit and why.
 - `bundles/`, `tools/pin-bundle.py`, `tools/release-bundle.py`, `bootstrap/`: the pins, and the release;
+  `tools/follow.py` and `.github/workflows/follow.yml`: following Moddy's and Moddy Worlds' full releases (F27);
   `launchers/java-places.txt` and `tools/java-places.py`: where the scripts look for a Java.
 - `spike/`: the feasibility spike (M0) checklist; `docs/DECISIONS.md`: the decisions, open and taken;
   `docs/FRIENDS_MOD_PLAN.md`: the plan for e4all with a friends list.

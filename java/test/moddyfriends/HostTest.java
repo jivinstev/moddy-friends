@@ -207,6 +207,27 @@ public class HostTest extends Case {
         T.eq(null, State.read(d));
     }
 
+    /** F27: with no folder of bundles (a player's install), host reads the published current.json, and only that. */
+    public void testHostReadsThePublishedBundle() throws Exception {
+        Path d = World.curseforge(cf, "Pack", "1.21.8", "21.8.57");
+        Core.Context c = ctx(roots);
+        c.bundles = null;
+        java.util.Map<String, String> hidden = new java.util.HashMap<>();
+        hidden.put("--friends-file", null);
+        Core.Args a = Cli.parse(new String[]{"host", "--instance", d.toString(), "--name", "exampleplayer", "--yes",
+                "--minecraft-dir", mc.toString(), "--dry-run"}, hidden);
+        Ask ask = new Ask(true, log::add, q -> {
+            throw new AssertionError("asked " + q);
+        });
+        T.raises(Refuse.BadBundle.class, "Moddy Friends needs the internet", () -> Cli.dispatch(a, w, ask, log::add, c));
+        w.blobs.put(Bundle.CURRENT_URL, Bundle.dumps(w.bundle).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        T.eq(0, Cli.dispatch(a, w, ask, log::add, c));
+        int i = -1;
+        for (int k = 0; k < log.size(); k++) if (log.get(k).startsWith("Dry run: the invitation link")) i = k;
+        T.eq("2026-12-02.1", Invite.decode(log.get(i + 1).strip()).bundle);
+        T.check(w.calls.contains(Bundle.CURRENT_URL), "current.json was read");
+    }
+
     public void testSeveralInstancesNeedAChoiceWithYes() throws Exception {
         World.curseforge(cf, "A", "1.21.8", "21.8.57");
         World.prism(pr, "B", "1.21.8", "21.8.57");

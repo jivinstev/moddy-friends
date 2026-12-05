@@ -27,8 +27,8 @@ import javax.tools.ToolProvider;
  *                                   with on a desktop (java/drive/; never part of the installer)
  * </pre>
  *
- * Output: java/build/moddy-friends.jar (Java 21 bytecode, Main-Class moddyfriends.Main, the bundles/ inside it,
- * every entry dated 1980-02-01 so the same sources give the same jar).
+ * Output: java/build/moddy-friends.jar (Java 21 bytecode, Main-Class moddyfriends.Main, every entry dated 1980-02-01
+ * so the same sources give the same jar). It carries no bundle: the installer reads the published one at run time (F27).
  */
 public class Build {
     static final Path ROOT = Path.of(".").toAbsolutePath().normalize();
@@ -85,20 +85,8 @@ public class Build {
         }
     }
 
-    /** The bundles (and java/resources, when there is one) into the classes, with bundles/index.txt listing them. */
+    /** java/resources, when there is one, and the Java search order, into the classes (no bundle: F27). */
     static void resources() throws IOException {
-        Path dest = CLASSES.resolve("bundles");
-        Files.createDirectories(dest);
-        StringBuilder idx = new StringBuilder();
-        try (Stream<Path> s = Files.list(ROOT.resolve("bundles"))) {
-            for (Path p : s.sorted().toList()) {
-                String n = p.getFileName().toString();
-                if (!n.endsWith(".json")) continue;
-                Files.copy(p, dest.resolve(n));
-                idx.append(n, 0, n.length() - 5).append('\n');
-            }
-        }
-        Files.writeString(dest.resolve("index.txt"), idx.toString(), StandardCharsets.UTF_8);
         // where to look for a Java, the one source the launch scripts and the paste line are written from (JavaFinder)
         Files.createDirectories(CLASSES.resolve("moddyfriends"));
         Files.copy(ROOT.resolve("launchers/java-places.txt"), CLASSES.resolve("moddyfriends/java-places.txt"),

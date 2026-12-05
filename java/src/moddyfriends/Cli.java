@@ -142,7 +142,7 @@ public final class Cli {
     /** Runs one command. {@code ctx} and {@code net} are the test seams; null means the real ones. */
     public static int run(String[] argv, Net net, Ask ask, Feedback fb, Core.Context ctx, PrintStream err) {
         Map<String, String> hidden = new java.util.HashMap<>();
-        hidden.put("--bundle-dir", null);          // the tests' bundles (default: the ones inside the jar)
+        hidden.put("--bundle-dir", null);          // the tests' bundles (default: the published ones, F27)
         hidden.put("--friends-file", null);        // the tests' friends list (default: this computer user's)
         hidden.put("--mojang-standin", null);      // the e2e tests' name check, on 127.0.0.1 only (MojangStandin)
         Core.Args a;

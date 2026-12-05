@@ -1,7 +1,6 @@
 package moddyfriends;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -24,6 +23,16 @@ import java.util.regex.Pattern;
 public final class Bundle {
     public static final long SCHEMA = 1;
     public static final String FRIENDS_REPO = "jivinstev/moddy-friends";
+    /**
+     * The rolling release every bundle is published on (F27): current.json (the bundle host and Just Moddy install from)
+     * and bundle-&lt;id&gt;.json for every bundle ever published. Plain github.com downloads, never the API (its 60 requests
+     * an hour per address would refuse players).
+     */
+    public static final String BUNDLES_TAG = "bundles";
+    public static final String DOWNLOADS = "https://github.com/" + FRIENDS_REPO + "/releases/download/" + BUNDLES_TAG + "/";
+    public static final String CURRENT_URL = DOWNLOADS + "current.json";
+    /** Where a player gets the newest installer (F27: a bundle newer than this installer reads). */
+    public static final String INSTALLER_PAGE = "www.moddythewishwatch.com/friends";
     public static final List<String> TRUSTED_REPOS = List.of("jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds");
     public static final Pattern MODRINTH_URL = Pattern.compile(
             "https://cdn\\.modrinth\\.com/data/[A-Za-z0-9]{8}/versions/[A-Za-z0-9]{8}/[A-Za-z0-9._+%-]+");
@@ -111,6 +120,8 @@ public final class Bundle {
     public static Map<String, Object> validate(Object o) {
         Map<String, Object> b = Json.map(o);
         need(b != null, "", "not an object");
+        if (b.get("schema") instanceof Long && (Long) b.get("schema") > SCHEMA)
+            throw new Refuse.BadBundle(newerSchemaLine(b.get("schema")));
         need(Long.valueOf(SCHEMA).equals(b.get("schema")), "", "schema " + pyRepr(b.get("schema")) + ", this installer reads " + SCHEMA);
         need(full(Invite.BUNDLE_RE, b.get("id")), "", "id is not YYYY-MM-DD.N");
         Map<String, Object> repos = Json.map(b.get("repositories"));
@@ -300,6 +311,12 @@ public final class Bundle {
         return both != null ? both : any;
     }
 
+    /** A bundle written for a newer installer (F27): the player downloads the newest one (bundle.py has the same words). */
+    public static String newerSchemaLine(Object schema) {
+        return "this needs a newer installer (bundle schema " + schema + ", this installer reads " + SCHEMA
+                + "): download the newest Moddy Friends installer from " + INSTALLER_PAGE + " and run it again";
+    }
+
     static String pyRepr(Object o) {
         if (o == null) return "None";
         if (o instanceof String) return Json.repr((String) o);
@@ -372,7 +389,10 @@ public final class Bundle {
 
     // ── where bundles come from ───────────────────────────────────────────────────────────────────────────────────
 
-    /** The bundles this installer carries: a folder (the repository's bundles/, a test's) or the jar's own copy. */
+    /**
+     * A folder of bundles: the repository's bundles/, a test's, or {@code --bundle-dir}. The shipped installer never
+     * chooses from one (F27): it reads {@link #current} and fetches a named bundle with {@link #fetch}.
+     */
     public interface Store {
         List<String> ids();
 
@@ -419,39 +439,6 @@ public final class Bundle {
         };
     }
 
-    /** The bundles built into the jar (bundles/index.txt lists them; tools/../java/Build.java writes it). */
-    public static Store builtIn() {
-        return new Store() {
-            public List<String> ids() {
-                List<String> out = new ArrayList<>();
-                String idx = resource("index.txt");
-                if (idx != null)
-                    for (String line : idx.split("\n")) {
-                        String t = line.trim();
-                        if (Invite.BUNDLE_RE.matcher(t).matches()) out.add(t);
-                    }
-                out.sort(ID_ORDER);
-                return out;
-            }
-
-            public String read(String id) {
-                return Invite.BUNDLE_RE.matcher(id).matches() ? resource(id + ".json") : null;
-            }
-
-            public String describe() {
-                return "the bundles inside this installer";
-            }
-        };
-    }
-
-    private static String resource(String name) {
-        try (InputStream in = Bundle.class.getResourceAsStream("/bundles/" + name)) {
-            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     public static final Comparator<String> ID_ORDER = Comparator.comparing((String i) -> i.split("\\.")[0])
             .thenComparing(i -> new java.math.BigInteger(i.split("\\.")[1]));
 
@@ -466,18 +453,51 @@ public final class Bundle {
         return t == null ? null : parse(t, id);
     }
 
-    /** Bundle {@code id} from the local store, else from this repository's release asset bundle-&lt;id&gt;.json. */
+    /** The words for a bundle that could not be downloaded: the installer needs the internet (F27). */
+    public static String offlineLine(String what, IOException e) {
+        return "Moddy Friends needs the internet: " + what + " could not be downloaded from GitHub (" + e.getMessage()
+                + "). Check the connection and try again.";
+    }
+
+    /**
+     * The bundle to install from now (F27): current.json on this repository's rolling {@code bundles} release, read at
+     * run time, so a pin change needs no new installer. There is no built-in fallback: without it, nothing is installed.
+     */
+    public static Map<String, Object> current(Net net) {
+        byte[] raw;
+        try {
+            raw = net.get(CURRENT_URL, Net.MAX_JSON);
+        } catch (IOException e) {
+            throw new Refuse.BadBundle(offlineLine("the list of what to install (" + CURRENT_URL + ")", e));
+        }
+        return parse(new String(raw, StandardCharsets.UTF_8), null);
+    }
+
+    /**
+     * Bundle {@code id}: from {@code store} when one is given (tests, {@code --bundle-dir}), else bundle-&lt;id&gt;.json on
+     * the rolling {@code bundles} release (a plain download), else that asset on any of this repository's releases (the
+     * API, paged: the bundles published with an installer release before F27).
+     */
     public static Map<String, Object> fetch(String id, Net net, Store store) {
         if (id == null || !Invite.BUNDLE_RE.matcher(id).matches())
             throw new Refuse.BadBundle(pyRepr(id) + " is not a bundle id");
-        Map<String, Object> b = loadLocal(id, store);
-        if (b != null) return b;
+        if (store != null) {
+            Map<String, Object> b = loadLocal(id, store);
+            if (b != null) return b;
+        }
         String name = "bundle-" + id + ".json";
+        byte[] direct;
+        try {
+            direct = net.get(DOWNLOADS + name, Net.MAX_JSON);
+        } catch (IOException e) {
+            direct = null;                      // not on the rolling release (or no answer): ask the release list
+        }
+        if (direct != null) return parse(new String(direct, StandardCharsets.UTF_8), id);
         List<Object> rels;
         try {
             rels = net.githubReleases(FRIENDS_REPO);
         } catch (IOException e) {
-            throw new Refuse.BadBundle("bundle " + id + ": this installer's releases could not be read (" + e.getMessage() + ")");
+            throw new Refuse.BadBundle(offlineLine("bundle " + id + " (" + name + ")", e));
         }
         for (Object ro : rels) {
             Map<String, Object> r = Json.map(ro);

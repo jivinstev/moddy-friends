@@ -95,7 +95,9 @@ public class GuestTest extends Case {
                 {w.code("mc", "1.21.4", "neo", "21.4.161"), "is not supported: not in this bundle"},
                 {w.code("moddy", "1.0.12"), "Moddy 1.0.12"}, {w.code("bundle", "2026-12-09.1"), "not published"}};
         for (Object[] c : cases) T.raises(Refuse.class, (String) c[1], () -> join((String) c[0]));
-        T.check(w.calls.stream().noneMatch(c -> c.startsWith("https://")), "nothing downloaded");
+        // only the lookup of the bundle the invitation names (F27: on the rolling bundles release)
+        T.check(w.calls.stream().noneMatch(c -> c.startsWith("https://") && !c.startsWith(Bundle.DOWNLOADS + "bundle-")),
+                "nothing downloaded");
         T.eq(0, gameCalls.size());
         T.check(!Files.exists(mc.resolve("instances")), "nothing made");
     }

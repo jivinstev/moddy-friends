@@ -65,6 +65,10 @@ def java_exe():
     return str(exe) if exe and exe.is_file() else (shutil.which("java") or "java")
 
 
+# the checkout's bundles (F27: the installer otherwise reads the published ones; the bundle under test may not be)
+BUNDLE_DIR = ["--bundle-dir", str(ROOT / "bundles")]
+
+
 def installer(home=None):
     """The installer as a player runs it, `java -jar moddy-friends.jar`: $MODDY_FRIENDS_INSTALLER_JAR, else
     java/build/moddy-friends.jar (built with `java java/Build.java jar` when missing). `home`: a scratch home folder
@@ -78,7 +82,7 @@ def installer(home=None):
 def friends(args, cwd=ROOT, timeout=3600):
     """Run the installer as a player would. -> (exit code, combined output, seconds)."""
     t0 = time.time()
-    r = subprocess.run(installer() + list(args), cwd=str(cwd), capture_output=True, stdin=subprocess.DEVNULL,
+    r = subprocess.run(installer() + list(args) + BUNDLE_DIR, cwd=str(cwd), capture_output=True, stdin=subprocess.DEVNULL,
                        text=True, encoding="utf-8", timeout=timeout)
     return r.returncode, r.stdout + r.stderr, time.time() - t0
 
