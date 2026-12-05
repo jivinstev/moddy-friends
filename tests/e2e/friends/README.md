@@ -86,6 +86,8 @@ version, one built from `mod/`; `build`: built from `mod/` whatever the bundle p
 | `host.amp` | AutoModpack follows the session's address (relay) |
 | `lobby.not-yet`, `lobby.advertised` | the local lobby shows the game to no one before the add, and to the friend after it (relay) |
 | `join.refused-not-friend`, `join.add-as-friend`, `join.add-works` | a real account not on the list is refused with "You can't join this game.", the host is offered [Add as friend], and its command adds the friend |
+| `join.refused-message-shown`, `join.madeup-message-shown` | the refused player's own screen says "You can't join this game." (read off the refused frame by Tesseract OCR: the game logs no reason for a refusal at login) |
+| `join.add-by-name` | `--smoke` only: the host adds the friend by name from Friends in the pause menu (the game's own name lookup) |
 | `join.friend` | the friend on the list joins |
 | `amp.*` | after AutoModpack's first sync: one Moddy Friends jar, e4all and Simple Voice Chat still loaded, every pack file found |
 | `voice.*` | a 440 Hz tone host → friend and a 660 Hz tone friend → host, with a silent control |
@@ -105,6 +107,18 @@ Notes for whoever changes it:
 - The harness puts the Moddy Friends jar under test into both instances itself, replacing any copy the bundle pins.
 - `/moddyfriends add` is a client command, so the harness types it into the host's chat (`xdotool`), as the [Add as
   friend] button does.
+
+A check can also be **KNOWN**: it failed on a version for a filed reason listed in `verdict.py`'s `KNOWN_ISSUES`. The
+summary shows it with its issue; it does not fail the run. Remove the row in the change that fixes it.
+
+## The smoke
+
+`--smoke` runs only the checks tier 2 needs a real signed-in account for (`verdict.py`'s `SMOKE_CHECKS`, each with
+what it proves): the host opens through the relay, the lobby before and after the add, the refusal and its words on the
+friend's screen, the host adding the friend **by name** from Friends (where the full run types [Add as friend]'s
+command), the friend joining, and the log rule. It skips voice, AutoModpack's checks, guest commands, the next session
+and the made-up account, which tier 1 has checked on the same build. The verdict fails a smoke that did not run one of
+`SMOKE_CHECKS`. The e2e workflow's `smoke` input runs it with the stand-in, which proves the flow itself for free.
 
 ## What tier 1 does not prove
 

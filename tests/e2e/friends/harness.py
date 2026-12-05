@@ -14,6 +14,10 @@ with --session real --lobby prod --credentials DIR, started by the maintainer fr
               does; the invite, the lobby and the next-session checks need it. The CI default.
 --path lan    the friend joins the host's LAN port on 127.0.0.1: for a machine that cannot reach e4all's relay. The
               checks that need the relay are SKIP, never PASS.
+--smoke       tier 2's short pass: only what needs a real signed-in account (verdict.SMOKE_CHECKS): the host opens,
+              the lobby, the refusal and its words on the friend's screen, the host adding the friend by NAME from
+              Friends (the game's own name lookup), the friend joining, the log rule. No voice, AutoModpack checks,
+              guest commands, next session or made-up account: tier 1 has checked those on the same build.
 --break join-rule   the negative control: build Moddy Friends from mod/ with the join rule turned off (every guest
               admitted) and run with that jar. The run must go red, on the join-rule checks.
 
@@ -36,6 +40,7 @@ from moddy_friends import invite as V           # noqa: E402
 from moddy_friends.mmvu import PI, RI           # noqa: E402
 from moddy_friends.net import Net               # noqa: E402
 import credentials as CR                        # noqa: E402
+import verdict as VD                            # noqa: E402
 import standin as SI                            # noqa: E402
 import client as LC                             # noqa: E402  lobby/client.py
 
@@ -68,6 +73,39 @@ def refused_in(host_log, name):
     n, r = re.escape(name), re.escape(REFUSED)
     return bool(re.search(r"Disconnecting " + n + r" \(.*\): " + r, host_log)
                 or re.search(n + r" \(.*\) lost connection: " + r, host_log))
+REFUSED_WORDS = re.compile(r"(?i)can.?t\s+join\s+this\s+game")
+
+
+def screen_text(png):
+    """The words on a screenshot (Tesseract OCR on a grey, doubled, thresholded copy: Minecraft's white text on its dark
+    background reads cleanly that way on every version tested), or None when tesseract or ImageMagick is missing."""
+    if not (shutil.which("tesseract") and shutil.which("convert")) or not png or not pathlib.Path(png).is_file():
+        return None
+    prep = pathlib.Path(png).with_name(pathlib.Path(png).stem + ".ocr.png")
+    try:
+        subprocess.run(["convert", str(png), "-colorspace", "Gray", "-resize", "200%", "-threshold", "60%", "-negate",
+                        str(prep)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        r = subprocess.run(["tesseract", str(prep), "-", "--psm", "6"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        return " ".join(r.stdout.split()) if r.returncode == 0 else None
+    except (subprocess.SubprocessError, OSError):
+        return None
+    finally:
+        prep.unlink(missing_ok=True)
+
+
+def message_check(ctx, cid, title, outcome):
+    """The refused player's own screen says REFUSED: the host's log can say it while the player sees a bare
+    "Disconnected" (the friend's game logs no reason for a refusal at login, so the frame is the only witness)."""
+    if outcome != "refused":
+        return ctx.checks.add(cid, title, False, skip="the player was not refused")
+    text = screen_text(ctx.refused_shot)
+    if text is None:
+        return ctx.checks.add(cid, title, False, skip="no OCR (install tesseract-ocr and imagemagick)")
+    return ctx.checks.add(cid, title, bool(REFUSED_WORDS.search(text)),
+                          f"{ctx.refused_shot.name}: \"{text[:120]}\"")
+
+
 # each game's own data home, named so no path in a log line spells a player's name (the F20 log rule)
 XDG_DIRS = {"host": "g1", "friend": "g2", "madeup": "g3"}
 DISPLAYS = {"host": 71, "friend": 72, "madeup": 73}
@@ -77,11 +115,14 @@ DISPLAYS = {"host": 71, "friend": 72, "madeup": 73}
 class Checks:
     """Every check's verdict, in the order they ran. A check is PASS, FAIL or SKIP (with why); never silently absent."""
 
-    def __init__(self, out):
-        self.out, self.rows = out, []
+    def __init__(self, out, mc=None):
+        self.out, self.rows, self.mc = out, [], mc
 
     def add(self, cid, title, ok, detail="", skip=None):
         v = "SKIP" if skip else ("PASS" if ok else "FAIL")
+        known = VD.known_issue(cid, self.mc) if v == "FAIL" else None
+        if known:                                   # a filed, known failure: reported, never hidden, not a FAIL
+            v, detail = "KNOWN", f"known issue {known}; {detail}".rstrip("; ")
         row = {"id": cid, "title": title, "verdict": v, "detail": skip or detail}
         self.rows.append(row)
         print(f"[{v}] {cid}: {title}" + (f" -- {row['detail']}" if row["detail"] else ""), flush=True)
@@ -366,7 +407,8 @@ class Ctx:
         self.out = pathlib.Path(a.out).resolve()
         self.t0 = time.time()
         self.plat = RI.Plat.host()
-        self.checks = Checks(self.out)
+        self.checks = Checks(self.out, a.mc)
+        self.refused_shot = None                    # the last "refused" frame attempt() took
         self.amp_screens = []
         self.standin_url = None
         self.installer_jar = None
@@ -657,8 +699,10 @@ def host_script_a(ctx, acc):
     friend, hexid = acc["friend"]["name"], acc["friend"]["uuid"]
     relay = ctx.a.path == "relay"
     lines = [
-        "@intent tier 1 session A: the host opens to friends; a friend not on the list is refused and added with the "
-        "chat command [Add as friend] runs; the friend joins" + ("; then a new session (a new address)" if relay else ""),
+        ("@intent the smoke: the host opens to friends; a friend not on the list is refused; the host adds them by "
+         "name from Friends; the friend joins" if ctx.a.smoke else
+         "@intent tier 1 session A: the host opens to friends; a friend not on the list is refused and added with the "
+         "chat command [Add as friend] runs; the friend joins" + ("; then a new session (a new address)" if relay else "")),
         "@world flat seed=1",
         "@continue-on-fail",
     ]
@@ -671,6 +715,21 @@ def host_script_a(ctx, acc):
         "", "@step a real account not on the list is refused, and the host is offered [Add as friend]",
         "@expect chat /isn't on your friends list/ within 1000s",
         "@shot add-as-friend",
+    ]
+    if ctx.a.smoke:
+        lines += [
+            "", "@step the host adds the friend by name: Friends in the pause menu, the name, Add friend",
+            "@wait 3s",
+            "@key key.keyboard.escape", "@wait 2s",
+            "@click button \"Friends\"", "@wait 2s",
+            "@type \"%s\"" % friend,
+            "@click button \"Add friend\"",
+            "@wait 10s",
+            "@shot added-by-name",
+            "@click button \"Done\"", "@wait 1s",
+            "@key key.keyboard.escape", "@wait 1s",
+        ]
+    lines += [
         # every poll here ends "run return 1": a bare `execute if ...` that fails prints Minecraft's red "Test failed"
         # in the host's chat once a second while it waits, noise in every screenshot. With `run`, a "not yet" prints
         # nothing and a "yes" returns 1 silently (`return` exists from 1.20.3, so on every version tested).
@@ -683,7 +742,7 @@ def host_script_a(ctx, acc):
         "@allow error Exception caught in connection",    # the harness ends the friend's game; it does not quit
         "@repeat 1000 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
     ]
-    if relay:
+    if relay and not ctx.a.smoke:
         lines += [
             "", "@step a new session: e4all gives a new address",
             "e4all restart",
@@ -834,7 +893,7 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
             return "joined"
         if refused_in(h, name):
             time.sleep(2)
-            guest.shot(f"{label}-refused")
+            ctx.refused_shot = guest.shot(f"{label}-refused")
             return "refused"
         if not guest.alive():
             if AMP_RESTART not in g:
@@ -877,7 +936,8 @@ def run(a):
     ctx.work.mkdir(parents=True, exist_ok=True)
     ck = ctx.checks
     acc = accounts(ctx)
-    result = {"mc": a.mc, "session": a.session, "lobby": a.lobby, "path": a.path, "control": a.break_ or None}
+    result = {"mc": a.mc, "session": a.session, "lobby": a.lobby, "path": a.path, "control": a.break_ or None,
+              "mode": "smoke" if a.smoke else "full"}
     displays, games = [], []
     try:
         jar = pathlib.Path(a.moddyfriends).resolve() if a.moddyfriends else None
@@ -913,10 +973,11 @@ def run(a):
         games = [host, friend]
         mods_before = sorted(p.name for p in (fdir / "mods").glob("*.jar"))
         session_a(ctx, acc, host, friend, mods_before)
-        madeup = Game(ctx, "madeup", ctx.work / "mc-friend", mdir, acc["madeup"])
-        shutil.copytree(fdir, mdir, ignore=shutil.ignore_patterns("logs", "crash-reports"))
-        games.append(madeup)
-        session_b(ctx, acc, host, madeup)
+        if not a.smoke:
+            madeup = Game(ctx, "madeup", ctx.work / "mc-friend", mdir, acc["madeup"])
+            shutil.copytree(fdir, mdir, ignore=shutil.ignore_patterns("logs", "crash-reports"))
+            games.append(madeup)
+            session_b(ctx, acc, host, madeup)
         log_rule(ctx, acc, games)
         quiet_chat(ctx)
     except (Exception, SystemExit) as e:  # noqa: BLE001 - a harness fault is a red check, never a missing result
@@ -945,13 +1006,16 @@ def session_a(ctx, acc, host, friend, mods_before):
            up, "" if up else "the host's world never opened (see host-1/latest.log)")
     if not up:
         return
-    ck.add("host.online", "Online Mode is on when the world opens", "e4all Online Mode: ON" in t, "")
-    ck.add("host.no-guest-commands", "opening to LAN turns Allow Commands off for guests",
-           "Allow Commands forced OFF for guests" in t, "")
+    smoke = ctx.a.smoke
+    if not smoke:
+        ck.add("host.online", "Online Mode is on when the world opens", "e4all Online Mode: ON" in t, "")
+        ck.add("host.no-guest-commands", "opening to LAN turns Allow Commands off for guests",
+               "Allow Commands forced OFF for guests" in t, "")
     if relay:
-        ready = re.search(r"moddyfriends: invite ready(.*)", t)
-        ck.add("host.amp", "AutoModpack follows the session's address (the invite carries its fingerprint)",
-               bool(ready) and "AutoModpack:" not in ready.group(1), ready.group(0) if ready else "")
+        if not smoke:
+            ready = re.search(r"moddyfriends: invite ready(.*)", t)
+            ck.add("host.amp", "AutoModpack follows the session's address (the invite carries its fingerprint)",
+                   bool(ready) and "AutoModpack:" not in ready.group(1), ready.group(0) if ready else "")
         g = lobby_games(ctx, acc["friend"])
         ck.add("lobby.not-yet", "the lobby shows the host's game to no one off its friends list",
                g is not None and not any(x.get("name") == acc["host"]["name"] for x in g), f"games: {len(g or [])}")
@@ -976,14 +1040,24 @@ def session_a(ctx, acc, host, friend, mods_before):
     h = host.text()
     ck.add("join.refused-not-friend", "a real account not on the list is refused with \"You can't join this game.\"",
            outcome == "refused", f"outcome {outcome}")
+    message_check(ctx, "join.refused-message-shown", "the refused friend's own screen says \"You can't join this game.\"",
+                  outcome)
     ck.add("join.add-as-friend", "the host is offered [Add as friend]",
            bool(re.search(r"isn't on your friends list.*\[Add as friend\]", h)), "")
     friend.stop()
-    # the host adds the friend: the command [Add as friend] runs, typed into the host's chat
-    host.type_chat(f"/moddyfriends add {acc['friend']['uuid']}")
-    added = wait_for(lambda: acc["friend"]["uuid"] in read(ctx.host_friends), 20)
-    host.shot("added")
-    ck.add("join.add-works", "[Add as friend]'s command puts the friend on the host's friends list", bool(added), "")
+    if smoke:
+        # the host's script adds the friend by name (Friends in the pause menu, Add friend): the game's own name lookup
+        added = wait_for(lambda: acc["friend"]["uuid"] in read(ctx.host_friends), 120, every=2)
+        h = host.text()
+        found = "moddyfriends: looked up a name: FOUND" in h and "moddyfriends: added a friend by name" in h
+        ck.add("join.add-by-name", "Friends > Add friend finds the friend by name and puts them on the friends list",
+               bool(added) and found, f"on the list: {bool(added)}, lookup FOUND and added: {found}")
+    else:
+        # the host adds the friend: the command [Add as friend] runs, typed into the host's chat
+        host.type_chat(f"/moddyfriends add {acc['friend']['uuid']}")
+        added = wait_for(lambda: acc["friend"]["uuid"] in read(ctx.host_friends), 20)
+        host.shot("added")
+        ck.add("join.add-works", "[Add as friend]'s command puts the friend on the host's friends list", bool(added), "")
     if relay:
         g = wait_for(lambda: [x for x in (lobby_games(ctx, acc["friend"]) or []) if x.get("name") == acc["host"]["name"]],
                      150, every=10)
@@ -999,7 +1073,10 @@ def session_a(ctx, acc, host, friend, mods_before):
     time.sleep(5)
     outcome = attempt(ctx, friend, host, address, label="added")
     ck.add("join.friend", "a friend on the list joins", outcome == "joined", f"outcome {outcome}")
-    if outcome == "joined":
+    if outcome == "joined" and smoke:
+        time.sleep(5)
+        friend.stop()
+    elif outcome == "joined":
         time.sleep(5)
         g = friend.text()
         jars = sorted(p.name for p in (friend.dir / "mods").glob("*.jar"))
@@ -1035,7 +1112,9 @@ def session_a(ctx, acc, host, friend, mods_before):
                refused and "turned it back on" not in h2 and "Online Mode was OFF" not in h2, "")
         friend.stop()
     # the next session: a new address, and the friend straight in with the new invite (no Refuse/Allow screen)
-    if relay and outcome == "joined":
+    if smoke:
+        pass
+    elif relay and outcome == "joined":
         new = current_invite(ctx, host, after=address.split("#")[0])
         ck.add("session.new-address", "the host's next session has a new address", bool(new) and new != address,
                "")
@@ -1094,6 +1173,8 @@ def session_b(ctx, acc, host, madeup):
     ck.add("join.madeup-refused", "a made-up account is refused, also with Online Mode forced off (test-only switch)",
            lock_off and outcome == "refused" and "without a real Minecraft account" in h,
            f"lock off: {lock_off}, outcome {outcome}")
+    message_check(ctx, "join.madeup-message-shown", "the made-up account's own screen says \"You can't join this game.\"",
+                  outcome)
     madeup.stop()
     wait_for(lambda: pt_finished(ptout) or not host.alive(), 120)
     ck.add("host.playtest-b", "the host's playtest for session B passed", "SMOKEHARNESS_BOOT_TEST: PASS" in host.text(),
@@ -1222,6 +1303,8 @@ def make_parser():
                     "jar the installer installs from the bundle's pin)")
     ap.add_argument("--bundle", help="the bundle id to install (default: the newest in bundles/ that lists --mc)")
     ap.add_argument("--mod-src", help="the mod/ folder --break builds from (default: this checkout's mod/)")
+    ap.add_argument("--smoke", action="store_true", help="tier 2's short pass: only the checks that need a real "
+                    "signed-in account (verdict.SMOKE_CHECKS); no voice, made-up account or next session")
     ap.add_argument("--break", dest="break_", choices=("join-rule",), help="the negative control")
     ap.add_argument("--work", default=str(ROOT / "tests/e2e/friends/out/work"))
     ap.add_argument("--out", default=str(ROOT / "tests/e2e/friends/out/run"))
@@ -1242,6 +1325,10 @@ def check_args(a):
         return "--session real signs in to Mojang, and the local lobby asks the stand-in: use --lobby prod"
     if a.session == "stub" and a.lobby == "prod":
         return "the production lobby asks Mojang, which knows no stand-in account: use --lobby local"
+    if a.smoke and a.break_:
+        return "--smoke is not a control run: drop --break"
+    if a.smoke and a.path != "relay":
+        return "--smoke checks the lobby and the relay: use --path relay"
     return None
 
 
@@ -1251,6 +1338,8 @@ def main(argv=None):
     if err:
         print(f"harness: {err}", file=sys.stderr)
         return 2
+    if a.smoke:
+        a.voice = False
     return run(a)
 
 
