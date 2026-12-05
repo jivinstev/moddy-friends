@@ -150,7 +150,8 @@ The host starts with the jar in its `mods/`, has the friend on its list (written
 (AutoModpack's review, the restart, the join). `hostmod.synced`: the friend's game loads the jar's mod ids (read from
 its `neoforge.mods.toml`) and the friend's computer has a file with the jar's sha256. Then the host closes, deletes
 the jar and starts again (AutoModpack makes its pack at each start), and the friend joins once more.
-`hostmod.removed`: the friend's game no longer loads the mod and no copy is left. Each detail lists the friend's
+`hostmod.removed`: the friend's game no longer loads the mod and no copy is left in its game folder (AutoModpack keeps
+replaced and removed files in its own store, its instance timeline, so a player can roll back; the detail lists them). Each detail lists the friend's
 launches and AutoModpack's screens. No refusal, lobby, voice, next session or made-up account: the full run checks those.
 
 ## A friend on an older bundle (`--friend-bundle`, on demand)

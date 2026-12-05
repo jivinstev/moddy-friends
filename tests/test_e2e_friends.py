@@ -338,7 +338,11 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertFalse(H.download_live("f", px(risk)))
         self.assertTrue(H.download_live("f", px(plain)))
         self.assertTrue(H.download_live("f", px(ticked)))
-        update = {(760, 563): (111, 111, 111), (237, 517): (16, 13, 9), (253, 517): (15, 13, 9)}  # "Review update"
+        update = {(760, 563): (111, 111, 111), (237, 517): (16, 13, 9), (253, 517): (15, 13, 9),  # "Review update"
+                  (430, 563): (117, 117, 117), (533, 563): (16, 16, 9)}
+        wait = {(760, 563): (112, 112, 112), (237, 517): (16, 13, 9), (253, 517): (15, 13, 9),    # "Preparing update"
+                (430, 563): (50, 49, 34), (533, 563): (115, 115, 115)}
+        self.assertFalse(H.amp_update_layout("f", px(wait)))
         self.assertTrue(H.amp_update_layout("f", px(update)))
         self.assertIsNone(H.amp_review_layout("f", px(update)))
         for frame in (risk, plain, ticked, loading, {}):
