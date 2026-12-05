@@ -983,7 +983,10 @@ def current_invite(ctx, host, after=None, timeout=180):
 # the risk box below it when a file was not found on Modrinth or CurseForge, which also puts the Keep box at (253, 443)).
 # The risk box is locked for a ten-second read countdown after the screen opens (a click before then does nothing), so
 # the harness waits it out, ticks the box, and presses Download only once a frame shows Download live.
+# A later join to a host whose pack changed (a mod added or removed) shows "Review update" instead: Back, Review files
+# and Update, Update where Download is (live grey), and no checkbox; its log line is AMP_UPDATE, not AMP_SCAN.
 AMP_SCAN = "scanning existing mods before the review screen"
+AMP_UPDATE = "Modpack update required"
 AMP_RESTART = "asking the player to restart"
 AMP_RISK_BOX, AMP_DOWNLOAD, AMP_CLOSE = (253, 517), (846, 563), (795, 563)
 AMP_BUTTON_FACE = (760, 563)
@@ -1006,6 +1009,12 @@ def amp_review_layout(png, px=pixel):
     if not near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON, DISABLED_BUTTON)) or not checkbox_at(png, AMP_RISK_BOX[1], px):
         return None
     return "risk" if checkbox_at(png, 443, px) else "plain"
+
+
+def amp_update_layout(png, px=pixel):
+    """AutoModpack's "Review update" screen (a pack that changed since the last join): Update live where Download is,
+    and no checkbox in the row where the first-install screens always have one."""
+    return near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) and not checkbox_at(png, AMP_RISK_BOX[1], px)
 
 
 def download_live(png, px=pixel):
@@ -1041,8 +1050,8 @@ def near(rgb, colours, tol=4):
 
 
 def attempt(ctx, guest, host, address, timeout=420, label="join"):
-    """Launch `guest` joining `address`; press through AutoModpack's first-join screens as a friend does (the risk box,
-    Download, then "Yes, close the game"); watch both logs. -> "joined" | "refused" | "exited" | "timeout". The game is
+    """Launch `guest` joining `address`; press through AutoModpack's screens as a friend does (the risk box, Download,
+    or Update on a pack that changed; then "Yes, close the game"); watch both logs. -> "joined" | "refused" | "exited" | "timeout". The game is
     left running when joined or refused; the caller stops it. Every AutoModpack screen met is listed in
     ctx.amp_screens."""
     name = guest.acc["name"]
@@ -1083,6 +1092,17 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
                 if ticked:
                     guest.click(*AMP_DOWNLOAD)
                     time.sleep(1.5)
+            else:
+                png.unlink()
+        if AMP_UPDATE in g and "update" not in done and "review" not in done and AMP_RESTART not in g:
+            png = guest.shot(f"{label}-amp-wait")
+            if amp_update_layout(png):
+                done.add("update")
+                time.sleep(2)
+                guest.shot(f"{label}-amp-review-update")
+                ctx.amp_screens.append(f"{label}: review update")
+                guest.click(*AMP_DOWNLOAD)          # Update is where Download is
+                time.sleep(1.5)
             else:
                 png.unlink()
         if AMP_RESTART in g and "restart" not in done:
