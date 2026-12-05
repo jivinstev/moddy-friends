@@ -105,8 +105,10 @@ curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/<tag>/in
 files: the stamped `install.sh` and `install.ps1` (the tag and the jar's sha256), every `bundle-<id>.json`, the jar and
 its downloads per system (below), and `SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
-and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. A person promotes
-it to a full release; until then `releases/latest/download/...` links do not reach it (they resolve full releases only).
+and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. Once the owner has
+signed it off, the same workflow promotes it (`promote = v<X.Y.Z>`, `played_by = <login>`): a full release and the
+latest, with a line in its notes saying who signed it off; until then `releases/latest/download/...` links do not reach
+it (they resolve full releases only).
 
 ## Install: paste one line
 

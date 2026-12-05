@@ -1,11 +1,16 @@
 # A release, built here from a tag: the windowed installer's jar (java java/Build.java, tests first, on Temurin 21),
 # its downloads per system, the paste line's scripts (tools/release-bundle.py), every bundle and SHA256SUMS,
-# published as a GitHub PRE-release. A person promotes it to a full release; releases/latest/download/... only resolves
-# full releases. The downloads are not signed (docs/DECISIONS.md F11): the notes say how to get past each warning.
+# published as a GitHub PRE-release. The downloads are not signed (docs/DECISIONS.md F11): the notes say how to get
+# past each warning.
 #
 #   git tag v0.1.0 && git push origin v0.1.0          or: Actions > release > Run workflow, tag v0.1.0
 #
-# A tag must be on main. Only the release job can write (contents: write), with the workflow's own token.
+# Promote: once the owner has signed off a pre-release, run this workflow with promote = <its tag> and played_by = <the
+# owner's GitHub login>. It builds nothing: it checks the tag is a pre-release on main, makes it a full release and the
+# latest one (releases/latest/download/... only resolves full releases), and adds a line to its notes saying who signed
+# it off and when. Only the owner's go starts it.
+#
+# A tag must be on main. Only the release and promote jobs can write (contents: write), with the workflow's own token.
 name: release
 on:
   push:
@@ -14,14 +19,24 @@ on:
     inputs:
       tag:
         description: "The tag to release (vX.Y.Z); made on main's tip when it does not exist yet"
-        required: true
+        required: false
+        default: ""
+      promote:
+        description: "Promote this pre-release tag (vX.Y.Z) to a full release and the latest; builds nothing"
+        required: false
+        default: ""
+      played_by:
+        description: "With promote: the GitHub login of the person who signed it off (required)"
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ github.event.inputs.promote || github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
   release:
+    if: ${{ github.event_name == 'push' || inputs.promote == '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -72,3 +87,34 @@ jobs:
           gh release create "$TAG" dist/* --prerelease --verify-tag --title "Moddy: Play with Friends $TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$TAG" --json url,isPrerelease,assets --jq '.url, .isPrerelease, (.assets[] | "\(.name) \(.size)")'
+
+  promote:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.promote }}
+      BY: ${{ inputs.played_by }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: The tag is vX.Y.Z and a login names who signed it off
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $TAG"; exit 1; }
+          printf '%s' "$BY" | grep -Eq '^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$' || { echo "played_by must be a GitHub login"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main and its release is a pre-release
+        run: |
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "no tag $TAG"; exit 1; }
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main || { echo "$TAG is not on main"; exit 1; }
+          pre="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" || { echo "no release $TAG"; exit 1; }
+          [ "$pre" = "true" ] || { echo "$TAG is a full release already"; exit 1; }
+      - name: Promote it to a full release, the latest
+        run: |
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          printf '\n\nPromoted to a full release on %s, signed off by @%s.\n' "$(date -u +%Y-%m-%d)" "$BY" >> "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --prerelease=false --latest --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" --json url,isPrerelease --jq '.url, .isPrerelease'
+          [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = "false" ] || { echo "still a pre-release"; exit 1; }

@@ -53,7 +53,8 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   CI's `desktop` job opens the packaged window on real Windows, macOS and Linux desktops and drives it with
   `java/drive/` (a Java agent, never in the installer); look at its `desktop-shots-<os>` artifacts after a UI change.
 - Releases: `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main`, always a pre-release; promoting it is the
-  owner's. The downloads are unsigned (F11).
+  owner's decision, carried out by the same workflow (`promote`, `played_by`) only after his go. The downloads are
+  unsigned (F11).
 - The launch scripts (`launchers/`) never download a Java; their search order is the issue's, and `LauncherTest`
   holds them to it on each OS. Keep `*.cmd` CRLF (`.gitattributes`).
 - Every network read goes through `Net`; `HttpNet` reaches only its listed hosts. A new host is a deliberate edit there,
