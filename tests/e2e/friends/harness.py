@@ -918,6 +918,7 @@ def run(a):
         games.append(madeup)
         session_b(ctx, acc, host, madeup)
         log_rule(ctx, acc, games)
+        quiet_chat(ctx)
     except (Exception, SystemExit) as e:  # noqa: BLE001 - a harness fault is a red check, never a missing result
         import traceback
         (ctx.out / "harness-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
@@ -1128,6 +1129,18 @@ def log_rule(ctx, acc, games):
     ck = ctx.checks
     ck.add("log.names-no-one", "Moddy Friends' log lines name no player, account id, address or invite (F20)", not bad,
            bad[0] if bad else "")
+
+
+def quiet_chat(ctx):
+    """The harness's own polls leave nothing in the host's chat: a red "Test failed" there is a poll that prints its
+    "not yet" (a bare `execute if ...`), noise in every screenshot of the host."""
+    hits = []
+    for p in sorted(ctx.out.glob("host-*/latest.log")):
+        n = sum(1 for line in read(p).splitlines() if "[CHAT] Test failed" in line)
+        if n:
+            hits.append(f"{p.parent.name}: {n} line(s)")
+    ctx.checks.add("harness.quiet-chat", "the harness's polls print no red \"Test failed\" in the host's chat",
+                   not hits, "; ".join(hits))
 
 
 TAIL_LINES = 300
