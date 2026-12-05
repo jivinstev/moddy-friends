@@ -35,7 +35,7 @@ public final class FriendsScreen extends Screen {
     private boolean busy;
 
     public FriendsScreen(Screen back) {
-        super(Component.literal("Friends"));
+        super(Component.literal(ClientEvents.LABEL));
         this.back = back;
     }
 

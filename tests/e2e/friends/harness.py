@@ -734,11 +734,11 @@ def host_script_a(ctx, acc):
     ]
     if ctx.a.smoke:
         lines += [
-            "", "@step the host adds the friend by name: Friends in the pause menu, the name, Add friend",
+            "", "@step the host adds the friend by name: Play with Friends in the pause menu, the name, Add friend",
             "@wait 3s",
             "@key key.keyboard.escape", "@wait 2s",
-            # the harness clicks Moddy Friends' button (top left) by position once this frame is written: from 26.3
-            # the game's own pause menu has a "Friends" button too, and a click by label would find that one first
+            # the harness clicks Moddy Friends' button (top left) by position once this frame is written: from 26.2 the
+            # game's own pause menu has a "Friends" button, and releases before #36 labelled ours "Friends" too
             "@shot pause-menu",
             "@expect screen FriendsScreen within 90s", "@wait 1s",
             "@type \"%s\"" % friend,
@@ -809,7 +809,8 @@ def launch_host(ctx, host, script_text, name, props=None):
 
 
 # Moddy Friends' button on the pause menu: Button bounds (6, 6, 90, 20) in GUI units, on every version.
-FRIENDS_BUTTON_GUI = (6 + 45, 6 + 10)
+# the centre of the 110-wide button at (6, 6) (ClientEvents); inside the 90-wide one of releases before #36 too
+FRIENDS_BUTTON_GUI = (6 + 55, 6 + 10)
 
 
 def gui_scale(w, h):
@@ -827,7 +828,7 @@ def window_point(w, h, gui_xy):
 
 
 def click_friends_button(game):
-    """Click Moddy Friends' Friends button on the game's pause menu, in its window; the point clicked, or None."""
+    """Click Moddy Friends' Play with Friends button on the game's pause menu, in its window; the point clicked, or None."""
     env = dict(os.environ, DISPLAY=f":{game.display}")
 
     def search(*how):
