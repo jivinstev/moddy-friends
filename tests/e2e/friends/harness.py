@@ -22,7 +22,7 @@ with --session real --lobby prod --credentials DIR, started by the maintainer fr
               starts with JAR in its mods/, the friend (already on the host's list) joins through the relay and
               AutoModpack brings it; then the host closes, deletes JAR, starts again, and the friend joins once more.
               Checks that the friend's game loaded JAR's mods with JAR's exact bytes, and then that it no longer loads
-              them and keeps no copy. Bring a jar found on neither Modrinth nor CurseForge to exercise AutoModpack's
+              them and keeps no copy in its game folder (AutoModpack's own store keeps old files for a rollback). Bring a jar found on neither Modrinth nor CurseForge to exercise AutoModpack's
               "not found" risk screen too.
 --break join-rule   the negative control: build Moddy Friends from mod/ with the join rule turned off (every guest
               admitted) and run with that jar. The run must go red, on the join-rule checks.
@@ -990,6 +990,7 @@ AMP_UPDATE = "Modpack update required"
 AMP_RESTART = "asking the player to restart"
 AMP_RISK_BOX, AMP_DOWNLOAD, AMP_CLOSE = (253, 517), (846, 563), (795, 563)
 AMP_BUTTON_FACE = (760, 563)
+AMP_UPDATE_BACK, AMP_BUTTON_GAP = (430, 563), (533, 563)
 GREY_BUTTON, CHECKBOX = (111, 111, 111), ((44, 44, 44), (51, 51, 51))
 DISABLED_BUTTON = (44, 44, 44)          # Download's face while the risk box is unticked
 AMP_RISK_READ_S = 10                    # AutoModpack's read countdown before the risk box can be ticked
@@ -1013,8 +1014,11 @@ def amp_review_layout(png, px=pixel):
 
 def amp_update_layout(png, px=pixel):
     """AutoModpack's "Review update" screen (a pack that changed since the last join): Update live where Download is,
-    and no checkbox in the row where the first-install screens always have one."""
-    return near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) and not checkbox_at(png, AMP_RISK_BOX[1], px)
+    no checkbox in the row where the first-install screens always have one, Back's face at AMP_UPDATE_BACK and the gap
+    between Back and Review files at AMP_BUTTON_GAP (AutoModpack's "Preparing update" wait screen has one wide grey
+    Cancel there instead, and no Back)."""
+    return (near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) and not checkbox_at(png, AMP_RISK_BOX[1], px)
+            and near(px(png, *AMP_UPDATE_BACK), (GREY_BUTTON,), tol=8) and not near(px(png, *AMP_BUTTON_GAP), (GREY_BUTTON,), tol=8))
 
 
 def download_live(png, px=pixel):
@@ -1408,10 +1412,15 @@ def host_mod_session(ctx, acc, host, friend):
     for hm in hms:
         loaded = {i: mod_loaded(friend, i) for i in hm["ids"]} if outs[-1] == "joined" else {}
         cps = player_copies(ctx, friend, hm)
+        # AutoModpack keeps every file it replaced or removed in its shared store (data/, "the instance timeline"), so
+        # a player can roll back; only a copy in the game's folder is one the game can load
+        in_game = [c for c in cps if c.startswith("game/")]
         ck.add("hostmod.removed", f"once the host deletes {hm['name']}, the friend's next join no longer loads it and "
-               "keeps no copy", outs[-1] == "joined" and not any(loaded.values()) and not cps,
+               "keeps no copy in its game folder", outs[-1] == "joined" and not any(loaded.values()) and not in_game,
                f"friend launches {len(outs)} ({', '.join(outs)}); still loaded: {[i for i, v in loaded.items() if v]}; "
-               f"copies left: {cps or 'none'}; AutoModpack: {'; '.join(ctx.amp_screens[n:]) or 'no screen'}")
+               f"copies in the game folder: {in_game or 'none'}; kept in AutoModpack's store: "
+               f"{[c for c in cps if not c.startswith('game/')] or 'none'}; "
+               f"AutoModpack: {'; '.join(ctx.amp_screens[n:]) or 'no screen'}")
     if outs[-1] == "joined":
         friend.shot("hostmod-2-in-world")
     friend.stop()
