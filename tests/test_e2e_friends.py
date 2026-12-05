@@ -380,6 +380,12 @@ class HarnessSwitchesTest(unittest.TestCase):
             self.assertIsNone(self.H.check_args(self.args("--host-mod", str(jar))))
             self.assertIn("--host-mod", self.H.check_args(self.args("--host-mod", str(jar), "--smoke")))
             self.assertIn("no such file", self.H.check_args(self.args("--host-mod", str(jar) + ".missing")))
+            # the carrier refuses a script whose @repeat count is outside 1-1000 (the run then never opens)
+            ctx = type("Ctx", (), {"a": self.args("--host-mod", str(jar), "--no-voice")})()
+            for part in (1, 2):
+                text = self.H.host_mod_script(ctx, {"friend": {"name": "TestFriend"}}, part)
+                counts = [int(n) for n in __import__("re").findall(r"@repeat (\d+)", text)]
+                self.assertTrue(counts and all(1 <= n <= 1000 for n in counts), counts)
         import verdict as VD
         rows = [{"id": "hostmod.synced", "verdict": "PASS", "detail": ""}]
         self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 1)

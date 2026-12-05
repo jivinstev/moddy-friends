@@ -1328,11 +1328,11 @@ def host_mod_script(ctx, acc, part):
         "", "@step open to friends", "time set noon", "gamerule doDaylightCycle false", "gamerule doMobSpawning false",
         publish_command(ctx), "@wait 2s",
         "", "@step the friend joins",
-        "@repeat 1500 until execute if entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
+        "@repeat 1000 until execute if entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
         "@shot friend-in",
         "", "@step the friend leaves",
         "@allow error Exception caught in connection",
-        "@repeat 1500 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat"]
+        "@repeat 1000 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat"]
     return "\n".join(lines) + "\n"
 
 
