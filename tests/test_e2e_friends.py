@@ -280,6 +280,74 @@ class HarnessSwitchesTest(unittest.TestCase):
             self.assertEqual([r["verdict"] for r in c.rows], ["PASS", "SKIP", "FAIL"])
             self.assertEqual([r["id"] for r in c.failed()], ["c"])
 
+    def test_a_known_issue_is_recorded_as_known_on_its_version_only(self):
+        with tempfile.TemporaryDirectory() as t:
+            with contextlib.redirect_stdout(io.StringIO()):
+                old = self.H.Checks(pathlib.Path(t), "1.21.4")
+                old.add("join.refused-message-shown", "T", False, "saw Disconnected")
+                new = self.H.Checks(pathlib.Path(t), "1.21.8")
+                new.add("join.refused-message-shown", "T", False, "saw Disconnected")
+            self.assertEqual(old.rows[0]["verdict"], "KNOWN")
+            self.assertIn("#34", old.rows[0]["detail"])
+            self.assertEqual(old.failed(), [])
+            self.assertEqual(new.rows[0]["verdict"], "FAIL")
+
+    def test_the_smoke_is_a_relay_run_and_never_a_control(self):
+        self.assertIsNone(self.H.check_args(self.args("--smoke")))
+        self.assertIsNotNone(self.H.check_args(self.args("--smoke", "--break", "join-rule")))
+        self.assertIsNotNone(self.H.check_args(self.args("--smoke", "--path", "lan")))
+
+    def test_the_smoke_host_adds_the_friend_by_name_and_has_no_next_session(self):
+        acc = {"friend": {"name": "TestFriend", "uuid": "0" * 32}}
+
+        def script(*a):
+            ctx = type("Ctx", (), {"a": self.args(*a)})()
+            return self.H.host_script_a(ctx, acc)
+        smoke, full = script("--smoke"), script()
+        for line in ("@shot pause-menu", "@expect screen FriendsScreen within 90s", '@type "TestFriend"',
+                     '@click button "Add friend"'):
+            self.assertIn(line, smoke)
+            self.assertNotIn(line, full)
+        self.assertNotIn("e4all restart", smoke)
+        self.assertIn("e4all restart", full)
+
+    def test_the_friends_button_is_clicked_where_the_gui_scale_puts_it(self):
+        # not by its label: from 26.3 the game's own pause menu has a "Friends" button too
+        self.assertNotIn('@click button "Friends"', self.H.host_script_a(
+            type("Ctx", (), {"a": self.args("--smoke")})(), {"friend": {"name": "TestFriend", "uuid": "0" * 32}}))
+        self.assertEqual(self.H.gui_scale(854, 480), 2)
+        self.assertEqual(self.H.gui_scale(1280, 720), 3)
+        self.assertEqual(self.H.gui_scale(639, 479), 1)
+        self.assertEqual(self.H.window_point(854, 480, self.H.FRIENDS_BUTTON_GUI), (102, 32))
+
+    def test_the_refusal_words_are_read_off_the_screen(self):
+        self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
+        self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))
+        self.assertFalse(self.H.REFUSED_WORDS.search("Failed to connect to the server Disconnected Back to Server List"))
+        import shutil
+        if not (shutil.which("tesseract") and shutil.which("convert")):
+            self.skipTest("no tesseract or ImageMagick")
+        import subprocess
+        with tempfile.TemporaryDirectory() as t:
+            for words, refused in (("You can't join this game.", True), ("Disconnected", False)):
+                png = pathlib.Path(t) / "shot.png"
+                subprocess.run(["convert", "-size", "854x480", "xc:#202020", "-fill", "white", "-pointsize", "20",
+                                "-gravity", "center", "-annotate", "+0+0", words, str(png)], check=True)
+                text = self.H.screen_text(png)
+                self.assertIsNotNone(text)
+                self.assertEqual(bool(self.H.REFUSED_WORDS.search(text)), refused, text)
+                self.assertFalse((pathlib.Path(t) / "shot.ocr.png").exists())
+
+    def test_the_verdict_on_a_smoke_and_on_a_known_issue(self):
+        import verdict as VD
+        rows = [{"id": c, "verdict": "PASS", "detail": ""} for c in VD.SMOKE_CHECKS]
+        self.assertEqual(VD.judge({"mode": "smoke", "checks": rows}, "none")[0], 0)
+        self.assertEqual(VD.judge({"mode": "smoke", "checks": rows[1:]}, "none")[0], 1)
+        rows[3] = dict(rows[3], verdict="KNOWN", detail="known issue #34")
+        code, lines = VD.judge({"mode": "smoke", "checks": rows}, "none")
+        self.assertEqual(code, 0)
+        self.assertIn("#34", "\n".join(lines))
+
     def test_a_refusal_is_seen_in_either_host_line(self):
         a = ("[Server thread/INFO] [ServerLoginPacketListenerImpl/]: Disconnecting TestFriend (/[::1]:0): "
              "You can't join this game.\n[Server thread/INFO]: TestFriend (/[::1]:0) lost connection: Disconnected")
