@@ -231,6 +231,14 @@ class HarnessSwitchesTest(unittest.TestCase):
             self.assertIn("standin.log", summ.read_text(encoding="utf-8"))
             self.assertNotIn(tok, buf.getvalue() + summ.read_text(encoding="utf-8"))
 
+    def test_the_stand_in_is_every_host_authlib_reads(self):
+        ctx = self.H.Ctx.__new__(self.H.Ctx)
+        ctx.standin_url, ctx.lobby_url = "http://127.0.0.1:1", None
+        p = ctx.game_props()
+        # authlib 7+ ignores all of these unless services, session and profiles are all set
+        for k in ("services", "session", "profiles", "account", "auth"):
+            self.assertEqual(p[f"minecraft.api.{k}.host"], "http://127.0.0.1:1")
+
     def test_tier_2_needs_credentials_and_the_real_lobby(self):
         self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))
         self.assertIn("--lobby prod", self.H.check_args(self.args("--session", "real", "--credentials", "d")))

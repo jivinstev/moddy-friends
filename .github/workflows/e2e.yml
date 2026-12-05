@@ -111,7 +111,7 @@ jobs:
       - name: Packages (Xvfb, xdotool, ImageMagick, software OpenGL; PulseAudio, ffmpeg and numpy for the voice checks)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri pulseaudio pulseaudio-utils ffmpeg >/dev/null
+          sudo apt-get install -y -qq xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri libegl1 libegl-mesa0 pulseaudio pulseaudio-utils ffmpeg >/dev/null
           python3 -m pip install -q numpy
       - name: Moddy Friends under test
         id: jar

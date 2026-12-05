@@ -299,7 +299,10 @@ class Game:
             argv = argv[:main] + ["@" + str(self.argfile)]
         (self.outdir / "command.txt").write_text(" ".join(CR.redact(argv, secrets)), encoding="utf-8")
         (self.dir / "natives").mkdir(exist_ok=True)
-        env = dict(os.environ, DISPLAY=f":{self.display}", LIBGL_ALWAYS_SOFTWARE="1",
+        # SDL_VIDEO_FORCE_EGL: 26.3's window is SDL3, which asks for an sRGB-capable framebuffer; no GLX visual of Xvfb +
+        # Mesa has one, so the context is made through EGL on the same display (needs libegl1, libegl-mesa0). GLFW-era
+        # versions never read it.
+        env = dict(os.environ, DISPLAY=f":{self.display}", LIBGL_ALWAYS_SOFTWARE="1", SDL_VIDEO_FORCE_EGL="1",
                    XDG_DATA_HOME=str(self.ctx.work / "xdg" / XDG_DIRS[self.role]))
         env.update(self.ctx.audio_env(self.role))
         env.update(env_extra or {})
@@ -381,7 +384,9 @@ class Ctx:
     def game_props(self):
         p = {}
         if self.standin_url:
-            for k in ("session", "services", "account", "auth"):
+            # authlib 7+ (Minecraft 1.21.9 on) reads the hosts only when services, session AND profiles are all set,
+            # and otherwise talks to Mojang ("Ignoring hosts properties"); older authlib reads account and auth.
+            for k in ("session", "services", "profiles", "account", "auth"):
                 p[f"minecraft.api.{k}.host"] = self.standin_url
         if self.lobby_url and self.lobby_url != PROD_LOBBY:
             p["moddyfriends.lobbyUrl"] = self.lobby_url
