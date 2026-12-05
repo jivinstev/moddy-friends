@@ -6,7 +6,8 @@
 # value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
 # with Java 21 (the bytecode it targets), with Python 3.9 there to make test fixtures, and uploads the jar and
 # the window's screenshots (each OS paints them with its own fonts).
-# The lobby job runs the lobby service's tests (lobby/) on Python 3.12, offline.
+# The lobby job runs the lobby service's tests (lobby/) on Python 3.12, offline. The lobby-compat job replays every
+# released Moddy Friends jar's lobby code against this checkout's lobby (tools/lobby-compat.py, #11).
 # The mod job builds and tests the Moddy Friends mod (mod/) with the Gradle version pinned in mod/gradle-version.txt.
 # The desktop job opens the real window on Windows, macOS and Linux desktops (see the job).
 name: ci
@@ -62,6 +63,26 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -s lobby -v
+  lobby-compat:
+    # Old copies keep working (docs/LOBBY_PROTOCOL.md, #11): every released Moddy Friends jar (pre-releases included)
+    # and this checkout's mod/ lobby code, each driven by its own lobby code against this checkout's lobby. Java 25
+    # loads every release (26.x jars are Java 25 bytecode). The self-test first: the check must fail a breaking lobby.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Self-test (a lobby that breaks the format must fail)
+        run: python tools/lobby-compat.py --self-test
+      - name: Every released copy, and mod/, against this lobby
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/lobby-compat.py --download "$RUNNER_TEMP/released" --source
   macos:
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
