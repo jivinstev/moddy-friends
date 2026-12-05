@@ -7,9 +7,9 @@ import moddyfriends.mod.HostGuard;
 import moddyfriends.mod.core.FriendsFile;
 import moddyfriends.mod.core.Lobby;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -114,14 +114,14 @@ final class FriendsPlaying {
     static void onRender(ScreenEvent.Render.Post e) {
         if (e.getScreen() != screen) return;
         layout(screen);
-        GuiGraphics g = e.getGuiGraphics();
+        GuiGraphicsExtractor g = e.getGuiGraphics();
         Minecraft mc = Minecraft.getInstance();
         int x = left(screen);
         List<Lobby.Shown> shown = shown();
-        g.drawString(mc.font, Component.literal("Friends playing"), x, TOP + 3, GOLD);
+        g.text(mc.font, Component.literal("Friends playing"), x, TOP + 3, GOLD);
         String st = status(shown);
         if (st != null) {
-            g.drawString(mc.font, Component.literal(st), x, TOP + HEAD + 1, GREY);
+            g.text(mc.font, Component.literal(st), x, TOP + HEAD + 1, GREY);
             return;
         }
         for (int k = 0; k < ROWS; k++) {
@@ -129,9 +129,9 @@ final class FriendsPlaying {
             if (i >= shown.size()) break;
             Lobby.Shown sh = shown.get(i);
             int y = TOP + HEAD + k * ROW;
-            PlayerFaceRenderer.draw(g, Profiles.skin(sh.game().host()), x, y + 2, 20);
-            g.drawString(mc.font, sh.game().name(), x + 26, y + 2, sh.joinable() ? WHITE : DIM);
-            g.drawString(mc.font, Lobby.versionLine(sh), x + 26, y + 13, sh.joinable() ? GREY : DIM);
+            PlayerFaceExtractor.extractRenderState(g, Profiles.skin(sh.game().host()), x, y + 2, 20);
+            g.text(mc.font, sh.game().name(), x + 26, y + 2, sh.joinable() ? WHITE : DIM);
+            g.text(mc.font, Lobby.versionLine(sh), x + 26, y + 13, sh.joinable() ? GREY : DIM);
         }
     }
 

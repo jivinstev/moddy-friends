@@ -1,0 +1,13 @@
+# 26.1.2: from<TAB>to (plain type, member:, re:) -- see prepare-sources.py
+# ---- Moddy Friends, own rows for 26.1.2 (not in the shared 26.1.2 table): 26.1 renamed the GUI draw API to the render-state
+# "extract" API. GuiGraphics is GuiGraphicsExtractor; Screen.render(g, x, y, partial) is extractRenderState with the same
+# arguments (and super.render likewise); drawString / drawCenteredString are text / centeredText (same arguments);
+# PlayerFaceRenderer.draw is PlayerFaceExtractor.extractRenderState (same arguments). Written for this mod`s own receiver names.
+re:public void render\(GuiGraphics (\w+), int (\w+), int (\w+), float (\w+)\)	public void extractRenderState(GuiGraphicsExtractor \1, int \2, int \3, float \4)
+re:\bsuper\.render\((\w+), (\w+), (\w+), (\w+)\)	super.extractRenderState(\1, \2, \3, \4)
+re:\bg\.drawCenteredString\(	g.centeredText(
+re:\bg\.drawString\(	g.text(
+re:\bPlayerFaceRenderer\.draw\(	PlayerFaceExtractor.extractRenderState(
+net.minecraft.client.gui.components.PlayerFaceRenderer	net.minecraft.client.gui.components.PlayerFaceExtractor
+net.minecraft.client.gui.GuiGraphics	net.minecraft.client.gui.GuiGraphicsExtractor
+GuiGraphics	GuiGraphicsExtractor

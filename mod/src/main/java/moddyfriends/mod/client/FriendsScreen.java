@@ -9,10 +9,10 @@ import moddyfriends.mod.Hosting;
 import moddyfriends.mod.core.FriendsFile;
 import moddyfriends.mod.core.Lobby;
 import moddyfriends.mod.core.LobbySettings;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -149,25 +149,25 @@ public final class FriendsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        super.render(g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+        super.extractRenderState(g, mouseX, mouseY, partial);
         int cx = this.width / 2;
-        g.drawCenteredString(this.font, this.title, cx, 12, WHITE);
-        g.drawCenteredString(this.font, Component.literal("Only the people on this list can join your game."), cx, 26, GREY);
+        g.centeredText(this.font, this.title, cx, 12, WHITE);
+        g.centeredText(this.font, Component.literal("Only the people on this list can join your game."), cx, 26, GREY);
         List<FriendsFile.Friend> fs = list.friends();
         if (list.readable() && fs.isEmpty()) {
-            g.drawCenteredString(this.font, Component.literal("No friends yet. Type a friend's Minecraft name below."), cx, 60, GREY);
+            g.centeredText(this.font, Component.literal("No friends yet. Type a friend's Minecraft name below."), cx, 60, GREY);
         }
         int y = 44;
         List<Lobby.Shown> playing = FriendsPlaying.shown();
         for (int k = page * perPage(); k < Math.min(fs.size(), (page + 1) * perPage()); k++) {
             FriendsFile.Friend f = fs.get(k);
-            PlayerFaceRenderer.draw(g, Profiles.skin(f.uuid()), cx - 150, y + 2, 20);
-            g.drawString(this.font, f.name(), cx - 122, y + 8, WHITE);
+            PlayerFaceExtractor.extractRenderState(g, Profiles.skin(f.uuid()), cx - 150, y + 2, 20);
+            g.text(this.font, f.name(), cx - 122, y + 8, WHITE);
             Lobby.Shown game = null;
             for (Lobby.Shown sh : playing) if (sh.game().host().equals(f.uuid())) game = sh;
             if (game != null) {
-                g.drawString(this.font, game.joinable() ? "playing now" : Lobby.versionLine(game), cx - 122 + this.font.width(f.name()) + 6,
+                g.text(this.font, game.joinable() ? "playing now" : Lobby.versionLine(game), cx - 122 + this.font.width(f.name()) + 6,
                         y + 8, game.joinable() ? GREEN : GREY);
             } else if (mouseX >= cx - 150 && mouseX < cx + 66 && mouseY >= y && mouseY < y + ROW) {
                 // asked about a friend who is not shown: one answer, whatever the reason
@@ -175,7 +175,7 @@ public final class FriendsScreen extends Screen {
             }
             y += ROW;
         }
-        if (!status.isEmpty()) g.drawCenteredString(this.font, Component.literal(status), cx, this.height - 48, statusColor);
+        if (!status.isEmpty()) g.centeredText(this.font, Component.literal(status), cx, this.height - 48, statusColor);
     }
 
     @Override
