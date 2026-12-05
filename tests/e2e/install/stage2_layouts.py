@@ -178,7 +178,7 @@ def run_layout(kind, b, work, a):
     game, launcher, extra = make_layout(kind, home, work)
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / ".local" / "share"))
     env.pop("MINECRAFT_DIR", None)
-    run = lambda *args: subprocess.run([sys.executable, str(E.ROOT / "friends.py")] + list(args), env=env,
+    run = lambda *args: subprocess.run(E.installer(home) + list(args), env=env, stdin=subprocess.DEVNULL,
                                        capture_output=True, text=True, encoding="utf-8", cwd=str(root), timeout=1800)
     print(f"== {kind}: {game}", flush=True)
     before = tree(home)

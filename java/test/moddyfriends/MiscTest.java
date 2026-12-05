@@ -10,7 +10,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The pieces around the core: the host list, the command line, the download cache, NeoForge's version checks, Java. */
+/**
+ * The pieces around the core: the host list, the command line, the download cache, NeoForge's version checks, Java, the
+ * Mojang stand-in the end-to-end harness uses, and the state files the Python installer wrote.
+ */
 public class MiscTest extends Case {
     public void testOnlyTheTrustedHostsAreReached() throws Exception {
         for (String ok : List.of("https://cdn.modrinth.com/data/x", "https://github.com/a/b/releases/download/t/f.jar",
@@ -120,5 +123,38 @@ public class MiscTest extends Case {
         T.eq(0, Cli.run(new String[]{"--help"}, w, null, log::add, ctx(roots), ps));
         T.eq(2, Cli.run(new String[]{"join"}, w, null, log::add, ctx(roots), ps));
         T.contains(err.toString(StandardCharsets.UTF_8), "required: code");
+    }
+
+    /**
+     * State files written by the Python installer (friends.py, removed in F22; tests/fixtures/state/, written by it at its
+     * last commit): the jar reads them, would write the same bytes back, and uninstalls what they record.
+     */
+    public void testTheJarReadsAStateFileThePythonInstallerWrote() throws Exception {
+        for (String role : List.of("host", "guest")) {
+            byte[] bytes = Files.readAllBytes(T.root().resolve("tests/fixtures/state/" + role + "-python.json"));
+            String text = new String(bytes, StandardCharsets.UTF_8).replace("\r\n", "\n");      // core.autocrlf
+            Path d = tmp.resolve(role);
+            Files.createDirectories(d.resolve("mods"));
+            Files.writeString(State.path(d), text, StandardCharsets.UTF_8);
+            Map<String, Object> s = State.read(d);
+            T.eq(List.of(role, "2026-12-02.1", "1.21.8", "21.8.57", "1.0.9"),
+                    List.of(s.get("role"), s.get("bundle"), s.get("mc"), s.get("neoforge"), s.get("moddy")));
+            T.eq(text, State.serialize(s), role + ": the same bytes back");
+            Files.write(d.resolve("mods").resolve("their-mod.jar"), World.jar("theirs", ""));
+            T.eq(0, cli("uninstall", "--instance", d.toString(), "--yes"));
+            T.eq(List.of("their-mod.jar"), Case.names(d.resolve("mods")));
+            T.check(!Files.exists(State.path(d)), role + ": the state file is gone");
+        }
+    }
+
+    /** The end-to-end harness's stand-in for Mojang's name lookup: loopback only, and its answers. */
+    public void testTheMojangStandinIsLoopbackOnly() throws Exception {
+        for (String bad : List.of("http://example.com:80", "https://127.0.0.1:8080", "http://127.0.0.1:80/x", "http://127.0.0.1",
+                "http://localhost:80", "http://127.0.0.2:80"))
+            T.raises(Refuse.class, "127.0.0.1:PORT", () -> new MojangStandin(w, bad));
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        T.eq(2, Cli.run(new String[]{"friends", "list", "--mojang-standin", "http://example.com:1"}, w, null, null, null,
+                new PrintStream(err, true, StandardCharsets.UTF_8)));
+        T.contains(err.toString(StandardCharsets.UTF_8), "--mojang-standin takes http://127.0.0.1:PORT and nothing else");
     }
 }

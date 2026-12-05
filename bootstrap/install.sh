@@ -1,7 +1,6 @@
 #!/bin/sh
-# Moddy: Play with Friends, the one-line install for macOS and Linux. Published per release as install.sh with @TAG@,
-# @SHA@, @JAR_SHA@ and the portable-Python pins (bootstrap/portable-python.txt) filled in by tools/release-bundle.py;
-# never run this template directly.
+# Moddy: Play with Friends, the one-line install for macOS and Linux. Published per release as install.sh with @TAG@ and
+# @JAR_SHA@ filled in by tools/release-bundle.py; never run this template directly.
 #
 # Adapted from mc-mod-version-upgrade's player-install/install.sh (MIT, Copyright (c) 2026 Jason Hendrickson; the
 # notice is in vendor/mmvu/LICENSE and THIRD_PARTY.md).
@@ -9,75 +8,24 @@
 #   curl -fsSL https://github.com/jivinstev/moddy-friends/releases/download/@TAG@/install.sh | sh
 #                                             the window (needs a Java 21+, which the Minecraft Launcher installs)
 #   ... | sh -s -- join <code>                a command: host, join <code>, repair, uninstall, friends, invite
-#   ... | sh -s -- join <code> --keep-python  (keep the portable Python, if one was downloaded, for the next run)
 #
 # It looks for a Java 21 or newer the computer already has, in the launch scripts' order (launchers/java-places.txt:
 # the Minecraft Launcher's own Javas first, then Prism's, CurseForge's and the Modrinth App's, then JAVA_HOME and the
 # PATH). With one, it downloads this release's moddy-friends.jar into ~/.moddy-friends/installer/@TAG@/, checks its
 # sha256 against the one written below before anything runs, and runs it: with no arguments its window opens, with
 # arguments it runs that command. curl marks nothing it downloads (no quarantine), and nothing else is installed.
+# With no Java it says to play Minecraft once (which installs the Java) and stops, whatever the arguments.
 #
-# With no Java and no arguments, it says to play Minecraft once (which installs the Java) and stops. With no Java and
-# a command, it runs the same command with friends.py, the same installer in Python: it uses a Python 3.9+ that is
-# already here, or downloads a portable Python (pinned below by URL and sha256, checked before anything is unpacked)
-# into a temporary folder, uses it for this run only and removes it afterwards. On a Mac it never runs Apple's
-# /usr/bin/python3 unless the developer tools are installed: without them that python3 is a stub that asks to install
-# them. Then it downloads this release's moddy-friends.zip, checks its sha256 against the one written below, unpacks
-# it under ~/.moddy-friends/installer/@TAG@/ and runs friends.py with your arguments (--keep-python is the
-# bootstrap's own and is not passed on).
-#
-# Test hooks (CI and tests only; a player sets none): MODDY_FRIENDS_JAR, MODDY_FRIENDS_ZIP and
-# MODDY_FRIENDS_PYTHON_FILE are a URL or a local file used in place of the three downloads (the sha256s below still
-# decide); MODDY_FRIENDS_WHICH_JAVA=1 prints the Java it would use and stops; MODDY_FRIENDS_TEST_UNAME,
-# MODDY_FRIENDS_TEST_STUB_DIR and MODDY_FRIENDS_TEST_XCODE_SELECT stand in for `uname -s`, /usr/bin and xcode-select.
+# Test hooks (CI and tests only; a player sets none): MODDY_FRIENDS_JAR is a URL or a local file used in place of the
+# download (the sha256 below still decides); MODDY_FRIENDS_WHICH_JAVA=1 prints the Java it would use and stops;
+# MODDY_FRIENDS_TEST_UNAME stands in for `uname -s`.
 set -eu
 TAG="@TAG@"
-SHA="@SHA@"
 JAR_SHA="@JAR_SHA@"
-# platform, size in MB, sha256, URL
-PINS='@PYTHON_PINS@'
-URL="${MODDY_FRIENDS_ZIP:-https://github.com/jivinstev/moddy-friends/releases/download/$TAG/moddy-friends.zip}"
 JAR_URL="${MODDY_FRIENDS_JAR:-https://github.com/jivinstev/moddy-friends/releases/download/$TAG/moddy-friends.jar}"
 HOMEDIR="${MODDY_FRIENDS_HOME:-$HOME/.moddy-friends}"
 DIR="$HOMEDIR/installer/$TAG"
 OS="${MODDY_FRIENDS_TEST_UNAME:-$(uname -s)}"
-STUB_DIR="${MODDY_FRIENDS_TEST_STUB_DIR:-/usr/bin}"
-XCODE_SELECT="${MODDY_FRIENDS_TEST_XCODE_SELECT:-xcode-select}"
-
-KEEP=0
-for a do
-  shift
-  if [ "$a" = "--keep-python" ]; then KEEP=1; else set -- "$@" "$a"; fi
-done
-
-usable() {    # a Python 3.9+ that really runs
-  "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
-}
-
-realdir() {   # a directory with every symlink resolved (macOS temp dirs are /var -> /private/var)
-  (cd -P "$1" 2>/dev/null && pwd -P)
-}
-
-resolve() {   # a file with every symlink resolved
-  p=$1; n=0
-  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
-    t=$(readlink "$p")
-    case $t in /*) p=$t ;; *) p=$(dirname "$p")/$t ;; esac
-    n=$((n + 1))
-  done
-  d=$(realdir "$(dirname "$p")") || d=$(dirname "$p")
-  printf '%s/%s\n' "$d" "$(basename "$p")"
-}
-
-apple_stub() {    # a Mac's /usr/bin/python* (or a link to it), and no developer tools: running it would pop a dialog
-  [ "$OS" = Darwin ] || return 1
-  r=$(resolve "$1")
-  s=$(realdir "$STUB_DIR") || s=$STUB_DIR
-  case $r in "$s"/python*) ;; *) return 1 ;; esac
-  d=$("$XCODE_SELECT" -p 2>/dev/null) || return 0
-  [ -n "$d" ] && [ -d "$d" ] && return 1
-  return 0
-}
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -86,7 +34,7 @@ sha256() {
   fi
 }
 
-# fetch URL FILE: a download (curl, which marks nothing), or a local file for the test hooks
+# fetch URL FILE: a download (curl, which marks nothing), or a local file for the test hook
 fetch() {
   case "$1" in
     http://*|https://*|file://*) curl -fsSL "$1" -o "$2" ;;
@@ -180,128 +128,39 @@ if [ "${MODDY_FRIENDS_WHICH_JAVA:-}" = 1 ]; then
   echo "no Java $fj_need or newer"
   exit 1
 fi
-
-if [ -n "$JAVA_EXE" ] && [ -n "$JAR_SHA" ]; then
-  JAR="$DIR/moddy-friends.jar"
-  if [ ! -f "$JAR" ] || [ "$(sha256 "$JAR")" != "$JAR_SHA" ]; then
-    mkdir -p "$DIR"
-    rm -f "$JAR"
-    tmp="$JAR.part"
-    rm -f "$tmp"
-    if ! fetch "$JAR_URL" "$tmp"; then
-      rm -f "$tmp"
-      echo "moddy-friends: could not download moddy-friends.jar: nothing was run, nothing was installed" >&2
-      exit 1
-    fi
-    got=$(sha256 "$tmp")
-    if [ "$got" != "$JAR_SHA" ]; then
-      rm -f "$tmp"
-      echo "moddy-friends: the download's sha256 ($got) is not this release's ($JAR_SHA): nothing was run, nothing was installed" >&2
-      exit 1
-    fi
-    mv "$tmp" "$JAR"
-  fi
-  if [ $# -eq 0 ]; then
-    echo "Opening the Moddy Friends window (Java $JAVA_EXE). Close the window when you are done."
-    if [ "$OS" = Darwin ]; then
-      # the Dock and the menu bar say "Moddy Friends", not "java"
-      exec "$JAVA_EXE" "-Xdock:name=Moddy Friends" "-Dapple.awt.application.name=Moddy Friends" -jar "$JAR" </dev/null
-    fi
-    exec "$JAVA_EXE" -jar "$JAR" </dev/null
-  fi
-  # A command asks its questions on stdin: under `curl | sh` that is the pipe, so give it the terminal.
-  if [ -t 0 ]; then exec "$JAVA_EXE" -jar "$JAR" "$@"; fi
-  if (exec </dev/tty) 2>/dev/null; then exec "$JAVA_EXE" -jar "$JAR" "$@" </dev/tty; fi
-  exec "$JAVA_EXE" -jar "$JAR" "$@" </dev/null
-fi
-if [ $# -eq 0 ]; then
+if [ -z "$JAVA_EXE" ]; then
   echo "No Java 21 or newer here yet: open the Minecraft Launcher and play Minecraft once (it installs the Java this needs), then paste this again." >&2
   exit 1
 fi
 
-PY=""
-for c in python3 python; do
-  p=$(command -v "$c" 2>/dev/null) || continue
-  case $p in /*) ;; *) continue ;; esac
-  if apple_stub "$p"; then continue; fi
-  if usable "$p"; then PY=$p; break; fi
-done
-
-PORTABLE=0
-WORK=""
-if [ -z "$PY" ]; then
-  case $OS in Darwin) o=macos ;; Linux) o=linux ;; *) o=$OS ;; esac
-  case $(uname -m) in
-    x86_64|amd64) m=x86_64 ;;
-    arm64|aarch64) if [ "$o" = macos ]; then m=arm64; else m=aarch64; fi ;;
-    *) m=$(uname -m) ;;
-  esac
-  pin=$(printf '%s\n' "$PINS" | awk -v k="$o-$m" '$1 == k { print $2, $3, $4; exit }')
-  if [ -z "$pin" ]; then
-    echo "moddy-friends needs Python 3.9 or newer, none was found, and there is no portable Python for $o-$m." >&2
-    echo "Install python3 with your system's package manager, then run this again." >&2
-    exit 1
-  fi
-  MB=${pin%% *}; rest=${pin#* }; PSHA=${rest%% *}; PURL=${rest#* }
-  KEPT="$HOMEDIR/python/$(printf '%s' "$PSHA" | cut -c1-16)"
-  if usable "$KEPT/python/bin/python3"; then
-    PY="$KEPT/python/bin/python3"           # kept by an earlier --keep-python
-  else
-    if [ "$KEEP" = 1 ]; then
-      echo "No Python 3.9+ here: downloading a portable Python (about $MB MB) for this install; --keep-python keeps it in $KEPT."
-      rm -rf "$KEPT"; mkdir -p "$KEPT"; WORK=$KEPT
-    else
-      echo "No Python 3.9+ here: downloading a portable Python (about $MB MB) just for this install; it is removed afterwards."
-      WORK=$(mktemp -d "${TMPDIR:-/tmp}/moddy-friends-python.XXXXXX")
-      trap 'rm -rf "$WORK"' EXIT
-      trap 'rm -rf "$WORK"; exit 130' INT TERM HUP
-    fi
-    f="$WORK/python.tar.gz"
-    if [ -n "${MODDY_FRIENDS_PYTHON_FILE:-}" ]; then cp "$MODDY_FRIENDS_PYTHON_FILE" "$f"; else curl -fsSL "$PURL" -o "$f"; fi
-    got=$(sha256 "$f")
-    if [ "$got" != "$PSHA" ]; then
-      rm -rf "$WORK"
-      echo "moddy-friends: the portable Python's sha256 ($got) is not the pinned one ($PSHA): nothing was run, nothing was installed" >&2
-      exit 1
-    fi
-    tar -xzf "$f" -C "$WORK"
-    rm -f "$f"
-    PY="$WORK/python/bin/python3"
-    if ! usable "$PY"; then
-      [ "$KEEP" = 1 ] && rm -rf "$WORK"
-      echo "moddy-friends: the portable Python does not run on this machine ($o-$m): install python3 3.9+ with your system's package manager, then run this again" >&2
-      exit 1
-    fi
-  fi
-  PORTABLE=1
-  if [ -z "${SSL_CERT_FILE:-}" ]; then
-    # A standalone build's OpenSSL may not know where this system keeps its trusted certificates: name the system's
-    # own bundle (macOS: /etc/ssl/cert.pem). It adds to the default certificate paths and replaces nothing.
-    for c in /etc/ssl/cert.pem /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt \
-             /etc/ssl/ca-bundle.pem /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem; do
-      if [ -f "$c" ]; then SSL_CERT_FILE=$c; export SSL_CERT_FILE; break; fi
-    done
-  fi
-fi
-
-if [ ! -f "$DIR/friends.py" ]; then
+JAR="$DIR/moddy-friends.jar"
+if [ ! -f "$JAR" ] || [ "$(sha256 "$JAR")" != "$JAR_SHA" ]; then
   mkdir -p "$DIR"
-  tmp="$DIR/moddy-friends.zip.part"
-  fetch "$URL" "$tmp"          # a local file: MODDY_FRIENDS_ZIP for testing; the sha256 below still decides
-  got=$(sha256 "$tmp")
-  if [ "$got" != "$SHA" ]; then
+  rm -f "$JAR"
+  tmp="$JAR.part"
+  rm -f "$tmp"
+  if ! fetch "$JAR_URL" "$tmp"; then
     rm -f "$tmp"
-    echo "moddy-friends: the download's sha256 ($got) is not this release's ($SHA): nothing was installed" >&2
+    echo "moddy-friends: could not download moddy-friends.jar: nothing was run, nothing was installed" >&2
     exit 1
   fi
-  "$PY" -m zipfile -e "$tmp" "$DIR"
-  rm -f "$tmp"
+  got=$(sha256 "$tmp")
+  if [ "$got" != "$JAR_SHA" ]; then
+    rm -f "$tmp"
+    echo "moddy-friends: the download's sha256 ($got) is not this release's ($JAR_SHA): nothing was run, nothing was installed" >&2
+    exit 1
+  fi
+  mv "$tmp" "$JAR"
 fi
-if [ "$PORTABLE" = 0 ]; then
-  exec "$PY" "$DIR/friends.py" "$@"
+if [ $# -eq 0 ]; then
+  echo "Opening the Moddy Friends window (Java $JAVA_EXE). Close the window when you are done."
+  if [ "$OS" = Darwin ]; then
+    # the Dock and the menu bar say "Moddy Friends", not "java"
+    exec "$JAVA_EXE" "-Xdock:name=Moddy Friends" "-Dapple.awt.application.name=Moddy Friends" -jar "$JAR" </dev/null
+  fi
+  exec "$JAVA_EXE" -jar "$JAR" </dev/null
 fi
-# not exec: the portable Python is removed after it (the EXIT trap). Its stdin is not this script's: under `curl | bash`
-# the rest of the script is still in that pipe, and the installer asks its questions on /dev/tty anyway.
-rc=0
-"$PY" "$DIR/friends.py" "$@" </dev/null || rc=$?
-exit "$rc"
+# A command asks its questions on stdin: under `curl | sh` that is the pipe, so give it the terminal.
+if [ -t 0 ]; then exec "$JAVA_EXE" -jar "$JAR" "$@"; fi
+if (exec </dev/tty) 2>/dev/null; then exec "$JAVA_EXE" -jar "$JAR" "$@" </dev/tty; fi
+exec "$JAVA_EXE" -jar "$JAR" "$@" </dev/null

@@ -1,7 +1,8 @@
 # Friends end-to-end test
 
 Two real Minecraft games on one Linux machine, a host and a friend, installed by this repository's installer
-(`friends.py host` and `friends.py join <link>`) and played through e4all's relay, AutoModpack, Simple Voice Chat and the
+(`java -jar moddy-friends.jar host` and `join <link>`, the jar built from `java/` by `java java/Build.java jar`, which the
+harness runs itself when `java/build/moddy-friends.jar` is missing; `--installer-jar JAR` names another) and played through e4all's relay, AutoModpack, Simple Voice Chat and the
 Moddy Friends join rule. Each game runs on its own Xvfb display. Not part of `python3 -m unittest`; the harness's own
 pieces (the session stand-in, the credentials reader, the switches, the negative control's patch) are unit-tested in
 `tests/test_e2e_friends.py`.
@@ -16,7 +17,8 @@ One harness, `harness.py`, with two switches:
 **Tier 1 is `--session stub --lobby local`**, with no account and no secret. The stand-in gives two named test players
 (`TestHost`, `TestFriend`) stable v4 uuids and answers `join`, `hasJoined` and the name and profile lookups. Both games
 are pointed at it (`-Dminecraft.api.session.host`, `services.host`, `account.host`, `auth.host`), and so is the local
-lobby (`LOBBY_MOJANG_HAS_JOINED`, which defaults to Mojang's address). **Online Mode stays on**: every join is checked
+lobby (`LOBBY_MOJANG_HAS_JOINED`, which defaults to Mojang's address), and the installer's name check (the jar's hidden
+`--mojang-standin http://127.0.0.1:PORT`, which takes a loopback address only). **Online Mode stays on**: every join is checked
 against the stand-in, as against Mojang. The one exception is the made-up-account check, which turns Online Mode off with
 the test-only switch `moddyfriends.testOnlyLeaveOnlineModeAlone` to prove a made-up account is still refused.
 

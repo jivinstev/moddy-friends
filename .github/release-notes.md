@@ -29,8 +29,8 @@ If it says there is no Java yet: open the Minecraft Launcher and play Minecraft 
 the line again.
 
 Add a command to skip the window: `... | sh -s -- join <code>` on macOS and Linux, `... join <code>` on Windows (or
-`host`, `repair`, `uninstall`, `friends list`). A command works with no Java too: it then runs the same installer in
-Python, downloading a pinned portable Python (25-36 MB, removed afterwards) when your computer has none.
+`host`, `repair`, `uninstall`, `friends list`). A command needs the same Java: with none, the line says to play Minecraft
+once first.
 
 ## Or download and double-click
 
@@ -55,15 +55,13 @@ Check a download against `SHA256SUMS` if you want to be sure it is this release'
 ## What is in this release
 
 - `install.sh`, `install.ps1`: the paste line's scripts, with this release's tag and the sha256 of `moddy-friends.jar`
-  and `moddy-friends.zip` written in.
-- `moddy-friends.jar`: the installer itself; `java -jar moddy-friends.jar` opens the window, and it has the same
-  commands as the terminal installer (`host`, `join`, `repair`, `uninstall`, `friends`, `invite --decode`, `java`).
+  written in.
+- `moddy-friends.jar`: the installer itself; `java -jar moddy-friends.jar` opens the window, and with a command it runs
+  that command (`host`, `join`, `repair`, `uninstall`, `friends`, `invite --decode`, `java`).
 - `Moddy-Friends-Windows.zip`: `moddy-friends.jar` and `Moddy Friends.cmd`, which finds a Java and opens the window.
 - `Moddy-Friends-macOS.zip`: `moddy-friends.jar`, `Moddy Friends.command` and the `moddy-friends.sh` it runs (both
   executable).
 - `Moddy-Friends-Linux.tar.gz`: `moddy-friends.jar` and `moddy-friends.sh` (executable).
-- `moddy-friends.zip`: the same installer in Python (`friends.py`), which the paste line runs for a command when there
-  is no Java.
 - `bundle-<id>.json`: the pinned mod sets invitations name (an installer fetches one it does not carry from here).
 - `SHA256SUMS`: the sha256 of every file above.
 

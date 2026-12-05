@@ -59,10 +59,26 @@ def mb(n):
     return f"{n / 1e6:.0f} MB"
 
 
+def java_exe():
+    home = os.environ.get("JAVA_HOME")
+    exe = pathlib.Path(home) / "bin" / "java" if home else None
+    return str(exe) if exe and exe.is_file() else (shutil.which("java") or "java")
+
+
+def installer(home=None):
+    """The installer as a player runs it, `java -jar moddy-friends.jar`: $MODDY_FRIENDS_INSTALLER_JAR, else
+    java/build/moddy-friends.jar (built with `java java/Build.java jar` when missing). `home`: a scratch home folder
+    (Java reads its home from user.home, not $HOME). -> the command's first words."""
+    jar = pathlib.Path(os.environ.get("MODDY_FRIENDS_INSTALLER_JAR") or ROOT / "java/build/moddy-friends.jar")
+    if not jar.is_file():
+        subprocess.run([java_exe(), str(ROOT / "java/Build.java"), "jar"], cwd=str(ROOT), check=True)
+    return [java_exe()] + ([f"-Duser.home={home}"] if home else []) + ["-jar", str(jar)]
+
+
 def friends(args, cwd=ROOT, timeout=3600):
-    """Run friends.py as a player would. -> (exit code, combined output, seconds)."""
+    """Run the installer as a player would. -> (exit code, combined output, seconds)."""
     t0 = time.time()
-    r = subprocess.run([sys.executable, str(ROOT / "friends.py")] + list(args), cwd=str(cwd), capture_output=True,
+    r = subprocess.run(installer() + list(args), cwd=str(cwd), capture_output=True, stdin=subprocess.DEVNULL,
                        text=True, encoding="utf-8", timeout=timeout)
     return r.returncode, r.stdout + r.stderr, time.time() - t0
 

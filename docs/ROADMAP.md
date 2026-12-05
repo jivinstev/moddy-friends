@@ -28,6 +28,8 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
 - Left: the website's join page accepting v2 codes (up to 8192 characters) and showing the mods count.
 
 ## The Java installer (#2)
+- F22 (2026-12-05): the jar is the only installer; the Python installer (`friends.py`) and the paste line's
+  portable-Python fallback are removed.
 - PR A: the core in Java (`java/`), at parity with `friends.py`: the same commands, rules and state file, tested
   against the Python tool on Linux, macOS and Windows, and run for real on Linux (`host` into a CurseForge layout,
   `join` into a fresh `.minecraft` with NeoForge's own installer, `repair`, `uninstall`).
@@ -35,8 +37,8 @@ Where Play with Friends stands, and what is left. Decisions are in `docs/DECISIO
   the launch scripts that find an installed Java, and screenshots for the owner to grade.
 - Release packaging: `.github/workflows/release.yml` builds, tests and publishes a pre-release from a tag `v<X.Y.Z>`:
   the jar, a download per system with its launch script (`Moddy-Friends-Windows.zip`, `Moddy-Friends-macOS.zip`,
-  `Moddy-Friends-Linux.tar.gz`, executable bits kept, byte-identical for the same inputs), the terminal installer's
-  files, the bundles and `SHA256SUMS`; the notes say how to get past the unsigned warnings.
+  `Moddy-Friends-Linux.tar.gz`, executable bits kept, byte-identical for the same inputs), the paste line's scripts,
+  the bundles and `SHA256SUMS`; the notes say how to get past the unsigned warnings.
 - The window on real desktops in CI (the `desktop` job): Windows, macOS and Linux, started by the packaged launch
   script and driven with `java.awt.Robot` through Start, Host 1, Join 1 and Join 2, with photographs.
 - Polish: no outline around the chosen row (a focus ring only for keyboard focus, drawn inside the component), and the

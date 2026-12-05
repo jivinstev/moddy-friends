@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""The friends end-to-end harness: two real Minecraft games, installed by this repository's installer, a host and a
+"""The friends end-to-end harness: two real Minecraft games, installed by this repository's installer (the jar,
+java/build/moddy-friends.jar: `java java/Build.java jar` builds it, and the harness does when it is missing), a host and a
 friend, through e4all, AutoModpack and the Moddy Friends join rule (tests/e2e/friends/README.md is the runbook).
 
     python3 tests/e2e/friends/harness.py --mc 1.21.8 --moddyfriends mod/build/libs/moddyfriends-1.21.8-0.1.0.jar
         [--session stub|real] [--lobby local|prod] [--credentials DIR] [--path relay|lan]
-        [--break join-rule] [--work DIR] [--out DIR] [--seed-minecraft DIR]
+        [--break join-rule] [--work DIR] [--out DIR] [--seed-minecraft DIR] [--installer-jar JAR]
 
 Tier 1 (the public CI, no accounts, no secrets) is the default: --session stub --lobby local. Tier 2 is the same run
 with --session real --lobby prod --credentials DIR, started by the maintainer from their own infrastructure.
@@ -31,7 +32,6 @@ for p in (ROOT, ROOT / "lobby", HERE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-import friends as FR                            # noqa: E402  the installer, run in-process
 from moddy_friends import invite as V           # noqa: E402
 from moddy_friends.mmvu import PI, RI           # noqa: E402
 from moddy_friends.net import Net               # noqa: E402
@@ -92,23 +92,6 @@ class Checks:
 
     def get(self, cid):
         return next((r for r in self.rows if r["id"] == cid), None)
-
-
-# ── the stand-in's view of the installer's network: Mojang's name check answered by the stand-in ───────────────────
-class StandinNet(Net):
-    def __init__(self, base):
-        super().__init__()
-        self.base = base
-
-    def mojang_profile(self, name):
-        try:
-            with urllib.request.urlopen(self.base + "/users/profiles/minecraft/" + urllib.parse.quote(name), timeout=10) as r:
-                d = json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            if e.code in (204, 404):
-                return None
-            raise OSError(f"stand-in answered HTTP {e.code}")
-        return d if d.get("id") else None
 
 
 # ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -383,6 +366,7 @@ class Ctx:
         self.checks = Checks(self.out)
         self.amp_screens = []
         self.standin_url = None
+        self.installer_jar = None
         self.lobby_url = None
         self.vid = None
 
@@ -477,16 +461,34 @@ def lobby_games(ctx, acc):
         return None
 
 
-def run_installer(ctx, net, args):
-    lines = []
-    ns = FR.make_parser().parse_args(args)
+def installer_jar(a):
+    """The installer as players run it: the jar (--installer-jar, else java/build/moddy-friends.jar, built when missing)."""
+    jar = pathlib.Path(a.installer_jar) if a.installer_jar else ROOT / "java/build/moddy-friends.jar"
+    if not jar.is_file():
+        if a.installer_jar:
+            raise SystemExit(f"--installer-jar {jar}: no such file")
+        subprocess.run([java_exe(), str(ROOT / "java/Build.java"), "jar"], cwd=str(ROOT), check=True)
+    return jar
+
+
+def java_exe():
+    home = os.environ.get("JAVA_HOME")
+    exe = pathlib.Path(home) / "bin" / "java" if home else None
+    return str(exe) if exe and exe.is_file() else (shutil.which("java") or "java")
+
+
+def run_installer(ctx, args):
+    """`java -jar moddy-friends.jar ARGS`, with the stand-in answering Mojang's name check when there is one. -> (exit
+    code, its output lines)."""
+    extra = ["--mojang-standin", ctx.standin_url] if ctx.standin_url else []
     try:
-        rc = FR.run(ns, net=net, log=lambda s="": lines.append(str(s)))
-    except Exception as e:  # noqa: BLE001 - the installer's refusal is a check's evidence
-        lines.append(f"refused: {e}")
-        rc = 1
+        r = subprocess.run([java_exe(), "-jar", str(ctx.installer_jar)] + list(args) + extra, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=1800)
+        rc, lines = r.returncode, (r.stdout + r.stderr).splitlines()
+    except (OSError, subprocess.TimeoutExpired) as e:   # the installer's failure is a check's evidence
+        rc, lines = 1, [f"refused: {e}"]
     with open(ctx.out / "installer.log", "a", encoding="utf-8") as f:
-        f.write(f"$ friends.py {args[0]}\n" + "\n".join(lines) + f"\n(exit {rc})\n\n")
+        f.write(f"$ moddy-friends.jar {args[0]}\n" + "\n".join(lines) + f"\n(exit {rc})\n\n")
     return rc, lines
 
 
@@ -526,7 +528,7 @@ def install(ctx, acc, jar):
     print(f"  bundle {b['id']}", flush=True)
     v = b["versions"][a.mc]
     ctx.vid = f"neoforge-{v['neoforge']}"
-    net = StandinNet(ctx.standin_url) if ctx.standin_url else Net()
+    net = Net()                              # the vendored game install's downloads (the Launcher's first play)
     mc_host, mc_friend = ctx.work / "mc-host", ctx.work / "mc-friend"
     for d in (mc_host, mc_friend):
         if d.exists():
@@ -544,12 +546,12 @@ def install(ctx, acc, jar):
     seed = V.encode({"host": {"name": acc["host"]["name"], "uuid": acc["host"]["uuid"]}, "mc": a.mc,
                      "neo": v["neoforge"], "bundle": b["id"], "moddy": None, "worlds": []})
     t = time.time()
-    rc, _ = run_installer(ctx, net, ["join", seed, "--minecraft-dir", str(mc_host), "--yes"])
+    rc, _ = run_installer(ctx, ["join", seed, "--minecraft-dir", str(mc_host), "--yes"])
     hdir = next((mc_host / "instances").glob("moddy-friends-*"), None) if (mc_host / "instances").is_dir() else None
     if rc != 0 or hdir is None:
         ck.add("install.host", "the installer makes the host's NeoForge instance", False, f"join exit {rc}")
         return None, None
-    rc, lines = run_installer(ctx, net, ["host", "--instance", str(hdir), "--minecraft-dir", str(mc_host), "--name",
+    rc, lines = run_installer(ctx, ["host", "--instance", str(hdir), "--minecraft-dir", str(mc_host), "--name",
                                          acc["host"]["name"], "--no-moddy", "--bundle", b["id"], "--yes"])
     link = next((s.strip() for s in lines if "#i=" in s and not s.strip().startswith("Dry")), None)
     ck.add("install.host", "`host` installs the bundle into the host's instance and prints an invitation", rc == 0 and bool(link),
@@ -569,7 +571,7 @@ def install(ctx, acc, jar):
     for sub in ("assets", "libraries", "versions", "runtime"):
         if (mc_host / sub).is_dir():
             hardlink_tree(mc_host / sub, mc_friend / sub)
-    rc, _ = run_installer(ctx, net, ["join", link, "--minecraft-dir", str(mc_friend), "--yes"])
+    rc, _ = run_installer(ctx, ["join", link, "--minecraft-dir", str(mc_friend), "--yes"])
     fdir = next((mc_friend / "instances").glob("moddy-friends-*"), None) if (mc_friend / "instances").is_dir() else None
     ck.add("install.friend", "`join <link>` makes the friend's \"Play with\" profile", rc == 0 and fdir is not None,
            f"exit {rc}")
@@ -866,6 +868,7 @@ def run(a):
             print(f"NEGATIVE CONTROL: the join rule is OFF in {jar.name}", flush=True)
         if jar is not None and not jar.is_file():
             raise SystemExit(f"--moddyfriends {jar}: no such file")
+        ctx.installer_jar = installer_jar(a)
         b = choose_bundle(a.mc, a.bundle)
         if jar is None and not bundle_pins_moddyfriends(b, a.mc):
             raise SystemExit(f"bundle {b['id']} installs no Moddy Friends for {a.mc}: give --moddyfriends JAR")
@@ -1143,6 +1146,7 @@ def make_parser():
     ap.add_argument("--out", default=str(ROOT / "tests/e2e/friends/out/run"))
     ap.add_argument("--voice", action=argparse.BooleanOptionalAction, default=True,
                     help="measure Simple Voice Chat both ways (needs pulseaudio, ffmpeg and numpy)")
+    ap.add_argument("--installer-jar", help="the installer jar (default: java/build/moddy-friends.jar, built if missing)")
     ap.add_argument("--seed-minecraft", help="a folder with Minecraft's files already (local runs: no second download)")
     return ap
 

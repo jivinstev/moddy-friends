@@ -1,6 +1,5 @@
 # Moddy: Play with Friends, the one-line install for Windows PowerShell (5.1 and 7). Published per release as
-# install.ps1 with @TAG@, @SHA@, @JAR_SHA@ and the portable-Python pins (bootstrap/portable-python.txt) filled in by
-# tools/release-bundle.py; never run this template directly.
+# install.ps1 with @TAG@ and @JAR_SHA@ filled in by tools/release-bundle.py; never run this template directly.
 #
 # Adapted from mc-mod-version-upgrade's player-install/install.ps1 (MIT, Copyright (c) 2026 Jason Hendrickson; the
 # notice is in vendor/mmvu/LICENSE and THIRD_PARTY.md).
@@ -8,44 +7,25 @@
 #   & ([scriptblock]::Create((irm https://github.com/jivinstev/moddy-friends/releases/download/@TAG@/install.ps1)))
 #                                    the window (needs a Java 21+, which the Minecraft Launcher installs)
 #   ... join <code>                  a command: host, join <code>, repair, uninstall, friends, invite
-#   ... join <code> --keep-python    (keep the portable Python, if one was downloaded, for the next run)
 #
 # It looks for a Java 21 or newer the computer already has, in the launch scripts' order (launchers/java-places.txt:
 # the Minecraft Launcher's own Javas first, then Prism's, CurseForge's and the Modrinth App's, then JAVA_HOME and the
 # PATH). With one, it downloads this release's moddy-friends.jar into %LOCALAPPDATA%\moddy-friends\installer\@TAG@\,
 # checks its sha256 against the one written below before anything runs, and runs it: with no arguments its window
 # opens (javaw, no console), with arguments it runs that command. Invoke-WebRequest marks nothing it downloads (no Mark
-# of the Web), and nothing else is installed: no shortcut, no Start-menu entry, nothing that keeps running.
+# of the Web), and nothing else is installed: no shortcut, no Start-menu entry, nothing that keeps running. With no
+# Java it says to play Minecraft once (which installs the Java) and stops, whatever the arguments.
 #
-# With no Java and no arguments, it says to play Minecraft once (which installs the Java) and stops. With no Java and
-# a command, it runs the same command with friends.py, the same installer in Python: it uses a Python 3.9+ that is
-# already here (py -3, python3, python; never the Microsoft Store's python.exe aliases under ...\Microsoft\WindowsApps,
-# which open the Store). When there is none, it downloads python.org's embeddable Python (pinned below by URL and
-# sha256, checked before anything is unpacked) into a temporary folder, uses it for this run only and removes it
-# afterwards: nothing is installed system-wide and no admin rights are needed. Then it downloads this release's
-# moddy-friends.zip, checks its sha256 against the one written below, unpacks it under
-# %LOCALAPPDATA%\moddy-friends\installer\@TAG@\ and runs friends.py with your arguments (--keep-python is the
-# bootstrap's own and is not passed on).
-#
-# Test hooks (CI and tests only; a player sets none): MODDY_FRIENDS_JAR, MODDY_FRIENDS_ZIP and
-# MODDY_FRIENDS_PYTHON_FILE are a URL or a local file used in place of the three downloads (the sha256s below still
-# decide); MODDY_FRIENDS_WHICH_JAVA=1 prints the Java it would use and stops.
+# Test hooks (CI and tests only; a player sets none): MODDY_FRIENDS_JAR is a URL or a local file used in place of the
+# download (the sha256 below still decides); MODDY_FRIENDS_WHICH_JAVA=1 prints the Java it would use and stops.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'      # Windows PowerShell 5.1's progress bar makes a download many times slower
 $Tag = '@TAG@'
-$Sha = '@SHA@'
 $JarSha = '@JAR_SHA@'
-# platform, size in MB, sha256, URL
-$Pins = @'
-@PYTHON_PINS@
-'@
-$Url = if ($env:MODDY_FRIENDS_ZIP) { $env:MODDY_FRIENDS_ZIP } else { "https://github.com/jivinstev/moddy-friends/releases/download/$Tag/moddy-friends.zip" }
 $JarUrl = if ($env:MODDY_FRIENDS_JAR) { $env:MODDY_FRIENDS_JAR } else { "https://github.com/jivinstev/moddy-friends/releases/download/$Tag/moddy-friends.jar" }
 $Home_ = Join-Path $env:LOCALAPPDATA 'moddy-friends'
 $Dir = Join-Path $Home_ "installer\$Tag"
-$Keep = $false
-$Rest = @()
-foreach ($a in $args) { if ("$a" -eq '--keep-python') { $Keep = $true } else { $Rest += $a } }
+$Rest = @($args)
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
 function Get-Sha256($path) {
@@ -114,141 +94,46 @@ if ($env:MODDY_FRIENDS_WHICH_JAVA -eq '1') {
     return
 }
 
-if ($java -and $JarSha) {
-    $jar = Join-Path $Dir 'moddy-friends.jar'
-    $ok = $false
-    if (Test-Path -LiteralPath $jar -PathType Leaf) { $ok = (Get-Sha256 $jar) -eq $JarSha }
-    if (-not $ok) {
-        New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-        $part = "$jar.part"
-        Remove-Item -LiteralPath $jar, $part -Force -ErrorAction SilentlyContinue
-        try {
-            if ($JarUrl -match '^https?://') { Invoke-WebRequest -UseBasicParsing -Uri $JarUrl -OutFile $part } else { Copy-Item -LiteralPath $JarUrl -Destination $part }
-        } catch {
-            Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
-            Write-Host "moddy-friends: could not download moddy-friends.jar ($($_.Exception.Message)): nothing was run, nothing was installed"
-            $global:LASTEXITCODE = 1
-            return
-        }
-        $got = Get-Sha256 $part
-        if ($got -ne $JarSha) {
-            Remove-Item -LiteralPath $part -Force
-            Write-Host "moddy-friends: the download's sha256 ($got) is not this release's ($JarSha): nothing was run, nothing was installed"
-            $global:LASTEXITCODE = 1
-            return
-        }
-        Move-Item -LiteralPath $part -Destination $jar
-    }
-    if ($Rest.Count -eq 0) {
-        # the window, with javaw: no console window beside it, and this PowerShell is free again at once
-        $javaw = Join-Path (Split-Path $java[0]) 'javaw.exe'
-        if (-not (Test-Path -LiteralPath $javaw -PathType Leaf)) { $javaw = $java[0] }
-        Write-Host "Opening the Moddy Friends window (Java from $($java[1]))."
-        Start-Process -FilePath $javaw -ArgumentList ('-jar "' + $jar + '"') -WorkingDirectory $Dir
-        $global:LASTEXITCODE = 0
-        return
-    }
-    $ErrorActionPreference = 'Continue'      # Windows PowerShell 5.1 turns a program's stderr into errors under 'Stop'
-    & $java[0] -jar $jar @Rest
-    $global:LASTEXITCODE = $LASTEXITCODE
-    return
-}
-if ($Rest.Count -eq 0) {
+if (-not $java) {
     Write-Host "No Java 21 or newer here yet: open the Minecraft Launcher and play Minecraft once (it installs the Java this needs), then paste this again."
     $global:LASTEXITCODE = 1
     return
 }
 
-function Test-Python($exe, $pre) {
+$jar = Join-Path $Dir 'moddy-friends.jar'
+$ok = $false
+if (Test-Path -LiteralPath $jar -PathType Leaf) { $ok = (Get-Sha256 $jar) -eq $JarSha }
+if (-not $ok) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    $part = "$jar.part"
+    Remove-Item -LiteralPath $jar, $part -Force -ErrorAction SilentlyContinue
     try {
-        $v = & $exe @pre -c "import sys; print(1 if sys.version_info >= (3, 9) else 0)" 2>$null
-        return ($LASTEXITCODE -eq 0 -and "$v".Trim() -eq '1')
-    } catch { return $false }
-}
-
-function Find-Python {
-    # py -3, python3, python -- each only if it really runs Python 3.9+, and never a Store alias
-    foreach ($c in @(@('py', '-3'), @('python3'), @('python'))) {
-        $cmd = Get-Command $c[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $cmd) { continue }
-        if ($cmd.Path -match '\\Microsoft\\WindowsApps\\') { continue }
-        $pre = @($c | Select-Object -Skip 1)
-        if (Test-Python $cmd.Path $pre) { return , (@($cmd.Path) + $pre) }
-    }
-    return $null
-}
-
-$py = Find-Python
-$work = $null
-if (-not $py) {
-    $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-    $plat = if ($arch -eq 'ARM64') { 'windows-arm64' } else { 'windows-amd64' }
-    $pin = $null
-    foreach ($l in ($Pins -split "`n")) {
-        $f = @($l.Trim() -split '\s+')
-        if ($f.Count -eq 4 -and $f[0] -eq $plat) { $pin = $f; break }
-    }
-    if (-not $pin) {
-        Write-Host "moddy-friends needs Python 3.9 or newer: install it from https://www.python.org/downloads/ (tick `"Add python.exe to PATH`"), then run this again."
+        if ($JarUrl -match '^https?://') { Invoke-WebRequest -UseBasicParsing -Uri $JarUrl -OutFile $part } else { Copy-Item -LiteralPath $JarUrl -Destination $part }
+    } catch {
+        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+        Write-Host "moddy-friends: could not download moddy-friends.jar ($($_.Exception.Message)): nothing was run, nothing was installed"
+        $global:LASTEXITCODE = 1
         return
     }
-    $mb = $pin[1]; $psha = $pin[2]; $purl = $pin[3]
-    $kept = Join-Path $Home_ ('python\' + $psha.Substring(0, 16))
-    if (Test-Python (Join-Path $kept 'python.exe') @()) {
-        $py = @((Join-Path $kept 'python.exe'))          # kept by an earlier --keep-python
-    } else {
-        if ($Keep) {
-            Write-Host "No Python 3.9+ here: downloading a portable Python (about $mb MB) for this install; --keep-python keeps it in $kept."
-            if (Test-Path $kept) { Remove-Item -Recurse -Force $kept }
-            $work = $kept
-        } else {
-            Write-Host "No Python 3.9+ here: downloading a portable Python (about $mb MB) just for this install; it is removed afterwards."
-            $work = Join-Path ([IO.Path]::GetTempPath()) ('moddy-friends-python-' + [guid]::NewGuid().ToString('N'))
-        }
-        New-Item -ItemType Directory -Force -Path $work | Out-Null
-        $zip = Join-Path $work 'python.zip'
-        if ($env:MODDY_FRIENDS_PYTHON_FILE) { Copy-Item $env:MODDY_FRIENDS_PYTHON_FILE $zip } else { Invoke-WebRequest -UseBasicParsing -Uri $purl -OutFile $zip }
-        $got = Get-Sha256 $zip
-        if ($got -ne $psha) {
-            Remove-Item -Recurse -Force $work
-            Write-Host "moddy-friends: the portable Python's sha256 ($got) is not the pinned one ($psha): nothing was run, nothing was installed"
-            $global:LASTEXITCODE = 1
-            return
-        }
-        Expand-Archive -Force -Path $zip -DestinationPath $work
-        Remove-Item $zip
-        # The embeddable build's pythonXY._pth fixes sys.path and leaves out the script's own folder: friends.py adds
-        # its own folder itself, and each vendored tool loads its neighbours by path.
-        $py = @((Join-Path $work 'python.exe'))
-        if (-not (Test-Python $py[0] @())) {
-            Remove-Item -Recurse -Force $work
-            Write-Host "moddy-friends: the portable Python does not run on this machine ($plat): install Python 3.9+ from https://www.python.org/downloads/, then run this again."
-            $global:LASTEXITCODE = 1
-            return
-        }
+    $got = Get-Sha256 $part
+    if ($got -ne $JarSha) {
+        Remove-Item -LiteralPath $part -Force
+        Write-Host "moddy-friends: the download's sha256 ($got) is not this release's ($JarSha): nothing was run, nothing was installed"
+        $global:LASTEXITCODE = 1
+        return
     }
+    Move-Item -LiteralPath $part -Destination $jar
 }
-
-try {
-    if (-not (Test-Path (Join-Path $Dir 'friends.py'))) {
-        New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-        $zip = Join-Path $Dir 'moddy-friends.zip'
-        if ($Url -match '^https?://') { Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $zip } else { Copy-Item $Url $zip }
-        $got = Get-Sha256 $zip
-        if ($got -ne $Sha) {
-            Remove-Item $zip
-            Write-Host "moddy-friends: the download's sha256 ($got) is not this release's ($Sha): nothing was installed"
-            $global:LASTEXITCODE = 1
-            return
-        }
-        Expand-Archive -Force -Path $zip -DestinationPath $Dir
-        Remove-Item $zip
-    }
-    $exe = $py[0]
-    $pre = @($py | Select-Object -Skip 1)
-    & $exe @pre (Join-Path $Dir 'friends.py') @Rest
-    $rc = $LASTEXITCODE
-} finally {
-    if ($work -and -not $Keep -and (Test-Path $work)) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+if ($Rest.Count -eq 0) {
+    # the window, with javaw: no console window beside it, and this PowerShell is free again at once
+    $javaw = Join-Path (Split-Path $java[0]) 'javaw.exe'
+    if (-not (Test-Path -LiteralPath $javaw -PathType Leaf)) { $javaw = $java[0] }
+    Write-Host "Opening the Moddy Friends window (Java from $($java[1]))."
+    Start-Process -FilePath $javaw -ArgumentList ('-jar "' + $jar + '"') -WorkingDirectory $Dir
+    $global:LASTEXITCODE = 0
+    return
 }
-$global:LASTEXITCODE = $rc
+$ErrorActionPreference = 'Continue'      # Windows PowerShell 5.1 turns a program's stderr into errors under 'Stop'
+& $java[0] -jar $jar @Rest
+$global:LASTEXITCODE = $LASTEXITCODE
+return

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 1, the boot matrix: for each Minecraft version in the bundle, a REAL `friends.py join <code>` into a scratch
+"""Stage 1, the boot matrix: for each Minecraft version in the bundle, a REAL `java -jar moddy-friends.jar join <code>` into a scratch
 official-launcher folder, then an offline TEST boot of the profile it made (tests only: see e2e_common.py).
 
     python3 tests/e2e/install/stage1_boot_matrix.py [--versions 1.21.8,26.3] [--work DIR] [--quickplay]

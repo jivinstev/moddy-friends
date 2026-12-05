@@ -4,7 +4,7 @@
 # list lives outside the repository; the pre-push hook scans each new commit), the licence scan over the tree and its
 # register, and the bundle check (no jar, zip or binary) over the tree and the full history. No scan echoes a matched
 # value. The java job builds and tests the windowed installer's jar (java/, java/Build.java) on Linux, macOS and Windows
-# with Java 21 (the bytecode it targets), with Python 3.9 there for the cross-tool tests, and uploads the jar and
+# with Java 21 (the bytecode it targets), with Python 3.9 there to make test fixtures, and uploads the jar and
 # the window's screenshots (each OS paints them with its own fonts).
 # The lobby job runs the lobby service's tests (lobby/) on Python 3.12, offline.
 # The mod job builds and tests the Moddy Friends mod (mod/) with the Gradle version pinned in mod/gradle-version.txt.
@@ -96,7 +96,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/setup-python@v5   # the cross-tool tests run friends.py beside the jar
+      - uses: actions/setup-python@v5   # a test makes a launcher's SQLite fixture with it
         with:
           python-version: "3.9"
       - name: Build, test, jar

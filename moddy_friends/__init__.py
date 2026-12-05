@@ -1,1 +1,1 @@
-"""Moddy: Play with Friends -- the installer's modules (friends.py is the command)."""
+"""Moddy: Play with Friends -- the Python modules the tools and the end-to-end tests share (the installer is the jar)."""

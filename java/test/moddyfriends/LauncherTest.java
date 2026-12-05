@@ -89,12 +89,11 @@ public class LauncherTest extends T.Fixture {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
     }
 
-    /** The paste line for this system, stamped the way tools/release-bundle.py stamps it (no portable-Python pins). */
+    /** The paste line for this system, stamped the way tools/release-bundle.py stamps it. */
     Path pasteLine(String jarSha) throws IOException {
         String name = WIN ? "install.ps1" : "install.sh";
         String text = Files.readString(T.root().resolve("bootstrap").resolve(name), StandardCharsets.UTF_8)
-                .replace("\r\n", "\n").replace("@JAR_SHA@", jarSha).replace("@TAG@", TAG)
-                .replace("@SHA@", "0".repeat(64)).replace("@PYTHON_PINS@", "");
+                .replace("\r\n", "\n").replace("@JAR_SHA@", jarSha).replace("@TAG@", TAG);
         Path p = tmp.resolve("release").resolve(name);
         Files.createDirectories(p.getParent());
         Files.writeString(p, text, StandardCharsets.UTF_8);
@@ -267,7 +266,6 @@ public class LauncherTest extends T.Fixture {
         Object[] r = paste(jar, sha256(Files.readAllBytes(jar)), List.of("friends", "list"), false);
         T.eq(7, r[0], (String) r[1]);                                         // the jar's own exit code
         T.contains((String) r[2], "arg=friends\narg=list\n");
-        T.check(!Files.exists(cachedJar().resolveSibling("friends.py")), "the Python installer was not fetched");
     }
 
     public void testAJarThatIsNotThisReleasesNeverRuns() throws Exception {
