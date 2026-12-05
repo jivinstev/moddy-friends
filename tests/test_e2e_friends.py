@@ -397,6 +397,38 @@ class HarnessSwitchesTest(unittest.TestCase):
         rows.append({"id": "hostmod.removed", "verdict": "PASS", "detail": ""})
         self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 0)
 
+    def test_friend_bundle_installs_the_older_bundle_and_reads_versions(self):
+        H = self.H
+        self.assertIsNone(H.check_args(self.args("--friend-bundle", "x", "--with-moddy")))
+        self.assertIn("--friend-bundle", H.check_args(self.args("--friend-bundle", "x", "--smoke")))
+        self.assertIn("relay", H.check_args(self.args("--friend-bundle", "x", "--path", "lan")))
+        rel = lambda v: {"release": {"version": v}}
+        b = {"id": "2000-01-01.1", "versions": {"1.21.8": {"neoforge": "21.8.1", "moddy": rel("1.0.1"),
+                                                         "worlds": {"isle": rel("0.1.0"), "arena": {"release": None}}}}}
+        self.assertEqual(H.released_worlds(b, "1.21.8"), ["isle"])
+        self.assertEqual(H.released_moddy(b, "1.21.8"), "1.0.1")
+        host = {"name": "TestHost", "uuid": "414904f41b874ba0a666894a1ed94058"}
+        inv = H.V.decode(H.self_invitation(host, b, "1.21.8", True))
+        self.assertEqual((inv["bundle"], inv["moddy"], inv["worlds"]), ("2000-01-01.1", "1.0.1", ["isle"]))
+        inv = H.V.decode(H.self_invitation(host, b, "1.21.8", False))
+        self.assertEqual((inv["moddy"], inv["worlds"]), (None, []))
+        log = ("\t\tmoddingfromamod-1.0.2+mc1.21.8.jar |Moddy |moddingfromamod |1.0.2 |Manifest: NOSIGNATURE\n"
+               "\t\tx.jar |Isle |moddyisle |0.1.0 |Manifest: NOSIGNATURE\n")
+        self.assertEqual(H.loaded_versions(log), {"moddingfromamod": ["1.0.2"], "moddyisle": ["0.1.0"]})
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / "mods").mkdir()
+            import zipfile
+            with zipfile.ZipFile(d / "mods" / "moddyisle-0.1.0+mc1.21.8.jar", "w") as z:
+                z.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="moddyisle"\nversion="0.1.0"\n')
+            (d / "mods" / "other.jar").write_bytes(b"PK")
+            self.assertEqual([(w, v) for w, _, v, _ in H.moddy_jars(d)], [("game/mods/moddyisle-0.1.0+mc1.21.8.jar", "0.1.0")])
+        import verdict as VD
+        rows = [{"id": c, "verdict": "PASS", "detail": ""} for c in VD.FRIEND_BUNDLE_CHECKS[:-1]]
+        self.assertEqual(VD.judge({"mode": "friend-bundle", "checks": rows}, "none")[0], 1)
+        rows.append({"id": VD.FRIEND_BUNDLE_CHECKS[-1], "verdict": "PASS", "detail": ""})
+        self.assertEqual(VD.judge({"mode": "friend-bundle", "checks": rows}, "none")[0], 0)
+
     def test_the_refusal_words_are_read_off_the_screen(self):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
         self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))

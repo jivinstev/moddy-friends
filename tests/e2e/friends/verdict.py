@@ -37,6 +37,11 @@ SMOKE_CHECKS = {
 # --host-mod (result "mode": "host-mod", on demand, never CI): the run must have both, one row per host mod.
 HOST_MOD_CHECKS = ("hostmod.synced", "hostmod.removed")
 
+# --friend-bundle (result "mode": "friend-bundle", on demand, never CI): a friend on an older bundle joins, then plays
+# alone; the run must reach every one.
+FRIEND_BUNDLE_CHECKS = ("friendbundle.joined", "friendbundle.join-versions", "friendbundle.solo",
+                        "friendbundle.no-duplicate")
+
 # A check that fails on a version for a known, filed reason: {check id: {Minecraft version: "#issue: why"}}. The
 # harness records such a FAIL as KNOWN. Remove the row in the change that fixes it.
 KNOWN_ISSUES = {
@@ -81,6 +86,10 @@ def judge(result, control, max_skips=MAX_SKIPS):
         missing = [c for c in HOST_MOD_CHECKS if c not in by]
         if missing:
             return 1, [f"**FAIL**: the host-mod run did not reach {', '.join(missing)}."] + note
+    if result.get("mode") == "friend-bundle":
+        missing = [c for c in FRIEND_BUNDLE_CHECKS if c not in by]
+        if missing:
+            return 1, [f"**FAIL**: the friend-bundle run did not reach {', '.join(missing)}."] + note
     if len(skipped) > max_skips:
         return 1, [f"**FAIL**: {len(skipped)} check(s) skipped ({', '.join(skipped)}); a CI run may skip none."] + note
     return 0, [f"**PASS**: {len(rows)} checks" + (f", {len(skipped)} skipped" if skipped else "")
