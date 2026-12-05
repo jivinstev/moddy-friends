@@ -232,6 +232,32 @@ class Schema(helpers.Case):
         with self.assertRaisesRegex(B.BadBundle, "not published"):
             B.fetch("2026-12-04.1", self.w, self.w.bundle_dir)
 
+    def test_fetch_from_the_rolling_release_first(self):
+        # F27: bundle-<id>.json on the `bundles` release, by a plain download, before the API's release list
+        other = copy.deepcopy(self.w.bundle)
+        other["id"] = "2026-12-07.3"
+        self.w.blobs[B.DOWNLOADS + "bundle-2026-12-07.3.json"] = B.dumps(other).encode("utf-8")
+        self.assertEqual(B.fetch("2026-12-07.3", self.w, local=False)["id"], "2026-12-07.3")
+        self.assertNotIn(f"releases:{B.FRIENDS_REPO}", self.w.calls)
+        with self.assertRaisesRegex(B.BadBundle, "not published"):     # local=False: the folder is not read
+            B.fetch("2026-12-02.1", self.w, self.w.bundle_dir, local=False)
+
+    def test_current_is_downloaded_and_a_newer_schema_says_what_to_do(self):
+        self.assertEqual(B.CURRENT_URL, "https://github.com/jivinstev/moddy-friends/releases/download/bundles/current.json")
+        with self.assertRaisesRegex(B.BadBundle, "Moddy Friends needs the internet"):
+            B.current(self.w)
+        self.w.blobs[B.CURRENT_URL] = B.dumps(self.w.bundle).encode("utf-8")
+        self.assertEqual(B.current(self.w)["id"], "2026-12-02.1")
+        newer = copy.deepcopy(self.w.bundle)
+        newer["schema"] = B.SCHEMA + 1
+        self.w.blobs[B.CURRENT_URL] = B.dumps(newer).encode("utf-8")
+        with self.assertRaisesRegex(B.BadBundle, "download the newest Moddy Friends installer from "
+                                                  "www.moddythewishwatch.com/friends"):
+            B.current(self.w)
+        newer["schema"] = 0
+        with self.assertRaisesRegex(B.BadBundle, "schema 0, this installer reads 1"):
+            B.validate(newer)
+
     def test_a_release_asset_must_say_its_own_id(self):
         url = f"https://github.com/{B.FRIENDS_REPO}/releases/download/friends-v1/bundle-2026-12-03.1.json"
         self.w.blobs[url] = B.dumps(self.w.bundle).encode("utf-8")       # says 2026-12-02.1
@@ -620,6 +646,97 @@ class Pin(unittest.TestCase):
         self.assertEqual((isle["release"], isle["unknown"]["version"]), (None, "0.1.8"))   # 0.1.9's jar 404s
         self.assertEqual(isle["unknown"]["sha256_source"], "computed")
         self.assertEqual(B.dumps(b), B.dumps(self.build(web)[0]))
+
+
+
+PC = load_tool("pin-check")
+
+
+class Follow(unittest.TestCase):
+    """pin-bundle --follow (F27): only Moddy's and Moddy Worlds' newer full releases move; the friends part is held."""
+
+    def base(self, **kw):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.2.0", "1.21.8"), gh_release("moddyfriends", "0.2.0", "26.3")]
+        return PIN.build(web, "2026-12-05.1", True, log=lambda *_: None, git=FakeGit(web), **kw)
+
+    def web(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.2.0", "1.21.8"), gh_release("moddyfriends", "0.2.0", "26.3")]
+        return web
+
+    def follow(self, web, base):
+        return PIN.build_follow(web, "2026-12-06.1", base, log=lambda *_: None, git=FakeGit(web))
+
+    def test_nothing_new_moves_nothing(self):
+        base = self.base()
+        b = self.follow(self.web(), base)
+        self.assertTrue(PIN.same(b, base))
+        self.assertEqual(PC.plan(b, base)["kind"], "none")
+
+    def test_a_new_full_moddy_release_moves_and_everything_else_is_held(self):
+        base = self.base()
+        web = self.web()
+        web.moddy.append(gh_release("moddingfromamod", "1.0.17", "1.21.8"))            # a full release: followed
+        web.moddy.append(gh_release("moddingfromamod", "1.0.18", "1.21.8", True))      # a pre-release: never
+        web.worlds.append(gh_release("isle", "0.1.9", "1.21.8"))
+        web.e4a.insert(0, mr_version("e4all", "E4aNew01", "2.6.0-neoforge", ["1.21.8", "26.3", "1.21.6"], "release",
+                                     "2026-12-01"))                                    # newer e4all: held
+        web.svc.append(mr_version("svc", "SvcRel06", "2.6.22", ["1.21.6"], "release", "2026-10-01"))
+        web.friends.append(gh_release("moddyfriends", "0.3.0", "1.21.8"))              # newer Moddy Friends: held
+        b = self.follow(web, base)
+        v = b["versions"]["1.21.8"]
+        self.assertEqual(v["moddy"]["release"]["version"], "1.0.17")
+        self.assertEqual(v["moddy"]["prerelease"], base["versions"]["1.21.8"]["moddy"]["prerelease"])
+        self.assertEqual(v["worlds"]["isle"]["release"]["version"], "0.1.9")
+        self.assertEqual(v["worlds"]["isle"]["release"]["requires_core"], "1.0.12")
+        self.assertEqual(b["solo"]["1.21.8"]["moddy"]["version"], "1.0.17")
+        for k in ("mods", "unsupported", "beta_only"):
+            self.assertEqual(b[k], base[k], k)
+        self.assertEqual(list(b["versions"]), list(base["versions"]))                  # no version added or removed
+        for mc in b["versions"]:
+            self.assertEqual(b["versions"][mc]["mods"], base["versions"][mc]["mods"], mc)
+        self.assertEqual(b["versions"]["26.3"], base["versions"]["26.3"])
+        self.assertNotIn("interim", b)
+        p = PC.plan(b, base)
+        self.assertEqual((p["kind"], p["versions"]), ("pins", ["1.21.8"]))
+        B.validate(b)
+
+    def test_a_pin_never_moves_backwards_and_a_chosen_pre_release_is_kept_until_passed(self):
+        base = self.base(take={"moddy": "1.0.16"})
+        self.assertIn("Moddy 1.0.16", base["interim"])
+        b = self.follow(self.web(), base)                                   # newest full is 1.0.9: 1.0.16 is kept
+        self.assertEqual(b["versions"]["1.21.8"]["moddy"]["release"]["version"], "1.0.16")
+        self.assertEqual(b["interim"], "Moddy 1.0.16 chosen by the maintainer ahead of a full release (F26)")
+        web = self.web()
+        web.moddy.append(gh_release("moddingfromamod", "1.0.17", "1.21.8"))
+        b = self.follow(web, base)
+        self.assertEqual(b["versions"]["1.21.8"]["moddy"]["release"]["version"], "1.0.17")
+        self.assertNotIn("interim", b)
+
+    def test_without_the_release_list_it_refuses(self):
+        web = self.web()
+        base = self.base()
+        web.api_down = True
+        with self.assertRaisesRegex(PIN.Fail, "--follow: GitHub's release list"):
+            self.follow(web, base)
+
+    def test_the_main_entry(self):
+        base = self.base()
+        web = self.web()
+        web.moddy.append(gh_release("moddingfromamod", "1.0.17", "1.21.8"))
+        with helpers.tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "2026-12-05.1.json").write_text(B.dumps(base), encoding="utf-8")
+            self.assertEqual(PIN.main(["--out-dir", d, "--date", "2026-12-06", "--follow", "2026-12-05.1"], get=self.web(),
+                                       log=lambda *_: None), 0)
+            self.assertEqual(B.local_ids(d), ["2026-12-05.1"])                  # unchanged: nothing written
+            self.assertEqual(PIN.main(["--out-dir", d, "--date", "2026-12-06", "--follow", "2026-12-05.1"], get=web,
+                                       log=lambda *_: None), 0)
+            self.assertEqual(B.local_ids(d), ["2026-12-05.1", "2026-12-06.1"])
+            self.assertEqual(PIN.main(["--out-dir", d, "--follow", "2026-12-01.1"], get=web, log=lambda *_: None), 1)
+            with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit), \
+                    __import__("contextlib").redirect_stderr(io.StringIO()):
+                PIN.main(["--out-dir", d, "--follow", "2026-12-05.1", "--take", "moddy=1.0.16"], get=web)
 
 
 if __name__ == "__main__":

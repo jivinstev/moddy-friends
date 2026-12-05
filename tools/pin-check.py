@@ -14,7 +14,8 @@
   kind "none"  -- nothing a player installs moved.
 
 `run` checks one Minecraft version of the bundle the way a host gets it, with no game client:
-  1. the installer's own `host --new-game --mc VERSION --worlds <the Worlds the bundle pins> --bundle ID`: every
+  1. the installer's own `host --new-game --mc VERSION --worlds <the Worlds the bundle pins> --bundle ID` (read from the
+     checkout's bundles/, `--bundle-dir`: a bundle is checked before it is published, F27): every
      download, its hash, NeoForge's install, the configs, the invitation (the host's name check answered by a stand-in
      on 127.0.0.1, as in the end-to-end test; no account, no network sign-in);
   2. NeoForge's own server for that version, with the mods the installer put in the host's game, except the ones that
@@ -152,7 +153,8 @@ def install_host(java, jar, bid, mc, worlds, work):
     srv, base = standin()
     try:
         cmd = [java, "-jar", str(jar), "host", "--new-game", "--mc", mc, "--bundle", bid, "--name", HOST_NAME,
-               "--minecraft-dir", str(mcdir), "--yes", "--mojang-standin", base]
+               "--minecraft-dir", str(mcdir), "--yes", "--mojang-standin", base,
+               "--bundle-dir", str(ROOT / "bundles")]     # the checkout's bundles: the one checked is not published yet
         if worlds:
             cmd[cmd.index("--bundle"):cmd.index("--bundle")] = ["--worlds", ",".join(worlds)]
         t = time.time()

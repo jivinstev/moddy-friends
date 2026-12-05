@@ -67,6 +67,12 @@ has no `solo` (and is still read): Just Moddy is then offered where its `version
 The transport: bundles up to 2026-12-02.2 carry Essential (`essential`, F2), later ones e4all (`e4all`, F13) and
 AutoModpack (F17). Both shapes are read, so an invitation naming an older bundle still installs what it pinned.
 Every URL is checked against the providers this installer trusts, whatever the file says.
+
+Where a bundle lives once committed (F27): every bundle is published as bundle-<id>.json on this repository's rolling
+release `bundles` (a pre-release, never the latest), next to current.json, the bundle host and Just Moddy install from.
+The installer reads them by plain github.com download (CURRENT_URL, DOWNLOADS), never through the API, and carries no
+bundle of its own. A bundle whose `schema` is newer than SCHEMA is refused with newer_schema_line(): the player
+downloads the newest installer. tools/follow.py publishes them.
 """
 import json, pathlib, re, urllib.parse
 
@@ -74,6 +80,10 @@ from . import invite
 
 SCHEMA = 1
 FRIENDS_REPO = "jivinstev/moddy-friends"
+BUNDLES_TAG = "bundles"                   # the rolling release every bundle is published on (F27)
+DOWNLOADS = f"https://github.com/{FRIENDS_REPO}/releases/download/{BUNDLES_TAG}/"
+CURRENT_URL = DOWNLOADS + "current.json"
+INSTALLER_PAGE = "www.moddythewishwatch.com/friends"
 TRUSTED_REPOS = ("jivinstev/ModdyTheWishWatch", "jivinstev/Moddy-Worlds")
 MODRINTH_URL = re.compile(r"https://cdn\.modrinth\.com/data/[A-Za-z0-9]{8}/versions/[A-Za-z0-9]{8}/[A-Za-z0-9._+%-]+")
 GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/releases/download/([\w.+-]+)/([\w.%+-]+)")
@@ -130,6 +140,8 @@ def _check_github_mod_pin(p, where, repo, b, key, mc):
 def validate(b):
     """Raises BadBundle on anything off the schema. -> b."""
     _need(isinstance(b, dict), "", "not an object")
+    if type(b.get("schema")) is int and b["schema"] > SCHEMA:
+        raise BadBundle(newer_schema_line(b["schema"]))
     _need(b.get("schema") == SCHEMA, "", f"schema {b.get('schema')!r}, this installer reads {SCHEMA}")
     _need(isinstance(b.get("id"), str) and invite.BUNDLE_RE.fullmatch(b["id"]), "", "id is not YYYY-MM-DD.N")
     repos = b.get("repositories")
@@ -282,6 +294,27 @@ def beta_only(b):
     return list(b.get("beta_only") or [])
 
 
+def newer_schema_line(schema):
+    """A bundle written for a newer installer (F27): the player downloads the newest one (the Java installer has the
+    same words)."""
+    return (f"this needs a newer installer (bundle schema {schema}, this installer reads {SCHEMA}): download the "
+            f"newest Moddy Friends installer from {INSTALLER_PAGE} and run it again")
+
+
+def offline_line(what, e):
+    """The words for a bundle that could not be downloaded: the installer needs the internet (F27)."""
+    return f"Moddy Friends needs the internet: {what} could not be downloaded from GitHub ({e}). Check the connection and try again."
+
+
+def current(net):
+    """The bundle to install from now (F27): current.json on the rolling `bundles` release. No fallback."""
+    try:
+        raw = net.get(CURRENT_URL)
+    except OSError as e:
+        raise BadBundle(offline_line(f"the list of what to install ({CURRENT_URL})", e))
+    return parse(raw.decode("utf-8"))
+
+
 def beta_only_line(mc):
     """The one line a player sees for a game on a beta-only version (the Java installer has the same words)."""
     return f"Minecraft {mc} only ever had a test version of NeoForge, so Moddy can't be added to it."
@@ -359,18 +392,26 @@ def load_local(bid, folder=None):
     return parse(p.read_text(encoding="utf-8"), bid)
 
 
-def fetch(bid, net, folder=None):
-    """Bundle `bid` from the local bundles/ folder, else from this repository's release asset bundle-<bid>.json."""
+def fetch(bid, net, folder=None, local=True):
+    """Bundle `bid` from the local bundles/ folder (unless `local` is false), else bundle-<bid>.json on the rolling
+    `bundles` release (a plain download, F27), else that asset on any of this repository's releases (the API)."""
     if not invite.BUNDLE_RE.fullmatch(bid or ""):
         raise BadBundle(f"{bid!r} is not a bundle id")
-    b = load_local(bid, folder)
-    if b is not None:
-        return b
+    if local:
+        b = load_local(bid, folder)
+        if b is not None:
+            return b
     name = f"bundle-{bid}.json"
+    try:
+        direct = net.get(DOWNLOADS + name)
+    except OSError:
+        direct = None                    # not on the rolling release (or no answer): ask the release list
+    if direct is not None:
+        return parse(direct.decode("utf-8"), bid)
     try:
         rels = net.github_releases(FRIENDS_REPO)
     except OSError as e:
-        raise BadBundle(f"bundle {bid}: this installer's releases could not be read ({e})")
+        raise BadBundle(offline_line(f"bundle {bid} ({name})", e))
     for r in rels:
         if r.get("draft"):
             continue

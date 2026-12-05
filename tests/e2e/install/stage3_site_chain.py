@@ -90,7 +90,7 @@ def main():
     mcdir = root / "guest" / ".minecraft"
     mcdir.mkdir(parents=True)
     cmd = " ".join(shlex.quote(x) for x in E.installer() + args +
-                   ["--minecraft-dir", str(mcdir)])
+                   ["--minecraft-dir", str(mcdir)] + E.BUNDLE_DIR)
     with E.game_lock():
         g = subprocess.run(["script", "-qec", cmd, "/dev/null"], input="y\n", capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=1800)

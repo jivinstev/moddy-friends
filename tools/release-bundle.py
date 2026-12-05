@@ -6,7 +6,8 @@
 
 Writes into DIR:
   * install.sh and install.ps1 (the paste line) with the tag and the jar's sha256 written in;
-  * bundle-<id>.json for every bundle in bundles/ (what `join` fetches when its own copy has no such bundle);
+  * bundle-<id>.json for every bundle in bundles/ (the installer reads bundles from the rolling `bundles` release, F27;
+    these copies keep the invitations of older installers working);
   * the installer: moddy-friends.jar, and the same jar with its launch script for each system,
     Moddy-Friends-Windows.zip (`Moddy Friends.cmd`), Moddy-Friends-macOS.zip (`Moddy Friends.command` and the
     `moddy-friends.sh` it runs, both executable) and Moddy-Friends-Linux.tar.gz (`moddy-friends.sh`, executable), each

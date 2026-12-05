@@ -243,7 +243,7 @@ public final class App {
             friendsSaid = null;
             show(FRIENDS);
         }));
-        more.add(new Btn("Fix my setup", false, KeyEvent.VK_F, e -> show(FIX)));
+        more.add(new Btn("Fix my setup", false, KeyEvent.VK_F, e -> withBundle(false, () -> show(FIX))));
         Column b = frame(p, null, more, close);
         b.add(h1("Moddy for Minecraft"));
         Column choices = new Column(10, new Insets(0, 0, 0, 0));
@@ -251,7 +251,7 @@ public final class App {
                 + "friends get your mods automatically.", KeyEvent.VK_L, e -> {
                     found = null;
                     chosen = null;
-                    show(HOST_PICK);
+                    withBundle(true, () -> show(HOST_PICK));
                 });
         choices.add(host);
         choices.add(new Card("Join a friend's game", "Use the invite a friend sent you. This sets up a separate game that "
@@ -261,7 +261,7 @@ public final class App {
                 }));
         choices.add(new Card("Just install Moddy", "Moddy on its own, for playing by yourself.", KeyEvent.VK_M, e -> {
             soloMc = null;
-            show(SOLO_PICK);
+            withBundle(true, () -> show(SOLO_PICK));
         }));
         b.add(choices);
         b.gapAbove(choices, 16);
@@ -336,18 +336,50 @@ public final class App {
 
     // ── Host 1: choose your game ──────────────────────────────────────────────────────────────────────────────────
 
+    /** Set once reading the bundle has failed, so Fix my setup asks the network once, not once per install. */
+    boolean bundleFailed;
+
     /** The bundle, or null when none can be read (Fix my setup works without one). */
     Map<String, Object> bundleOrNull() {
+        if (bundle == null && bundleFailed) return null;
         try {
             return bundle();
         } catch (Refuse r) {
+            bundleFailed = true;
             return null;
         }
     }
 
+    /** The bundle to install from (F27: the published current.json, downloaded once per window). */
     Map<String, Object> bundle() {
         if (bundle == null) bundle = Core.loadBundle(net, null, ctx.bundles);
         return bundle;
+    }
+
+    /**
+     * Runs {@code then} once the bundle is read, reading it off the event thread (a download, F27). When it cannot be
+     * read: {@code required} says why in a message and stays on Start; otherwise {@code then} runs without it.
+     */
+    void withBundle(boolean required, Runnable then) {
+        if (bundle != null || (bundleFailed && !required)) {
+            then.run();
+            return;
+        }
+        Work w = new Work(null, () -> bundle = Core.loadBundle(net, null, ctx.bundles), then);
+        w.onRefuse = m -> {
+            bundleFailed = true;
+            if (!required) {
+                then.run();
+                return;
+            }
+            if (frame != null)
+                JOptionPane.showMessageDialog(frame, "<html><body style='width: 380px'>" + m.replace("&", "&amp;")
+                                .replace("<", "&lt;").replace(">", "&gt;") + "</body></html>",
+                        m.contains("needs a newer installer") ? "This installer needs an update" : "Moddy Friends needs the internet",
+                        JOptionPane.WARNING_MESSAGE);
+        };
+        running = w;
+        w.execute();
     }
 
     /** The new game host can make (#22): an instance that does not exist yet, chosen like any other on Host 1. */

@@ -7,6 +7,10 @@
 # A bundle that moves Moddy Friends or a multiplayer mod (e4all, Simple Voice Chat, AutoModpack), or adds a version,
 # changes how friends connect: this workflow then fails, saying so, and the end-to-end test (e2e.yml, tier 1) is the
 # check for it. Tier 2 (real accounts) is never needed for a pin bump.
+#
+# follow.yml calls this workflow (workflow_call) on the bundle it built, inside its own run (a push or pull request
+# made with GITHUB_TOKEN starts no other workflow): `artifact` names the run's artifact that holds that bundle, which
+# each job puts into bundles/ before it reads it, and `base` is the bundle players have now (F27).
 name: pin-check
 on:
   pull_request:
@@ -19,10 +23,25 @@ on:
       base:
         description: "Compare with this bundle; empty = the one before it"
         default: ""
+  workflow_call:
+    inputs:
+      bundle:
+        type: string
+        required: true
+      base:
+        type: string
+        default: ""
+      artifact:
+        description: "An artifact of the calling run holding the bundle's file, put into bundles/"
+        type: string
+        default: ""
+    outputs:
+      kind:
+        value: ${{ jobs.plan.outputs.kind }}
 permissions:
   contents: read
 concurrency:
-  group: pin-check-${{ github.event.pull_request.number || github.ref }}
+  group: pin-check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -35,6 +54,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - if: ${{ inputs.artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: bundles
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -81,6 +105,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - if: ${{ inputs.artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: bundles
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

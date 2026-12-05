@@ -1,0 +1,191 @@
+# Follow Moddy's and Moddy Worlds' full releases, unattended (docs/DECISIONS.md F27). No person and no model: the
+# logic is tools/follow.py (tests/test_follow.py), and this file only runs it.
+#
+# Every hour: build a candidate bundle with `tools/pin-bundle.py --follow` (full releases only; Moddy Friends, the
+# multiplayer mods and the set of versions held exactly as in the newest committed bundle) and compare it with the
+# bundle players have now (current.json on the rolling release `bundles`):
+#   - nothing a player installs moved: stop, quietly;
+#   - only Moddy, Moddy Worlds, NeoForge or Just Moddy pins moved: run the pin check (pin-check.yml, called in this
+#     run) on the versions that moved; only when it is green, commit the bundle and README's "Supported versions" to
+#     main, upload bundle-<id>.json and make it current.json, and close the `follow-red` issue;
+#   - anything else (the pin check red, a bundle that changes how friends connect, nothing published yet, a failure):
+#     publish nothing, and open or update the one `follow-red` issue with the reason and this run's link.
+# A published bundle-<id>.json is never deleted or replaced: invitations name them.
+#
+# Run workflow with publish_committed: publishes every committed bundle the release lacks, and the newest committed
+# one as current.json, building nothing (the first publish, and a bundle a person merged after its end-to-end test).
+#
+# Keep-alive: GitHub disables a public repository's scheduled workflows after 60 days with no activity in it, which
+# would silently stop the following. The weekly schedule re-enables this workflow (an API call that changes nothing
+# else and counts as activity), so the count never reaches 60 days.
+name: follow
+on:
+  schedule:
+    - cron: "17 * * * *"     # follow, hourly
+    - cron: "41 3 * * 1"     # keep-alive, weekly
+  workflow_dispatch:
+    inputs:
+      publish_committed:
+        description: "Publish the newest committed bundle as current.json (and every committed bundle), building nothing"
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: follow
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.event.schedule != '41 3 * * 1' && !inputs.publish_committed }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      kind: ${{ steps.c.outputs.kind }}
+      bundle: ${{ steps.c.outputs.bundle }}
+      base: ${{ steps.c.outputs.base }}
+      published: ${{ steps.c.outputs.published }}
+      why: ${{ steps.c.outputs.why }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The candidate
+        id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/follow.py candidate --out "$RUNNER_TEMP/candidate"
+      - if: ${{ steps.c.outputs.kind == 'pins' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: follow-candidate
+          path: ${{ runner.temp }}/candidate
+          retention-days: 14
+
+  check:
+    needs: build
+    if: ${{ needs.build.outputs.kind == 'pins' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pin-check.yml
+    with:
+      bundle: ${{ needs.build.outputs.bundle }}
+      base: ${{ needs.build.outputs.published }}
+      artifact: follow-candidate
+
+  publish:
+    needs: [build, check]
+    if: ${{ needs.build.outputs.kind == 'pins' && needs.check.result == 'success' && needs.check.outputs.kind == 'pins' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: follow-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Commit, upload, make current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ needs.build.outputs.bundle }}
+          BASE: ${{ needs.build.outputs.base }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 tools/follow.py publish --bundle "$BUNDLE" --file "$RUNNER_TEMP/candidate/$BUNDLE.json" \
+            --base "$BASE" --run-url "$RUN_URL"
+
+  quiet:
+    needs: build
+    if: ${{ needs.build.outputs.kind == 'none' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Nothing moved (a follow-red issue left open closes)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/follow.py green --why "Nothing to publish - the published bundle is the newest, and nothing moved."
+
+  red:
+    needs: [build, check, publish]
+    if: >-
+      ${{ always() && github.event.schedule != '41 3 * * 1' && !inputs.publish_committed && (
+          contains(fromJSON('["failure", "cancelled"]'), needs.build.result) ||
+          contains(fromJSON('["failure", "cancelled"]'), needs.check.result) ||
+          contains(fromJSON('["failure", "cancelled"]'), needs.publish.result) ||
+          needs.build.outputs.kind == 'e2e' || needs.build.outputs.kind == 'unpublished') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Open or update the follow-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ needs.build.outputs.kind }}
+          WHY: ${{ needs.build.outputs.why }}
+          BUNDLE: ${{ needs.build.outputs.bundle }}
+          BUILD: ${{ needs.build.result }}
+          CHECK: ${{ needs.check.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          if [ "$BUILD" != success ]; then why="Building the candidate failed (see the run's build job)."
+          elif [ "$CHECK" = failure ] || [ "$CHECK" = cancelled ]; then
+            why="The pin check failed for bundle $BUNDLE (see the run's check jobs): it is not published."
+          elif [ "$PUBLISH" = failure ] || [ "$PUBLISH" = cancelled ]; then
+            why="Publishing bundle $BUNDLE failed (see the run's publish job)."
+          else why="$WHY"; fi
+          python3 tools/follow.py red --why "$why" --run-url "$RUN_URL"
+
+  publish-committed:
+    if: ${{ inputs.publish_committed }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Publish the committed bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 tools/follow.py bootstrap --run-url "$RUN_URL"
+
+  keepalive:
+    if: ${{ github.event.schedule == '41 3 * * 1' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Keep the schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/follow.py keepalive

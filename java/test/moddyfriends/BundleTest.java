@@ -31,12 +31,42 @@ public class BundleTest extends T.Fixture {
         T.check(s.ids().contains("2026-12-02.1"), "old bundles stay: invitations naming them must keep working");
     }
 
-    /** The jar carries the same bundles as the repository (what the build put in it, when run from the build). */
-    public void testTheBuiltInBundlesAreTheRepositorys() throws Exception {
-        Bundle.Store in = Bundle.builtIn(), repo = Bundle.folder(T.root().resolve("bundles"));
-        if (in.ids().isEmpty()) throw new T.Skip("not run from the build's classes");
-        T.eq(repo.ids(), in.ids());
-        for (String id : repo.ids()) T.eq(repo.read(id), in.read(id));
+    /** F27: the jar carries no bundle; the installer reads the published one. */
+    public void testTheJarCarriesNoBundle() {
+        T.check(Bundle.class.getResource("/bundles/index.txt") == null, "no bundles/ in the classes");
+        T.eq(null, new Core.Context().bundles);
+    }
+
+    /** F27: with no folder, the bundle to install from is current.json, downloaded from the rolling release. */
+    public void testCurrentIsDownloadedAndChecked() throws Exception {
+        T.eq("https://github.com/jivinstev/moddy-friends/releases/download/bundles/current.json", Bundle.CURRENT_URL);
+        HttpNet.allowed(Bundle.CURRENT_URL);                                  // a host this installer trusts
+        T.raises(Refuse.BadBundle.class, "Moddy Friends needs the internet", () -> Bundle.current(w));
+        T.raises(Refuse.BadBundle.class, "needs the internet", () -> Core.loadBundle(w, null, null));
+        w.blobs.put(Bundle.CURRENT_URL, Bundle.dumps(w.bundle).getBytes(StandardCharsets.UTF_8));
+        T.eq("2026-12-02.1", Bundle.current(w).get("id"));
+        T.eq("2026-12-02.1", Core.loadBundle(w, null, null).get("id"));
+        T.check(!w.calls.contains("releases:" + Bundle.FRIENDS_REPO), "never the API");
+        w.blobs.put(Bundle.CURRENT_URL, "{not json".getBytes(StandardCharsets.UTF_8));
+        T.raises(Refuse.BadBundle.class, "not JSON", () -> Bundle.current(w));
+        // a folder (the tests', --bundle-dir) is read instead, and the network is not asked
+        w.calls.clear();
+        T.eq("2026-12-02.1", Core.loadBundle(w, null, w.store()).get("id"));
+        T.check(w.calls.isEmpty(), "a folder is read without the network");
+    }
+
+    /** F27: a bundle written for a newer installer is refused with words that say what to do. */
+    public void testANewerSchemaSaysToDownloadTheNewestInstaller() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> b = (Map<String, Object>) Json.copy(w.bundle);
+        b.put("schema", Bundle.SCHEMA + 1);
+        b.put("something_new", "an installer of today does not know it");
+        w.blobs.put(Bundle.CURRENT_URL, Bundle.dumps(b).getBytes(StandardCharsets.UTF_8));
+        T.raises(Refuse.BadBundle.class, "download the newest Moddy Friends installer from www.moddythewishwatch.com/friends",
+                () -> Bundle.current(w));
+        T.raises(Refuse.BadBundle.class, "needs a newer installer", () -> Bundle.validate(b));
+        b.put("schema", 0L);
+        T.raises(Refuse.BadBundle.class, "schema 0, this installer reads 1", () -> Bundle.validate(b));
     }
 
     void bad(Consumer<Map<String, Object>> change, String words) {
@@ -158,6 +188,61 @@ public class BundleTest extends T.Fixture {
         T.raises(Refuse.BadBundle.class, "not published", () -> Bundle.fetch("2026-12-04.1", w, w.store()));
         w.blobs.put(url, Bundle.dumps(w.bundle).getBytes(StandardCharsets.UTF_8));          // says 2026-12-02.1
         T.raises(Refuse.BadBundle.class, "asked for 2026-12-03.1", () -> Bundle.fetch("2026-12-03.1", w, w.store()));
+    }
+
+    /** F27: a named bundle comes from the rolling release by a plain download first; the API only when it is not there. */
+    public void testFetchFromTheRollingReleaseFirst() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> other = (Map<String, Object>) Json.copy(w.bundle);
+        other.put("id", "2026-12-07.3");
+        w.blobs.put(Bundle.DOWNLOADS + "bundle-2026-12-07.3.json", Bundle.dumps(other).getBytes(StandardCharsets.UTF_8));
+        T.eq("2026-12-07.3", Bundle.fetch("2026-12-07.3", w, null).get("id"));
+        T.check(!w.calls.contains("releases:" + Bundle.FRIENDS_REPO), "never the API for a bundle on the rolling release");
+        T.eq("2026-12-07.3", Bundle.fetch("2026-12-07.3", w, w.store()).get("id"));       // not in the folder: published
+        T.raises(Refuse.BadBundle.class, "asked for 2026-12-08.1", () -> {
+            w.blobs.put(Bundle.DOWNLOADS + "bundle-2026-12-08.1.json", Bundle.dumps(other).getBytes(StandardCharsets.UTF_8));
+            Bundle.fetch("2026-12-08.1", w, null);
+        });
+        // not there: every release is asked (paged), and a bundle published with an old installer release is found
+        String url = "https://github.com/" + Bundle.FRIENDS_REPO + "/releases/download/v0.4.1/bundle-2026-12-03.1.json";
+        other.put("id", "2026-12-03.1");
+        w.blobs.put(url, Bundle.dumps(other).getBytes(StandardCharsets.UTF_8));
+        w.releases.add(Json.obj("tag_name", "v0.4.1", "assets", List.of(Json.obj("name", "bundle-2026-12-03.1.json",
+                "browser_download_url", url))));
+        T.eq("2026-12-03.1", Bundle.fetch("2026-12-03.1", w, null).get("id"));
+    }
+
+    /** Every release is read: the release list is paged to its end (100 a page), so a bundle id on any release is found. */
+    public void testTheReleaseListIsReadToTheEnd() throws Exception {
+        List<String> asked = new java.util.ArrayList<>();
+        List<Object> got = Net.pagedReleases("o/r", path -> {
+            asked.add(path);
+            int page = Integer.parseInt(path.substring(path.lastIndexOf("page=") + 5));
+            List<Object> l = new java.util.ArrayList<>();
+            for (int k = 0; k < (page < 3 ? 100 : 7); k++) l.add(Json.obj("n", (long) k));
+            return l;
+        });
+        T.eq(207, got.size());
+        T.eq(3, asked.size());
+    }
+
+    /** No network at all: a named bundle that is in no folder is refused with the internet words. */
+    public void testFetchWithNoNetworkSaysSo() {
+        Net down = new Net() {
+            public byte[] get(String url, long max, java.util.function.LongConsumer p) throws java.io.IOException {
+                throw new java.io.IOException("unreachable");
+            }
+
+            public List<Object> githubReleases(String repo) throws java.io.IOException {
+                throw new java.io.IOException("unreachable");
+            }
+
+            public Map<String, Object> mojangProfile(String name) {
+                return null;
+            }
+        };
+        T.raises(Refuse.BadBundle.class, "Moddy Friends needs the internet", () -> Bundle.fetch("2026-12-03.1", down, null));
+        T.raises(Refuse.BadBundle.class, "Moddy Friends needs the internet", () -> Bundle.current(down));
     }
 
     public void testAReleaseAssetOfAnotherRepositoryIsNotRead() {

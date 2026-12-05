@@ -38,7 +38,8 @@ public final class Core {
     /** The seams a test (or the window) fills: where launchers keep instances, the bundles, the NeoForge step. */
     public static final class Context {
         public List<Instances.Root> roots;                 // null: this system's launcher folders
-        public Bundle.Store bundles = Bundle.builtIn();
+        /** null: the published bundles (F27: current.json, read at run time); a folder for the tests and --bundle-dir. */
+        public Bundle.Store bundles = defaultBundles();
         public Game.Plat plat = Game.Plat.host();
         public Game.Runner runner = Game.PROCESS;
         public GameStep game;                              // null: Game.ensureGame
@@ -53,6 +54,15 @@ public final class Core {
             return game != null ? game.ensure(net, plat, mcdir, mc, neo, dry, fb)
                     : Game.ensureGame(net, plat, mcdir, mc, neo, dry, fb, runner);
         }
+    }
+
+    /**
+     * The test seam behind {@link Context#bundles}: the system property {@code moddyfriends.bundleDir} (the desktop
+     * drive sets it, so CI's window walk reads the repository's bundles), else null: the published ones.
+     */
+    static Bundle.Store defaultBundles() {
+        String dir = System.getProperty("moddyfriends.bundleDir");
+        return dir == null || dir.isEmpty() ? null : Bundle.folder(Path.of(dir));
     }
 
     /** The command line's options. */
@@ -265,17 +275,22 @@ public final class Core {
 
     // ── host ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** The newest bundle this installer holds, or null when it holds none it can read (repair works without one). */
-    static Map<String, Object> newestBundleOrNull(Context ctx) {
+    /** The current bundle, or null when it cannot be read (repair works without one). */
+    static Map<String, Object> newestBundleOrNull(Net net, Context ctx) {
         try {
-            return Bundle.newestLocal(ctx.bundles);
+            return loadBundle(net, null, ctx.bundles);
         } catch (Refuse e) {
             return null;
         }
     }
 
+    /**
+     * Bundle {@code bid} ({@link Bundle#fetch}); with no id, the one to install from now: the newest in {@code store}
+     * when there is one (tests, --bundle-dir), else the published current.json (F27; no built-in fallback).
+     */
     public static Map<String, Object> loadBundle(Net net, String bid, Bundle.Store store) {
-        return bid != null ? Bundle.fetch(bid, net, store) : Bundle.newestLocal(store);
+        if (bid != null) return Bundle.fetch(bid, net, store);
+        return store != null ? Bundle.newestLocal(store) : Bundle.current(net);
     }
 
     static Refuse unsupportedRefusal(Map<String, Object> b, String name, String mc) {
@@ -1026,7 +1041,7 @@ public final class Core {
     public static int repair(Args a, Net net, Ask ask, Feedback fb, Context ctx) throws IOException {
         Path d = findStateDir(a, ask, ctx);
         Map<String, Object> st = State.read(d);
-        String no = unrepairable(newestBundleOrNull(ctx), st);
+        String no = unrepairable(newestBundleOrNull(net, ctx), st);
         if (no != null) throw new Refuse(no);
         List<String> names = toRepair(d, st);
         if (names.isEmpty()) {

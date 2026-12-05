@@ -545,6 +545,8 @@ def run_installer(ctx, args):
     """`java -jar moddy-friends.jar ARGS`, with the stand-in answering Mojang's name check when there is one. -> (exit
     code, its output lines)."""
     extra = ["--mojang-standin", ctx.standin_url] if ctx.standin_url else []
+    # the checkout's bundles (F27: the installer otherwise reads the published ones; the bundle under test may not be)
+    extra += ["--bundle-dir", str(ROOT / "bundles")]
     try:
         r = subprocess.run([java_exe(), "-jar", str(ctx.installer_jar)] + list(args) + extra, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=1800)

@@ -47,7 +47,8 @@ import moddyfriends.Invite;
  * which one worked. OUTDIR gets NN-name.png per screen, drive.log, and result.txt ("PASS ..." or "FAIL ...").
  *
  * <p>The games it lists are a made-up Minecraft Launcher folder it writes into MINECRAFT_DIR, which must be set and
- * empty: it refuses to touch a real one.
+ * empty: it refuses to touch a real one. MODDY_FRIENDS_BUNDLE_DIR, when set, is the folder of bundles the window reads
+ * (the system property moddyfriends.bundleDir) in place of the published current.json.
  */
 public final class Drive {
     static Path out;
@@ -66,6 +67,13 @@ public final class Drive {
         log = new PrintWriter(Files.newBufferedWriter(out.resolve("drive.log"), StandardCharsets.UTF_8), true);
         say("java " + System.getProperty("java.version") + " from " + System.getProperty("java.home") + " ("
                 + System.getProperty("java.vendor") + "), " + System.getProperty("os.name") + " " + System.getProperty("os.version"));
+        // the bundles the walk reads (F27: the installer downloads the published one; the drive uses the checkout's, so
+        // the walk needs neither the network nor a published bundle)
+        String bundles = System.getenv("MODDY_FRIENDS_BUNDLE_DIR");
+        if (bundles != null && !bundles.isEmpty()) {
+            System.setProperty("moddyfriends.bundleDir", bundles);
+            say("bundles: " + bundles);
+        }
         try {
             fixture();
         } catch (Exception e) {
