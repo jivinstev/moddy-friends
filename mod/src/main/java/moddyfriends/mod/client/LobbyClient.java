@@ -87,7 +87,7 @@ public final class LobbyClient {
         if (BASE == null || ++tick % 20 != 0) return;
         long now = System.currentTimeMillis();
         hostTick(mc, now);
-        boolean open = mc.screen instanceof JoinMultiplayerScreen || mc.screen instanceof FriendsScreen;
+        boolean open = mc.gui.screen() instanceof JoinMultiplayerScreen || mc.gui.screen() instanceof FriendsScreen;
         if (open && !screenWasOpen) nextPollAt = 0;                // a screen just opened: look now
         screenWasOpen = open;
         if (open && now >= nextPollAt && POLL_BUSY.compareAndSet(false, true)) {

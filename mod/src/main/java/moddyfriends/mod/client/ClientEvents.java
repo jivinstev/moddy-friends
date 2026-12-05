@@ -16,7 +16,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.ShareToLanScreen;
+import net.minecraft.client.gui.screens.MultiplayerOptionsScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -51,9 +51,9 @@ public final class ClientEvents {
         Screen s = e.getScreen();
         hideOnlineMode(s);
         Minecraft mc = Minecraft.getInstance();
-        if (s instanceof ShareToLanScreen) lockAllowCommands(s);
+        if (s instanceof MultiplayerOptionsScreen) lockAllowCommands(s);
         if (s instanceof PauseScreen p && p.showsPauseMenu()) {
-            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.setScreen(new FriendsScreen(s)))
+            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.gui.setScreen(new FriendsScreen(s)))
                     .bounds(6, 6, 90, 20).build());
             String invite = Hosting.currentInvite();
             if (invite != null) {
@@ -63,7 +63,7 @@ public final class ClientEvents {
             }
         }
         if (s instanceof TitleScreen) {
-            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.setScreen(new FriendsScreen(s)))
+            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.gui.setScreen(new FriendsScreen(s)))
                     .bounds(6, 6, 90, 20).build());
         }
     }

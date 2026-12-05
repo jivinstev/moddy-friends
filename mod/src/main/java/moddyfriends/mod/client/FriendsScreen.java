@@ -133,7 +133,7 @@ public final class FriendsScreen extends Screen {
                 case NO_SUCH_ACCOUNT -> setStatus("No Java account has the name " + name + ". Check the spelling.", RED);
                 default -> setStatus("Couldn't reach Mojang to check " + name + ". Check the internet and try again.", RED);
             }
-            if (this.minecraft != null && this.minecraft.screen == this) rebuildWidgets();
+            if (this.minecraft != null && this.minecraft.gui.screen() == this) rebuildWidgets();
         });
     }
 
@@ -180,6 +180,6 @@ public final class FriendsScreen extends Screen {
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(back);
+        this.minecraft.gui.setScreen(back);
     }
 }

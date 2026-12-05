@@ -1,0 +1,7 @@
+# 26.2: from<TAB>to (plain type, member:, re:) -- see prepare-sources.py
+# ---- Moddy Friends, own rows for 26.2 (not in the shared 26.2 table, which moves setScreen but not the screen field):
+# Minecraft.screen is Minecraft.gui.screen(); the Open to LAN screen (ShareToLanScreen) is MultiplayerOptionsScreen, the
+# same package, with the same "selectWorld.allowCommands" cycle button.
+re:\b(mc|this\.minecraft)\.screen\b(?!\s*\()	\1.gui.screen()
+net.minecraft.client.gui.screens.ShareToLanScreen	net.minecraft.client.gui.screens.MultiplayerOptionsScreen
+ShareToLanScreen	MultiplayerOptionsScreen
