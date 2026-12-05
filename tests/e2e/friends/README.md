@@ -146,7 +146,7 @@ python3 tests/e2e/friends/harness.py --mc 26.2 --host-mod /path/to/a-mod.jar --w
 python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
 ```
 
-The host starts with the jar in its `mods/`, puts the friend on its list, and the friend joins through the relay
+The host starts with the jar in its `mods/`, has the friend on its list (written to its friends file), and the friend joins through the relay
 (AutoModpack's review, the restart, the join). `hostmod.synced`: the friend's game loads the jar's mod ids (read from
 its `neoforge.mods.toml`) and the friend's computer has a file with the jar's sha256. Then the host closes, deletes
 the jar and starts again (AutoModpack makes its pack at each start), and the friend joins once more.

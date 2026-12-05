@@ -1350,15 +1350,17 @@ def join_through_sync(ctx, friend, host, address, label, tries=3):
 def host_mod_session(ctx, acc, host, friend):
     """--host-mod: the friend gets the host's mod through AutoModpack, and loses it once the host deletes it."""
     ck, hms = ctx.checks, ctx.host_mods
-    # part 1: the host with the mods; the friend put on the host's list before any join (the refusal is not tested)
+    # part 1: the host with the mods; the friend already on the host's list (FriendsFile's format; the game's
+    # /moddyfriends add takes only someone who just tried to join, and the refusal is the full run's to test)
+    ctx.host_friends.parent.mkdir(parents=True, exist_ok=True)
+    ctx.host_friends.write_text(json.dumps({"schema": 1, "friends": [
+        {"uuid": acc["friend"]["uuid"].replace("-", "").lower(), "name": acc["friend"]["name"], "added": ""}]}),
+        encoding="utf-8")
     launch_host(ctx, host, host_mod_script(ctx, acc, 1), "host-mod-1")
     up = host_ready(ctx, host)
     ck.add("host.opens", "the host, with the host mod(s) in mods/, opens to friends", up)
     if not up:
         return
-    host.type_chat(f"/moddyfriends add {acc['friend']['uuid']}")
-    added = wait_for(lambda: acc["friend"]["uuid"] in read(ctx.host_friends), 30)
-    ck.add("join.add-works", "the host puts the friend on its friends list", bool(added))
     address = current_invite(ctx, host)
     outs = join_through_sync(ctx, friend, host, address or "", "hostmod-1") if address else ["no address"]
     seen = [x for x in ctx.amp_screens if x.startswith("hostmod-1")]
