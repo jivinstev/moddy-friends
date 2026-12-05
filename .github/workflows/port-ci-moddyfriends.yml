@@ -41,17 +41,17 @@
 # "owner/repo#RUN_ID/ARTIFACT/asset.jar=group:artifact:version@sha256" (a jar in a workflow run's artifact) builds and
 # gates against a library's candidate jar in place of the pinned one with the same group:artifact:version, on every
 # gates leg and in the shipped-jar job. A run with dep_override never releases. Inputs reach scripts only through env.
-name: Port CI moddyfriends (NeoForge 21.1.268 (Minecraft 1.21.1))
+name: Port CI moddyfriends (NeoForge 21.4.158 (Minecraft 1.21.4))
 
 on:
   push:
-    branches: ["main"]
-    tags: ["moddyfriends-[0-9]*-mc1.21.1"]
+    branches: ["neoforge-1.21.4"]
+    tags: ["moddyfriends-[0-9]*-mc1.21.4"]
     # one mod of several: a push runs this mod's workflow only when it touches the mod's folder, a folder it
     # builds from or this workflow (GitHub evaluates path filters on branch pushes only, so a release tag still runs)
     paths: ["mod/**", ".github/workflows/port-ci-moddyfriends.yml"]
   pull_request:
-    branches: ["main"]
+    branches: ["neoforge-1.21.4"]
   release:
     types: [released]
   workflow_dispatch:
@@ -438,7 +438,7 @@ jobs:
           tag_commit() { git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | awk '{c=$1} END {print c}'; }
           if [ "${{ github.ref_type }}" = tag ]; then TAG="${{ github.ref_name }}"; else
             v=$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' mod/gradle.properties | head -1)
-            TAG="moddyfriends-${v}-mc1.21.1"
+            TAG="moddyfriends-${v}-mc1.21.4"
             # the port was fixed but the author's version did not move: release it as -r2, -r3, ... -- a name is taken
             # when its release OR its tag exists (a tag with no release: gh release create would reuse that tag)
             base="$TAG"; n=2
@@ -452,7 +452,7 @@ jobs:
             exit 1
           fi
           {
-            echo "**moddyfriends** for NeoForge 21.1.268 (Minecraft 1.21.1), built by this repository's own CI."
+            echo "**moddyfriends** for NeoForge 21.4.158 (Minecraft 1.21.4), built by this repository's own CI."
             echo "Same licence and credits as the source in this repository."
             echo
             for e in full minimal; do
@@ -469,7 +469,7 @@ jobs:
             n=$(basename "$d"); cp "${d}gates.md" "gate-assets/gates-${n#gate-logs-moddyfriends-}.md"; gates+=("gate-assets/gates-${n#gate-logs-moddyfriends-}.md")
           done
           gh release create "$TAG" jars/*.jar ${gates[@]+"${gates[@]}"} --repo "${{ github.repository }}" --prerelease \
-            --title "$TAG (NeoForge 21.1.268 (Minecraft 1.21.1))" --notes-file notes.md --target "${{ github.sha }}"
+            --title "$TAG (NeoForge 21.4.158 (Minecraft 1.21.4))" --notes-file notes.md --target "${{ github.sha }}"
 
   promote:
     # A person played this pre-release: make it a full Release. Inputs reach the script only through env, never
@@ -530,14 +530,14 @@ jobs:
       # tag, so publish (needs: promote) still finds the tag in the branch's history. A failure here is reported and
       # never stops publish.
       - name: Port CI kit v105 (pinned by sha256)
-        if: ${{ github.ref_name == 'main' && hashFiles('.github/port-install.json') != '' }}
+        if: ${{ github.ref_name == 'neoforge-1.21.4' && hashFiles('.github/port-install.json') != '' }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/kit.tar.gz" \
             "https://github.com/jivinstev/mc-mod-version-upgrade/releases/download/port-ci-kit-v105/port-ci-kit-v105.tar.gz"
           echo "4c31f9f8cd172542340c473d906c79d389766e497d3c6367eee59f22f4f2fceb  $RUNNER_TEMP/kit.tar.gz" | sha256sum -c -
           mkdir -p .port-tools && tar -xzf "$RUNNER_TEMP/kit.tar.gz" -C .port-tools
       - name: Refresh the install manifest
-        if: ${{ github.ref_name == 'main' && hashFiles('.github/port-install.json') != '' }}
+        if: ${{ github.ref_name == 'neoforge-1.21.4' && hashFiles('.github/port-install.json') != '' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -551,15 +551,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3; do              # the branch can move under us: refresh again on its new tip
-            git fetch --no-tags -q origin "main"
-            git checkout -q -B "main" FETCH_HEAD
+            git fetch --no-tags -q origin "neoforge-1.21.4"
+            git checkout -q -B "neoforge-1.21.4" FETCH_HEAD
             python3 .port-tools/tools/port-manifest.py refresh --repo . --tag "$TAG" --commit
             if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then exit 0; fi
-            if git push -q origin "HEAD:refs/heads/main"; then
+            if git push -q origin "HEAD:refs/heads/neoforge-1.21.4"; then
               echo "Install manifest refreshed for $TAG" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi
           done
-          echo "::error::could not push the refreshed install manifest to main"; exit 1
+          echo "::error::could not push the refreshed install manifest to neoforge-1.21.4"; exit 1
 
   publish:
     # Upload a promoted Release to Modrinth and CurseForge. needs: promote, so a Claude- or CLI-driven promote
@@ -573,7 +573,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: "main"
+          ref: "neoforge-1.21.4"
           fetch-depth: 0          # tags and history, to prove the tag was built from this branch
       - name: Port CI kit v105 (pinned by sha256)
         run: |
@@ -599,7 +599,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: "main"
+          ref: "neoforge-1.21.4"
       - name: Port CI kit v105 (pinned by sha256)
         run: |
           curl -fsSL -o "$RUNNER_TEMP/kit.tar.gz" \
