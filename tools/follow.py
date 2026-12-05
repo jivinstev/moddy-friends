@@ -3,7 +3,7 @@
 
     python3 tools/follow.py candidate [--out DIR]          what to do this run (one JSON line; GITHUB_OUTPUT too)
     python3 tools/follow.py publish --bundle ID [--file PATH] [--base ID] [--run-url URL]
-    python3 tools/follow.py bootstrap [--run-url URL]      publish the newest committed bundle, and every committed one
+    python3 tools/follow.py bootstrap [--run-url URL]      publish every committed bundle, the newest as current.json
     python3 tools/follow.py red --why TEXT [--run-url URL]  open or update the one `follow-red` issue
     python3 tools/follow.py green --why TEXT               close it, saying why (a run that found nothing to do)
     python3 tools/follow.py keepalive                      keep the scheduled workflow from being disabled
@@ -11,7 +11,13 @@
 What players install from is current.json on this repository's rolling release `bundles` (the PUBLISHED bundle);
 every bundle ever published is there too, as bundle-<id>.json, and none is ever deleted (invitations name them).
 
-`candidate` builds `tools/pin-bundle.py --follow <newest committed bundle>` into bundles/ (full releases only; the
+Follow never commits: main is protected (pull requests only), so a followed bundle lives on the release alone and the
+checkout's bundles/ can lag it. Each step first puts the published bundle into its working bundles/ when it is not
+committed (bundle-<id>.json from the release, byte for byte), so "the newest bundle" always means the newest of the
+committed and the published ones. README's "Supported versions" follows the newest COMMITTED bundle, and moves with
+the next pull request that adds one.
+
+`candidate` builds `tools/pin-bundle.py --follow <newest bundle>` into bundles/ (full releases only; the
 multiplayer mods, Moddy Friends and the set of versions held exactly) and compares the result with the PUBLISHED
 bundle (tools/pin-check.py's plan):
   kind "none"        nothing a player installs moved: stop quietly (a candidate file it wrote is removed);
@@ -24,15 +30,16 @@ bundle (tools/pin-check.py's plan):
   kind "unpublished" nothing is published yet: run `bootstrap` once; `red` says so.
 `--out DIR` gets a copy of the candidate bundle (the workflow's artifact).
 
-`publish` puts bundle ID into bundles/ (from --file), refuses when main moved on (its newest committed bundle is no
-longer --base and no longer ID), and when the file is new to main: regenerates README's "Supported versions" section
-(bundle.summary_markdown), commits both and pushes to main. Then it uploads bundle-<ID>.json to the `bundles` release
+`publish` puts bundle ID into its working bundles/ (from --file), refuses when the newest bundle moved on (a newer one
+was committed or published since: it is no longer --base and no longer ID), then uploads bundle-<ID>.json to the `bundles` release
 (made, when missing, as a pre-release that is never the latest, so releases/latest stays the newest promoted
 installer), and replaces current.json with it (uploaded under a temporary name, then renamed: current.json is missing
 for only a moment). An existing bundle-<ID>.json with other bytes is refused, never replaced. Then it closes the
 `follow-red` issue.
 
-GitHub is reached through the `gh` CLI (GH_TOKEN) and current.json by a plain download. Exit 0 done, 1 failed, 2 usage.
+`bootstrap` refuses when the published bundle is newer than every committed one (it would take players back).
+
+GitHub is reached through the `gh` CLI (GH_TOKEN) and the release's files by a plain download. Exit 0 done, 1 failed, 2 usage.
 """
 import argparse
 import hashlib
@@ -60,7 +67,6 @@ RELEASE_BODY = ("What Moddy Friends installs: `current.json` is the bundle the i
                 "`bundle-<id>.json` ever published stays here, because invitations name them. Published by "
                 ".github/workflows/follow.yml (docs/DECISIONS.md F27). A pre-release on purpose: the latest release is "
                 "always the newest installer.")
-README_MARK = "## Supported versions"
 
 
 def load_tool(name):
@@ -103,18 +109,12 @@ def http_get(url):
         raise
 
 
-def git(args, cwd=ROOT):
-    r = subprocess.run(["git"] + list(args), cwd=str(cwd), capture_output=True, text=True, encoding="utf-8")
-    if r.returncode:
-        raise Fail(f"git {args[0]}: {(r.stderr or r.stdout).strip()[-300:]}")
-    return r.stdout
-
 
 class World:
     """Everything follow.py touches outside its own checkout; the tests give it fakes."""
 
-    def __init__(self, gh=gh, get=http_get, git=git, root=ROOT, pin_main=None):
-        self.gh, self.get, self.git, self.root = gh, get, git, pathlib.Path(root)
+    def __init__(self, gh=gh, get=http_get, root=ROOT, pin_main=None):
+        self.gh, self.get, self.root = gh, get, pathlib.Path(root)
         self.pin_main = pin_main
 
     @property
@@ -127,6 +127,21 @@ def published(w):
     """The bundle current.json holds, or None when nothing is published yet."""
     raw = w.get(B.CURRENT_URL)
     return None if raw is None else B.parse(raw.decode("utf-8"))
+
+
+def ensure_local(w, bid):
+    """Puts published bundle `bid` into the working bundles/ when it is not committed (follow never commits, so main's
+    bundles/ can lag the release), byte for byte as bundle-<bid>.json on the release."""
+    dest = w.bundles / f"{bid}.json"
+    if dest.is_file():
+        return
+    raw = w.get(B.DOWNLOADS + f"bundle-{bid}.json")
+    if raw is None:
+        raise Fail(f"the published bundle {bid} is neither in bundles/ nor on the release as bundle-{bid}.json")
+    B.parse(raw.decode("utf-8"), bid)
+    w.bundles.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(raw)
+    log(f"bundle {bid} is published but not committed: using the release's copy")
 
 
 def release(w, create=False):
@@ -193,16 +208,6 @@ def publish_files(w, rel, ids, current):
     log(f"published: current.json is bundle {current}")
 
 
-# ── README ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-def readme_with(text, b):
-    """README `text` with its "Supported versions" list replaced by bundle `b`'s summary_markdown()."""
-    at = text.index(README_MARK)
-    start = text.index("From bundle `", at)
-    first = text.index("\n- ", start)
-    end = text.index("\n\n", first)
-    return text[:start] + B.summary_markdown(b) + text[end + 1:]
-
-
 # ── issues ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 def open_issue(w):
     got = w.gh(["api", f"repos/{REPO}/issues?labels={LABEL}&state=open&per_page=10"]) or []
@@ -251,17 +256,17 @@ def green(w, what):
 # ── the steps ──────────────────────────────────────────────────────────────────────────────────────────────────────
 def candidate(w, out=None):
     """-> {"kind", "bundle", "base", "published", "versions", "why"} (see the module's docstring)."""
+    pub = published(w)
+    if pub is not None:
+        ensure_local(w, pub["id"])
     ids = B.local_ids(w.bundles)
     if not ids:
         raise Fail("no bundle committed in bundles/")
     base = ids[-1]
-    pub = published(w)
     res = {"bundle": base, "base": base, "published": pub and pub["id"], "versions": [], "why": []}
     if pub is None:
         return dict(res, kind="unpublished", why=["nothing is published yet (no current.json on the release "
                                                   f"`{TAG}`): run the follow workflow once with publish_committed"])
-    if not (w.bundles / f"{pub['id']}.json").is_file():
-        raise Fail(f"the published bundle {pub['id']} is not in bundles/")
     pin = w.pin_main or load_tool("pin-bundle").main
     before = set(ids)
     if pin(["--out-dir", str(w.bundles), "--follow", base], log=lambda *a: log(*a)):
@@ -290,31 +295,22 @@ def candidate(w, out=None):
 
 
 def publish(w, bid, file=None, base=None, run_url=""):
+    pub = published(w)
+    for known in {pub and pub["id"], base} - {None, bid}:
+        ensure_local(w, known)
     dest = w.bundles / f"{bid}.json"
-    new = not dest.is_file()
-    if new:
+    if not dest.is_file():
         if not file:
             raise Fail(f"bundle {bid} is not in bundles/ and no --file was given")
         ids = B.local_ids(w.bundles)
         if base and ids and ids[-1] != base:
-            raise Fail(f"main moved on (its newest bundle is {ids[-1]}, this run built on {base}): the next run follows")
+            raise Fail(f"the newest bundle moved on (it is {ids[-1]}, this run built on {base}): the next run follows")
         b = B.parse(pathlib.Path(file).read_text(encoding="utf-8"), bid)
         with open(dest, "w", encoding="utf-8", newline="\n") as f:
             f.write(B.dumps(b))
     b = B.load_local(bid, w.bundles)
     if B.local_ids(w.bundles)[-1] != bid:
         raise Fail(f"bundle {bid} is not the newest in bundles/: only the newest is published")
-    if new:
-        readme = w.root / "README.md"
-        text = readme.read_text(encoding="utf-8")
-        with open(readme, "w", encoding="utf-8", newline="\n") as f:
-            f.write(readme_with(text, b))
-        w.git(["add", f"bundles/{bid}.json", "README.md"], cwd=w.root)
-        msg = (f"Bundle {bid}: follow Moddy and Moddy Worlds full releases (F27)\n\n"
-               "Published by the follow workflow after the pin check passed" + (f": {run_url}" if run_url else ".") + "\n")
-        w.git(["commit", "-m", msg], cwd=w.root)
-        w.git(["push", "origin", "HEAD:main"], cwd=w.root)
-        log(f"committed bundles/{bid}.json and README.md to main")
     rel = release(w, create=True)
     publish_files(w, rel, [bid], bid)
     green(w, f"Bundle {bid} is published" + (f" ({run_url})" if run_url else "") + ".")
@@ -327,6 +323,10 @@ def bootstrap(w, run_url=""):
         raise Fail("no bundle committed in bundles/")
     for bid in ids:
         B.load_local(bid, w.bundles)                # every one validates before anything is uploaded
+    pub = published(w)
+    if pub is not None and B.id_key(pub["id"]) > B.id_key(ids[-1]):
+        raise Fail(f"the published bundle {pub['id']} is newer than the newest committed {ids[-1]}: publishing it "
+                   "would take players back")
     rel = release(w, create=True)
     publish_files(w, rel, ids, ids[-1])
     green(w, f"Bundle {ids[-1]}, the newest committed, is published" + (f" ({run_url})" if run_url else "") + ".")

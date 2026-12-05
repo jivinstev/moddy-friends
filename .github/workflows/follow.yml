@@ -2,15 +2,19 @@
 # logic is tools/follow.py (tests/test_follow.py), and this file only runs it.
 #
 # Every hour: build a candidate bundle with `tools/pin-bundle.py --follow` (full releases only; Moddy Friends, the
-# multiplayer mods and the set of versions held exactly as in the newest committed bundle) and compare it with the
-# bundle players have now (current.json on the rolling release `bundles`):
+# multiplayer mods and the set of versions held exactly as in the newest bundle, committed or published) and compare it
+# with the bundle players have now (current.json on the rolling release `bundles`):
 #   - nothing a player installs moved: stop, quietly;
 #   - only Moddy, Moddy Worlds, NeoForge or Just Moddy pins moved: run the pin check (pin-check.yml, called in this
-#     run) on the versions that moved; only when it is green, commit the bundle and README's "Supported versions" to
-#     main, upload bundle-<id>.json and make it current.json, and close the `follow-red` issue;
+#     run) on the versions that moved; only when it is green, upload bundle-<id>.json and make it current.json, and
+#     close the `follow-red` issue;
 #   - anything else (the pin check red, a bundle that changes how friends connect, nothing published yet, a failure):
 #     publish nothing, and open or update the one `follow-red` issue with the reason and this run's link.
 # A published bundle-<id>.json is never deleted or replaced: invitations name them.
+#
+# Nothing is committed: main takes pull requests only (its ruleset), so a followed bundle lives on the release alone,
+# and each job reads it from there when its checkout lacks it (tools/follow.py ensure_local). README's "Supported
+# versions" follows the newest committed bundle, and moves with the next pull request that adds one.
 #
 # Run workflow with publish_committed: publishes every committed bundle the release lacks, and the newest committed
 # one as current.json, building nothing (the first publish, and a bundle a person merged after its end-to-end test).
@@ -92,15 +96,13 @@ jobs:
         with:
           name: follow-candidate
           path: ${{ runner.temp }}/candidate
-      - name: Commit, upload, make current
+      - name: Upload, make current
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ needs.build.outputs.bundle }}
           BASE: ${{ needs.build.outputs.base }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python3 tools/follow.py publish --bundle "$BUNDLE" --file "$RUNNER_TEMP/candidate/$BUNDLE.json" \
             --base "$BASE" --run-url "$RUN_URL"
 

@@ -667,9 +667,21 @@ def pin_word(e):
     return "none"
 
 
-def next_id(out_dir, date):
-    ns = [int(i.split(".")[1]) for i in B.local_ids(out_dir) if i.startswith(date + ".")]
+def next_id(out_dir, date, also=()):
+    """The next id of `date` after every bundle in `out_dir` and every id in `also` (the published one)."""
+    ns = [int(i.split(".")[1]) for i in list(B.local_ids(out_dir)) + [x for x in also if x]
+          if i.startswith(date + ".")]
     return f"{date}.{max(ns) + 1 if ns else 1}"
+
+
+def published_id(get):
+    """The id of the bundle current.json holds, or None (nothing published, or no answer). The follow workflow
+    publishes without committing (F27), so a new id must also come after the published one, or a bundle made here
+    could take an id already on the release."""
+    try:
+        return B.parse(get(B.CURRENT_URL).decode("utf-8"))["id"]
+    except (OSError, ValueError, KeyError, B.BadBundle):
+        return None
 
 
 def same(a, b):
@@ -712,7 +724,7 @@ def main(argv=None, get=http_get, log=print):
             ap.error(f"--take {h!r}: want moddy|isle|arena=X.Y.Z")
         take[k] = ver
     out = pathlib.Path(a.out_dir)
-    bid = next_id(out, a.date)
+    bid = next_id(out, a.date, [published_id(get)])
     if a.friends_from and (a.interim or holds or a.no_worlds or take):
         ap.error("--friends-from keeps that bundle's friends pins: --interim, --hold, --take and --no-worlds have nothing to do")
     if a.follow and (a.friends_from or a.interim or holds or a.no_worlds or take):

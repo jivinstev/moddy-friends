@@ -4,7 +4,8 @@
     python3 tools/pin-check.py plan --bundle ID [--base ID]
     python3 tools/pin-check.py run --bundle ID --mc VERSION --jar java/build/moddy-friends.jar --work DIR [--java JAVA]
 
-`plan` compares bundle ID with the bundle before it (or --base) and prints one JSON line:
+`plan` compares bundle ID with the bundle before it (or --base: from bundles/, else from the `bundles` release, where
+the follow workflow publishes without committing) and prints one JSON line:
   {"bundle", "base", "kind", "versions", "why"}
   kind "pins"  -- only Moddy, Moddy Worlds, NeoForge or Just Moddy pins moved: `run` each of `versions` (minutes, on
                   GitHub's runners, no account);
@@ -98,6 +99,14 @@ def plan(new, base):
     if connect:
         return {"kind": "e2e", "versions": sorted(versions, key=B.invite.mc_key), "why": why}
     return {"kind": "pins" if versions else "none", "versions": sorted(versions, key=B.invite.mc_key), "why": why}
+
+
+def released(bid):
+    """Bundle `bid` as bundle-<bid>.json on the `bundles` release: the follow workflow publishes there and never
+    commits, so the bundle players have can be missing from bundles/ (F27)."""
+    req = urllib.request.Request(B.DOWNLOADS + f"bundle-{bid}.json", headers={"User-Agent": "moddy-friends-pin-check"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return B.parse(r.read().decode("utf-8"), bid)
 
 
 def previous_id(bid, store):
@@ -308,6 +317,8 @@ def main(argv=None):
             return 2
         bid = a.base or previous_id(a.bundle, store)
         base = B.load_local(bid, store) if bid else None
+        if bid and base is None:                 # published by the follow workflow, never committed (F27)
+            base = released(bid)
         out = {"bundle": a.bundle, "base": bid, **plan(new, base)}
         print(json.dumps(out, sort_keys=True))
         return 0

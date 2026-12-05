@@ -1,6 +1,6 @@
 """The bundle: the committed one validates, the schema refuses what it should, fetching finds the right file; and
 tools/pin-bundle.py's choices, against a fake Modrinth, NeoForge maven and GitHub."""
-import copy, hashlib, importlib.util, io, json, pathlib, unittest, urllib.error, urllib.parse
+import copy, hashlib, importlib.util, io, json, pathlib, tempfile, unittest, urllib.error, urllib.parse
 from contextlib import redirect_stdout
 
 import helpers
@@ -667,6 +667,17 @@ class Follow(unittest.TestCase):
 
     def follow(self, web, base):
         return PIN.build_follow(web, "2026-12-06.1", base, log=lambda *_: None, git=FakeGit(web))
+
+    def test_a_new_id_comes_after_the_published_one_too(self):
+        """The follow workflow publishes without committing, so a bundle made from a checkout must not reuse its id."""
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(PIN.next_id(pathlib.Path(d), "2026-12-06"), "2026-12-06.1")
+            self.assertEqual(PIN.next_id(pathlib.Path(d), "2026-12-06", ["2026-12-06.2", None]), "2026-12-06.3")
+            self.assertEqual(PIN.next_id(pathlib.Path(d), "2026-12-07", ["2026-12-06.2"]), "2026-12-07.1")
+        web = self.web()
+        self.assertIsNone(PIN.published_id(web))                    # no current.json on the fake release: None
+        raw = (ROOT / "bundles" / "2026-12-05.4.json").read_bytes()
+        self.assertEqual(PIN.published_id(lambda url: raw if url == B.CURRENT_URL else None), "2026-12-05.4")
 
     def test_nothing_new_moves_nothing(self):
         base = self.base()

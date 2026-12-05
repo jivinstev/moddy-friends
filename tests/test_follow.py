@@ -1,5 +1,5 @@
-"""tools/follow.py (F27): what the follow workflow decides and publishes, against a fake GitHub (`gh`), a fake download and
-a fake git, over a copy of the committed bundles."""
+"""tools/follow.py (F27): what the follow workflow decides and publishes, against a fake GitHub (`gh`), a fake download, over
+a copy of the committed bundles. Follow never commits (main is protected): nothing here has a git to call."""
 import importlib.util, io, json, os, pathlib, shutil, tempfile, unittest
 from contextlib import redirect_stdout
 
@@ -119,15 +119,13 @@ class Case(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         (self.tmp / "bundles").mkdir()
         shutil.copyfile(ROOT / "README.md", self.tmp / "README.md")
-        self.git_calls = []
 
     def committed(self, *ids):
         for bid in ids:
             shutil.copyfile(ROOT / "bundles" / f"{bid}.json", self.tmp / "bundles" / f"{bid}.json")
 
     def world(self, gh, pin_main=None):
-        return F.World(gh=gh, get=gh.get, git=lambda args, cwd=None: self.git_calls.append(list(args)) or "",
-                       root=self.tmp, pin_main=pin_main or (lambda argv, log=None: 0))
+        return F.World(gh=gh, get=gh.get, root=self.tmp, pin_main=pin_main or (lambda argv, log=None: 0))
 
     def publish_current(self, gh, bid):
         gh.add(f"bundle-{bid}.json", (ROOT / "bundles" / f"{bid}.json").read_bytes())
@@ -220,27 +218,46 @@ class Publish(Case):
         p.write_text(B.dumps(b), encoding="utf-8")
         return p
 
-    def test_a_new_bundle_is_committed_with_the_readme_and_published(self):
+    def test_a_new_bundle_is_published_to_the_release_and_nothing_is_committed(self):
         self.committed("2026-12-05.3")
+        readme = (self.tmp / "README.md").read_text(encoding="utf-8")
         gh = FakeGitHub(release=False)
         f = self.new_bundle("2026-12-05.4", "2026-12-06.1")
         self.quiet(F.publish, self.world(gh), "2026-12-06.1", str(f), "2026-12-05.3", "https://run")
-        self.assertTrue((self.tmp / "bundles" / "2026-12-06.1.json").is_file())
-        self.assertIn("From bundle `2026-12-06.1`", (self.tmp / "README.md").read_text(encoding="utf-8"))
-        self.assertEqual([c[0] for c in self.git_calls], ["add", "commit", "push"])
-        self.assertEqual(self.git_calls[2], ["push", "origin", "HEAD:main"])
+        self.assertEqual((self.tmp / "README.md").read_text(encoding="utf-8"), readme)
         self.assertEqual((gh.created["prerelease"], gh.created["make_latest"]), ("true", "false"))
         self.assertEqual(sorted(gh.assets), ["bundle-2026-12-06.1.json", "current.json"])
         self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], "2026-12-06.1")
 
-    def test_main_moved_on_is_refused_before_anything_is_written(self):
-        self.committed("2026-12-05.3", "2026-12-05.4")
+    def test_the_next_follow_builds_on_a_published_bundle_that_was_never_committed(self):
+        self.committed("2026-12-05.3")
         gh = FakeGitHub()
+        self.publish_current(gh, "2026-12-05.3")
         f = self.new_bundle("2026-12-05.4", "2026-12-06.1")
-        with self.assertRaisesRegex(F.Fail, "main moved on"):
-            self.quiet(F.publish, self.world(gh), "2026-12-06.1", str(f), "2026-12-05.3")
-        self.assertFalse((self.tmp / "bundles" / "2026-12-06.1.json").exists())
-        self.assertEqual((self.git_calls, gh.assets), ([], {}))
+        self.quiet(F.publish, self.world(gh), "2026-12-06.1", str(f), "2026-12-05.3")
+        self.setUp()                                     # the next run: a fresh checkout of main, which lacks 06.1
+        self.committed("2026-12-05.3")
+        res = self.quiet(F.candidate, self.world(gh, self.pin_makes("2026-12-05.4", "2026-12-06.2")))
+        self.assertEqual((res["base"], res["published"]), ("2026-12-06.1", "2026-12-06.1"))
+        self.assertEqual((self.tmp / "bundles" / "2026-12-06.1.json").read_bytes(),
+                         gh.assets["bundle-2026-12-06.1.json"]["bytes"])
+        self.assertEqual((res["kind"], res["bundle"]), ("none", "2026-12-06.1"))   # 06.2 moves nothing past 06.1
+        self.setUp()                                     # publishing in a fresh checkout too
+        self.committed("2026-12-05.3")
+        f = self.new_bundle("2026-12-05.4", "2026-12-06.2")
+        self.quiet(F.publish, self.world(gh), "2026-12-06.2", str(f), "2026-12-06.1")
+        self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], "2026-12-06.2")
+
+    def test_a_published_bundle_newer_than_this_run_s_is_never_replaced_by_it(self):
+        self.committed("2026-12-05.3")
+        gh = FakeGitHub()
+        gh.add("bundle-2026-12-06.1.json", (ROOT / "bundles" / "2026-12-05.4.json").read_bytes().replace(
+            b'"2026-12-05.4"', b'"2026-12-06.1"'))
+        gh.add("current.json", gh.assets["bundle-2026-12-06.1.json"]["bytes"])
+        f = self.new_bundle("2026-12-05.4", "2026-12-05.9")
+        with self.assertRaisesRegex(F.Fail, "moved on"):
+            self.quiet(F.publish, self.world(gh), "2026-12-05.9", str(f), "2026-12-05.3")
+        self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], "2026-12-06.1")
 
     def test_a_committed_bundle_is_published_with_nothing_to_commit_and_the_old_ones_stay(self):
         self.committed("2026-12-05.3", "2026-12-05.4")
@@ -248,7 +265,6 @@ class Publish(Case):
         self.publish_current(gh, "2026-12-05.3")
         gh.add("current-2026-12-05.4.json", b"left over from a run that stopped")
         self.quiet(F.publish, self.world(gh), "2026-12-05.4")
-        self.assertEqual(self.git_calls, [])
         self.assertEqual(sorted(gh.assets), ["bundle-2026-12-05.3.json", "bundle-2026-12-05.4.json", "current.json"])
         self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], "2026-12-05.4")
         uploads = [c for c in gh.calls if c[:2] == ["release", "upload"]]
@@ -287,10 +303,18 @@ class Bootstrap(Case):
         self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], ids[-1])
         for i in ids:
             self.assertEqual(gh.assets[f"bundle-{i}.json"]["bytes"], (ROOT / "bundles" / f"{i}.json").read_bytes())
-        self.assertEqual(self.git_calls, [])
         before = len([c for c in gh.calls if c[:2] == ["release", "upload"]])
         self.assertEqual(self.quiet(F.main, ["bootstrap"], w=self.world(gh)), 0)         # again: only current.json moves
         self.assertEqual(len([c for c in gh.calls if c[:2] == ["release", "upload"]]), before + 1)
+
+    def test_a_published_bundle_newer_than_every_committed_one_is_not_taken_back(self):
+        self.committed("2026-12-05.4")
+        gh = FakeGitHub()
+        gh.add("bundle-2026-12-06.1.json", (ROOT / "bundles" / "2026-12-05.4.json").read_bytes().replace(
+            b'"2026-12-05.4"', b'"2026-12-06.1"'))
+        gh.add("current.json", gh.assets["bundle-2026-12-06.1.json"]["bytes"])
+        self.assertEqual(self.quiet(F.main, ["bootstrap"], w=self.world(gh)), 1)
+        self.assertEqual(json.loads(gh.assets["current.json"]["bytes"])["id"], "2026-12-06.1")
 
     def test_a_bad_committed_bundle_uploads_nothing(self):
         self.committed("2026-12-05.4")
@@ -335,15 +359,6 @@ class Misc(Case):
         gh = FakeGitHub()
         self.assertEqual(self.quiet(F.main, ["keepalive"], w=self.world(gh)), 0)
         self.assertEqual(gh.calls, [["api", "-X", "PUT", f"repos/{B.FRIENDS_REPO}/actions/workflows/follow.yml/enable"]])
-
-    def test_the_readme_section_is_regenerated_in_place(self):
-        text = (ROOT / "README.md").read_text(encoding="utf-8")
-        newest = B.load_local(B.local_ids()[-1])
-        self.assertEqual(F.readme_with(text, newest), text)
-        b = B.load_local("2026-12-05.3")
-        changed = F.readme_with(text, b)
-        self.assertIn("From bundle `2026-12-05.3`", changed)
-        self.assertEqual(F.readme_with(changed, newest), text)
 
     def test_the_workflow_runs_this_tool_and_the_pin_check(self):
         y = (ROOT / ".github" / "workflows" / "follow.yml").read_text(encoding="utf-8")
