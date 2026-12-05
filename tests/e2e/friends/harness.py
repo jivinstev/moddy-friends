@@ -638,6 +638,13 @@ def env_allows(ctx):
     return out
 
 
+def publish_command(ctx):
+    """The host's /publish: Allow Commands asked ON (the mod must turn it off for guests), survival, port 25565. Minecraft
+    26.3 dropped /publish's game-mode argument (publish [allowCommands] [port])."""
+    mc = tuple(int(x) for x in re.findall(r"[0-9]+", ctx.a.mc))
+    return "publish true 25565" if mc >= (26, 3) else "publish true survival 25565"
+
+
 def host_script_a(ctx, acc):
     friend, hexid = acc["friend"]["name"], acc["friend"]["uuid"]
     relay = ctx.a.path == "relay"
@@ -651,7 +658,7 @@ def host_script_a(ctx, acc):
     lines += [
         "", "@step open to friends",
         "time set noon", "gamerule doDaylightCycle false", "gamerule doMobSpawning false",
-        "publish true survival 25565",
+        publish_command(ctx),
         "@wait 2s",
         "", "@step a real account not on the list is refused, and the host is offered [Add as friend]",
         "@expect chat /isn't on your friends list/ within 1000s",
@@ -690,7 +697,7 @@ def host_script_b(ctx, acc):
     lines += env_allows(ctx)
     lines += [
         "", "@step open to friends with Online Mode off",
-        "publish true survival 25565",
+        publish_command(ctx),
         "@wait 2s",
         "", "@step a made-up account is refused",
         "@expect chat /without a real Minecraft account/ within 900s",
