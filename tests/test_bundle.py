@@ -64,8 +64,13 @@ class Committed(unittest.TestCase):
         for k in ("e4all", "voicechat", "automodpack"):
             self.assertEqual(b["versions"]["1.21.8"]["mods"][k], old["versions"]["1.21.8"]["mods"][k])
         for bid in B.local_ids():                            # no other bundle pins a pre-release of it, but the
-            if bid not in ("2026-12-04.2", "2026-12-05.1", "2026-12-05.2"):  # ones that keep its friends part
-                self.assertNotIn("interim", B.load_local(bid))
+            if bid in ("2026-12-04.2", "2026-12-05.1", "2026-12-05.2"):  # ones that keep its friends part
+                continue
+            o = B.load_local(bid)
+            if "interim" in o:                               # F26: a Moddy or Worlds take is interim too, never Friends
+                self.assertIn("(F26)", o["interim"], bid)
+                for v in o["versions"].values():
+                    self.assertFalse(v["mods"]["moddyfriends"].get("prerelease"), bid)
 
     def test_just_moddy_comes_with_the_interim_friends_pins_kept_exactly(self):
         """#22: 2026-12-05.1 keeps 2026-12-04.2's Play with friends part byte for byte (e4all held at 2.5.5, the interim
