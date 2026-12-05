@@ -671,14 +671,17 @@ def host_script_a(ctx, acc):
         "", "@step a real account not on the list is refused, and the host is offered [Add as friend]",
         "@expect chat /isn't on your friends list/ within 1000s",
         "@shot add-as-friend",
+        # every poll here ends "run return 1": a bare `execute if ...` that fails prints Minecraft's red "Test failed"
+        # in the host's chat once a second while it waits, noise in every screenshot. With `run`, a "not yet" prints
+        # nothing and a "yes" returns 1 silently (`return` exists from 1.20.3, so on every version tested).
         "", "@step the friend joins",
-        "@repeat 1000 until execute if entity @a[name=%s]" % friend, "@wait 1s", "@end-repeat",
+        "@repeat 1000 until execute if entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
         "@assert execute if entity @a[name=%s]" % friend,
         "tp %s @s" % friend,
         "@shot friend-in",
         "", "@step the friend leaves",
         "@allow error Exception caught in connection",    # the harness ends the friend's game; it does not quit
-        "@repeat 1000 until execute unless entity @a[name=%s]" % friend, "@wait 1s", "@end-repeat",
+        "@repeat 1000 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
     ]
     if relay:
         lines += [
@@ -686,11 +689,11 @@ def host_script_a(ctx, acc):
             "e4all restart",
             "@wait 5s",
             "", "@step the friend joins the new session with the new invite",
-            "@repeat 1000 until execute if entity @a[name=%s]" % friend, "@wait 1s", "@end-repeat",
+            "@repeat 1000 until execute if entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
             "@assert execute if entity @a[name=%s]" % friend,
             "@shot friend-in-again",
             "@allow error Exception caught in connection",
-            "@repeat 1000 until execute unless entity @a[name=%s]" % friend, "@wait 1s", "@end-repeat",
+            "@repeat 1000 until execute unless entity @a[name=%s] run return 1" % friend, "@wait 1s", "@end-repeat",
         ]
     return "\n".join(lines) + "\n"
 
