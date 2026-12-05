@@ -196,6 +196,41 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual(cmd("26.2"), "publish true survival 25565")
         self.assertEqual(cmd("26.3"), "publish true 25565")
 
+    def test_a_red_run_prints_its_logs_scrubbed(self):
+        tok = fake_token(7)
+        jwt = "eyJ" + "a" * 12 + "." + "b" * 12 + "." + "c" * 6
+        with tempfile.TemporaryDirectory() as t:
+            out = pathlib.Path(t)
+            (out / "host-1").mkdir()
+            (out / "host-1" / "latest.log").write_text("\n".join(f"line {i}" for i in range(400))
+                                                       + f"\n--accessToken {tok}\nAuthorization: Bearer {jwt}\n"
+                                                       "joined x.e4mc.link#amp1=0123456789abcdef\n", encoding="utf-8")
+            (out / "standin.log").write_text("POST /session/minecraft/join 204\n", encoding="utf-8")
+            ctx = type("Ctx", (), {"out": out, "secrets": [tok]})()
+            tails = dict(self.H.log_tails(ctx))
+            self.assertEqual(sorted(tails), ["host-1/latest.log", "standin.log"])
+            host = tails["host-1/latest.log"]
+            self.assertEqual(len(host.splitlines()), self.H.TAIL_LINES)
+            self.assertNotIn("line 99\n", host)
+            for leak in (tok, jwt, "0123456789abcdef"):
+                self.assertNotIn(leak, host)
+            summ = out / "summary.txt"
+            buf = io.StringIO()
+            old = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summ)
+            try:
+                with contextlib.redirect_stdout(buf):
+                    self.H.print_log_tails(ctx)
+            finally:
+                if old is None:
+                    del os.environ["GITHUB_STEP_SUMMARY"]
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old
+            self.assertIn("===== BEGIN host-1/latest.log", buf.getvalue())
+            self.assertIn("===== END standin.log =====", buf.getvalue())
+            self.assertIn("standin.log", summ.read_text(encoding="utf-8"))
+            self.assertNotIn(tok, buf.getvalue() + summ.read_text(encoding="utf-8"))
+
     def test_tier_2_needs_credentials_and_the_real_lobby(self):
         self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))
         self.assertIn("--lobby prod", self.H.check_args(self.args("--session", "real", "--credentials", "d")))
