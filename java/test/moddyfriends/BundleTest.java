@@ -106,6 +106,40 @@ public class BundleTest extends T.Fixture {
         bad(x -> x.put("unsupported", List.of("1.21.9")), "unsupported: not an object");
     }
 
+    /** #22: Just Moddy's versions ({@code solo}) are their own key and agree with {@code versions} (test_bundle.py). */
+    public void testSoloIsRecordedApartAndAgreesWithVersions() throws Exception {
+        T.eq(List.of("1.21.8", "26.3"), new java.util.ArrayList<>(Bundle.soloVersions(w.bundle).keySet()));   // derived
+        Map<String, Object> b = w.makeSolo();
+        T.eq(List.of("1.21.8", "1.21.10", "26.3"), new java.util.ArrayList<>(Bundle.soloVersions(b).keySet()));
+        T.check(Bundle.soloSupports(b, "1.21.10") && !Bundle.friendsSupports(b, "1.21.10"), "1.21.10 is Just Moddy only");
+        T.check(!Bundle.soloSupports(b, "1.21.1"), "no Moddy release on 1.21.1");
+        T.eq("26.3", Bundle.soloDefault(b));
+        bad(x -> m(x.get("solo")).remove("26.3"), "solo: no entry for 26.3");
+        bad(x -> m(m(x.get("solo")).get("1.21.8")).put("neoforge", "21.8.50"), "NeoForge is not versions.1.21.8's");
+        bad(x -> m(m(x.get("solo")).get("1.21.8")).put("moddy", m(v(x).get("moddy")).get("prerelease")),
+                "moddy is not versions.1.21.8.moddy.release");
+        bad(x -> m(m(x.get("solo")).get("1.21.10")).put("moddy", null), "no Moddy release");
+        bad(x -> m(m(x.get("solo")).get("1.21.10")).remove("neoforge_from"), "want neoforge, neoforge_from and moddy");
+        bad(x -> m(m(x.get("solo")).get("1.21.10")).put("neoforge", "latest"), "no NeoForge version");
+        bad(x -> {
+            Map<String, Object> r = m(m(m(x.get("solo")).get("1.21.10")).get("moddy"));
+            r.put("url", ((String) r.get("url")).replace("jivinstev/ModdyTheWishWatch", "someone/else"));
+        }, "release asset");
+        bad(x -> m(x.get("solo")).put("1.21.9", m(x.get("solo")).get("1.21.10")), "asset is not Moddy's jar for Minecraft 1.21.9");
+        bad(x -> x.put("solo", List.of("1.21.10")), "solo: not an object");
+    }
+
+    /** #22: 2026-12-05.1 keeps 2026-12-04.2's Play with friends part exactly and adds Just Moddy. */
+    public void testJustModdyComesWithTheInterimFriendsPinsKeptExactly() {
+        Bundle.Store s = Bundle.folder(T.root().resolve("bundles"));
+        Map<String, Object> old = Bundle.loadLocal("2026-12-04.2", s), b = Bundle.loadLocal("2026-12-05.1", s);
+        for (String k : List.of("schema", "repositories", "mods", "versions", "unsupported", "interim", "summary"))
+            T.eq(Bundle.dumps(Json.obj("x", old.get(k))), Bundle.dumps(Json.obj("x", b.get(k))), k);
+        T.eq(List.of("1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"), new java.util.ArrayList<>(Bundle.soloVersions(b).keySet()));
+        T.eq("1.21.8", Bundle.soloDefault(b));
+        T.eq(List.of("1.21.8"), new java.util.ArrayList<>(Bundle.soloVersions(old).keySet()));
+    }
+
     public void testDumpsIsDeterministic() {
         T.eq(Bundle.dumps(w.bundle), Bundle.dumps(Json.map(Json.parse(Bundle.dumps(w.bundle)))));
     }

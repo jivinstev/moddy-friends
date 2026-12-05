@@ -160,6 +160,13 @@ if [ $# -eq 0 ]; then
   fi
   exec "$JAVA_EXE" -jar "$JAR" </dev/null
 fi
+# `join <code>` alone opens the window at that invitation (the jar decides; with no display it runs the command).
+if [ $# -eq 2 ] && [ "$1" = join ] && [ "$OS" = Darwin ]; then
+  case "$2" in
+    -*) ;;
+    *) exec "$JAVA_EXE" "-Xdock:name=Moddy Friends" "-Dapple.awt.application.name=Moddy Friends" -jar "$JAR" "$@" </dev/null ;;
+  esac
+fi
 # A command asks its questions on stdin: under `curl | sh` that is the pipe, so give it the terminal.
 if [ -t 0 ]; then exec "$JAVA_EXE" -jar "$JAR" "$@"; fi
 if (exec </dev/tty) 2>/dev/null; then exec "$JAVA_EXE" -jar "$JAR" "$@" </dev/tty; fi

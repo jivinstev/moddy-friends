@@ -207,9 +207,82 @@ public final class Bundle {
                 need(full(REASON, e.getValue()), "unsupported." + e.getKey(), "the reason is not a short plain sentence");
             }
         }
+        if (b.containsKey("solo")) checkSolo(b);
         if (b.containsKey("summary"))
             need(summarize(b).equals(b.get("summary")), "summary", "does not match the bundle (regenerate it with summarize())");
         return b;
+    }
+
+    static final Set<String> SOLO_KEYS = Set.of("neoforge", "neoforge_from", "moddy");
+
+    /** Just Moddy (#22): {@code solo} records NeoForge and Moddy's full release per version, apart from Play with friends. */
+    private static void checkSolo(Map<String, Object> b) {
+        Map<String, Object> so = Json.map(b.get("solo")), vs = Json.map(b.get("versions"));
+        need(so != null, "solo", "not an object");
+        String repo = (String) Json.map(b.get("repositories")).get("moddy");
+        for (Map.Entry<String, Object> se : so.entrySet()) {
+            String mc = se.getKey(), w = "solo." + mc;
+            Map<String, Object> e = Json.map(se.getValue());
+            need(Invite.MC_RE.matcher(mc).matches() && e != null && e.keySet().equals(SOLO_KEYS), w,
+                    "want neoforge, neoforge_from and moddy");
+            need(full(Pattern.compile("[0-9]+(\\.[0-9]+){2,3}(-beta)?"), e.get("neoforge")), w, "no NeoForge version");
+            need(e.get("neoforge_from") instanceof String && !((String) e.get("neoforge_from")).isEmpty(), w, "no neoforge_from");
+            need(e.get("moddy") != null, w, "no Moddy release (Just Moddy needs one)");
+            checkGithubPin(e.get("moddy"), w + ".moddy", repo);
+            Map<String, Object> md = Json.map(e.get("moddy"));
+            need(md.get("asset").equals("moddingfromamod-" + md.get("version") + "+mc" + mc + ".jar"), w + ".moddy",
+                    "asset is not Moddy's jar for Minecraft " + mc);
+            if (vs.containsKey(mc)) {
+                Map<String, Object> v = Json.map(vs.get(mc));
+                need(e.get("neoforge").equals(v.get("neoforge")), w, "NeoForge is not versions." + mc + "'s");
+                need(e.get("moddy").equals(Json.mapOrEmpty(v, "moddy").get("release")), w,
+                        "moddy is not versions." + mc + ".moddy.release");
+            }
+        }
+        for (Map.Entry<String, Object> ve : vs.entrySet())
+            if (Json.truthy(Json.mapOrEmpty(Json.map(ve.getValue()), "moddy").get("release")))
+                need(so.containsKey(ve.getKey()), "solo", "no entry for " + ve.getKey() + ", which pins a full Moddy release");
+    }
+
+    /**
+     * Every Minecraft version Just Moddy is offered on, oldest first: {mc: {neoforge, neoforge_from, moddy}}, from the
+     * bundle's {@code solo}, or for a bundle without one, the versions of {@code versions} with a full Moddy release.
+     */
+    public static Map<String, Map<String, Object>> soloVersions(Map<String, Object> b) {
+        Map<String, Object> so = Json.map(b.get("solo"));
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        if (so == null) {
+            Map<String, Object> vs = Json.map(b.get("versions"));
+            for (String mc : Invite.sortedMc(vs.keySet())) {
+                Map<String, Object> v = Json.map(vs.get(mc));
+                Object rel = Json.mapOrEmpty(v, "moddy").get("release");
+                if (!Json.truthy(rel)) continue;
+                Object from = v.get("neoforge_from");
+                out.put(mc, Json.obj("neoforge", v.get("neoforge"), "neoforge_from", Json.truthy(from) ? from : "",
+                        "moddy", rel));
+            }
+            return out;
+        }
+        for (String mc : Invite.sortedMc(so.keySet())) out.put(mc, Json.map(so.get(mc)));
+        return out;
+    }
+
+    public static boolean soloSupports(Map<String, Object> b, String mc) {
+        return mc != null && soloVersions(b).containsKey(mc);
+    }
+
+    public static boolean friendsSupports(Map<String, Object> b, String mc) {
+        return supports(b, mc);
+    }
+
+    /** The version Just Moddy offers first: the newest that also has Play with friends, else the newest (or null). */
+    public static String soloDefault(Map<String, Object> b) {
+        String any = null, both = null;
+        for (String mc : soloVersions(b).keySet()) {
+            any = mc;
+            if (friendsSupports(b, mc)) both = mc;
+        }
+        return both != null ? both : any;
     }
 
     static String pyRepr(Object o) {

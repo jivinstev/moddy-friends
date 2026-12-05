@@ -12,9 +12,10 @@ import java.util.Set;
  * The command line:
  *
  * <pre>
- * java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID]
- *                                  [--minecraft-dir DIR] [--yes] [--dry-run]
+ * java -jar moddy-friends.jar host [--instance DIR | --new-game [--mc VERSION]] [--name NAME] [--no-moddy]
+ *                                  [--worlds isle,arena] [--bundle ID] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar join &lt;code or link&gt; [--minecraft-dir DIR] [--yes] [--dry-run]
+ * java -jar moddy-friends.jar solo [--mc VERSION] [--bundle ID] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar repair [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
  * java -jar moddy-friends.jar invite --decode &lt;code or link&gt;
@@ -31,11 +32,13 @@ public final class Cli {
             "usage: moddy-friends <command> [options]",
             "",
             "  host       add the pinned multiplayer mods (e4all, Simple Voice Chat, AutoModpack) and Moddy to one of your",
-            "             NeoForge instances, set e4all's Online Mode on and what AutoModpack sends, and print an",
-            "             invitation link for your friends",
-            "             [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID]",
+            "             NeoForge instances (or, with none, to a new game made for you: a launcher profile \"Play with",
+            "             friends\"), set e4all's Online Mode on and what AutoModpack sends, and print an invitation link",
+            "             [--instance DIR | --new-game [--mc VERSION]] [--name NAME] [--no-moddy] [--worlds isle,arena]",
             "  join       make a new, separate Minecraft Launcher profile \"Play with <host>\" with the host's Minecraft,",
             "             NeoForge and the mods that connect it (AutoModpack brings the rest): join <code or link>",
+            "  solo       Just Moddy: make a new, separate Minecraft Launcher profile \"Moddy\" with NeoForge and Moddy",
+            "             only (no multiplayer mods)                         [--mc VERSION] [--bundle ID]",
             "  repair     put back any file this installer installed that is missing or changed   [--instance DIR]",
             "  uninstall  move this installer's files out of an instance                           [--instance DIR]",
             "  invite     print what an invitation says: invite --decode <code or link>",
@@ -58,9 +61,10 @@ public final class Cli {
         a.cmd = argv[0];
         Set<String> valued, flags;
         switch (a.cmd) {
-            case "host": valued = Set.of("--instance", "--minecraft-dir", "--name", "--worlds", "--bundle");
-                flags = Set.of("--yes", "-y", "--dry-run", "--no-moddy"); break;
+            case "host": valued = Set.of("--instance", "--minecraft-dir", "--name", "--worlds", "--bundle", "--mc");
+                flags = Set.of("--yes", "-y", "--dry-run", "--no-moddy", "--new-game"); break;
             case "join": valued = Set.of("--minecraft-dir"); flags = Set.of("--yes", "-y", "--dry-run"); break;
+            case "solo": valued = Set.of("--mc", "--bundle", "--minecraft-dir"); flags = Set.of("--yes", "-y", "--dry-run"); break;
             case "repair": case "uninstall": valued = Set.of("--instance", "--minecraft-dir");
                 flags = Set.of("--yes", "-y", "--dry-run"); break;
             case "invite": valued = Set.of("--decode"); flags = Set.of(); break;
@@ -103,6 +107,7 @@ public final class Cli {
                     case "--worlds": a.worlds = val; break;
                     case "--bundle": a.bundle = val; break;
                     case "--decode": a.decode = val; break;
+                    case "--mc": a.mc = val; break;
                     default: break;
                 }
             } else if (flags.contains(opt) && val == null) {
@@ -110,6 +115,7 @@ public final class Cli {
                     case "--yes": case "-y": a.yes = true; break;
                     case "--dry-run": a.dryRun = true; break;
                     case "--no-moddy": a.noModdy = true; break;
+                    case "--new-game": a.newGame = true; break;
                     default: break;
                 }
             } else throw new Usage("unrecognized arguments: " + t);
@@ -184,6 +190,7 @@ public final class Cli {
                 return 0;
             case "host": return Core.host(a, net, ask, fb, ctx);
             case "join": return Core.join(a, net, ask, fb, ctx);
+            case "solo": return Core.solo(a, net, ask, fb, ctx);
             case "repair": return Core.repair(a, net, ask, fb, ctx);
             case "uninstall": return Core.uninstall(a, net, ask, fb, ctx);
             case "friends": return Core.friends(a, net, fb);

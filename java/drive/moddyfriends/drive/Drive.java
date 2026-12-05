@@ -38,8 +38,9 @@ import moddyfriends.Invite;
  * the jar through JAVA_TOOL_OPTIONS so the packaged launch script starts the game's installer exactly as a player's
  * double-click does). It never ships: Build.java builds it into java/build/desktop-drive.jar, apart from the installer.
  *
- * <p>It goes Start, Host 1 (choose your game), back, Join 1 (paste a made-up invitation from the clipboard), Join 2
- * (check it), and stops before anything is installed. It clicks with java.awt.Robot (falling back to the button's
+ * <p>It goes Start, Host 1 (choose your game: the made-up game and a new one made for you), back, Just Moddy (choose
+ * a version), back, Join 1 (paste a made-up invitation from the clipboard), Join 2 (check it), and stops before
+ * anything is installed. It clicks with java.awt.Robot (falling back to the button's
  * own click when the desktop ignores synthetic input, and saying so) and photographs the window, title bar included,
  * with Robot.createScreenCapture of its bounds; a capture is accepted only when its content matches what the window
  * paints, otherwise it tries macOS's screencapture, then paints the on-screen window's content itself, and records
@@ -139,7 +140,7 @@ public final class Drive {
         sleep(1500);
         say("window at " + onEdt(frame::getBounds) + ", screen " + Toolkit.getDefaultToolkit().getScreenSize());
 
-        AbstractButton host = waitFor("Start", 20_000, () -> button("Host a game"));
+        AbstractButton host = waitFor("Start", 20_000, () -> button("Let friends join my game"));
         capture("01-start");
 
         click(host, () -> button("Next") != null);
@@ -148,6 +149,7 @@ public final class Drive {
         capture("02-host-choose-your-game");
         String words = onEdt(() -> words(frame.getContentPane()));
         if (!words.contains("Desktop Test")) throw new IllegalStateException("Host 1 does not list the made-up game: " + words);
+        if (!words.contains("A new game made for you")) throw new IllegalStateException("Host 1 does not offer a new game: " + words);
 
         // the keyboard: Tab moves the focus with a ring, Alt held shows the mnemonic letters (not asserted: a desktop
         // may refuse synthetic keys; the screenshot shows what happened)
@@ -158,8 +160,18 @@ public final class Drive {
         robot.keyRelease(KeyEvent.VK_ALT);
         sleep(300);
 
-        click(button("Back"), () -> button("Join a friend") != null);
-        AbstractButton join = waitFor("Start again", 20_000, () -> button("Join a friend"));
+        click(button("Back"), () -> button("Just install Moddy") != null);
+        AbstractButton solo = waitFor("Start again", 20_000, () -> button("Just install Moddy"));
+        click(solo, () -> button("Install") != null);
+        waitFor("Just Moddy", 20_000, () -> button("Install"));
+        sleep(500);
+        capture("04-solo-choose-a-version");
+        String soloWords = onEdt(() -> words(frame.getContentPane()));
+        if (!soloWords.contains("Minecraft 1.21.8") || !soloWords.contains("Also Play with friends"))
+            throw new IllegalStateException("Just Moddy does not offer its versions: " + soloWords);
+
+        click(button("Back"), () -> button("Join a friend's game") != null);
+        AbstractButton join = waitFor("Start again", 20_000, () -> button("Join a friend's game"));
         click(join, () -> text() != null);
         JTextComponent area = waitFor("Join 1", 20_000, Drive::text);
         String link = Invite.link(Invite.encode(new Invite.Invitation("ExamplePlayer", "0123456789abcdef0123456789abcdef",
@@ -189,12 +201,12 @@ public final class Drive {
         } else clicks.add("paste=keys");
         if (!link.equals(onEdt(() -> area.getText().strip()))) throw new IllegalStateException("the invitation was not pasted");
         sleep(400);
-        capture("04-join-paste-the-link");
+        capture("05-join-paste-the-link");
 
         click(button("Next"), () -> button("Set up my game") != null);
         waitFor("Join 2", 60_000, () -> button("Set up my game"));
         sleep(800);
-        capture("05-join-check-it");
+        capture("06-join-check-it");
         String check = onEdt(() -> words(frame.getContentPane()));
         if (!check.contains("ExamplePlayer")) throw new IllegalStateException("Join 2 does not name the host: " + check);
         say("stopped before installing anything");

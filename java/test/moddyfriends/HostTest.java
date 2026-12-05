@@ -222,23 +222,27 @@ public class HostTest extends Case {
                 + "no AutoModpack 5.0.0-rc.7 build for NeoForge 1.21.9");
         List<String> menu = new ArrayList<>();
         for (String l : log) if (l.startsWith("  1. ") || l.startsWith("  2. ") || l.startsWith("  3. ")) menu.add(l);
-        T.eq(2, menu.size());
+        T.eq(3, menu.size());
         T.check(menu.get(0).startsWith("  1. Friends") && menu.get(0).endsWith("(default)"), menu.toString());
+        T.eq("  3. " + Core.NEW_GAME_LABEL, menu.get(2));
         T.notContains(String.join("\n", menu), "Old Survival");
         T.contains(out(), "Plan: Friends (Prism), Minecraft 1.21.8");
     }
 
-    public void testOneSupportedInstanceIsTakenAndNoneIsRefusedWithReasons() throws Exception {
+    public void testOneSupportedInstanceIsTakenAndNoneMakesANewGame() throws Exception {
         World.curseforge(cf, "Old Survival", "1.21.3", "21.3.95");
         World.prism(pr, "Friends", "1.21.8", "21.8.57");
         T.eq(0, cli("host", "--name", "exampleplayer", "--yes", "--dry-run", "--minecraft-dir", mc.toString()));
         T.contains(out(), "not supported: no e4all build for NeoForge; no AutoModpack");
         T.contains(out(), "Plan: Friends (Prism)");
-        String m = T.raises(Refuse.class, "no NeoForge instance of a supported Minecraft version",
-                () -> cli(List.of(new Instances.Root("CurseForge", cf)), null, "host", "--name", "exampleplayer", "--yes",
-                        "--minecraft-dir", mc.toString()));
-        T.contains(m, "Old Survival");
-        T.contains(m, "not supported: no e4all build for NeoForge; no AutoModpack");
+        log.clear();
+        T.eq(0, cli(List.of(new Instances.Root("CurseForge", cf)), null, "host", "--name", "exampleplayer", "--yes",
+                "--dry-run", "--minecraft-dir", mc.toString()));
+        T.contains(out(), "  - Old Survival  (CurseForge");
+        T.contains(out(), "not supported: no e4all build for NeoForge; no AutoModpack");
+        T.contains(out(), "No NeoForge game here that Play with friends supports: this makes a new one for you");
+        T.contains(out(), "Plan: a new game, Minecraft 26.3, NeoForge 26.3.0.117");
+        T.check(!Files.exists(mc.resolve("instances")), "a dry run writes nothing");
     }
 
     public void testInstanceOfAnUnsupportedVersionGivesTheReason() throws Exception {
@@ -317,5 +321,84 @@ public class HostTest extends Case {
         T.raises(Refuse.class, "does not match the bundle's pin", () -> host(d));
         T.eq(List.of(), Case.names(d.resolve("mods")));
         T.eq(null, State.read(d));
+    }
+
+    // ── a new game made for the host (#22): no NeoForge game needed ─────────────────────────────────────────────────
+
+    Path hostGame(String v) {
+        return mc.resolve("instances").resolve("moddy-host-" + v);
+    }
+
+    public void testWithNoGameHostMakesANewOneWithItsOwnProfile() throws Exception {
+        Files.writeString(mc.resolve("launcher_profiles.json"), Json.compact(Json.obj("profiles", Json.obj("mine",
+                Json.obj("name", "Mine", "lastVersionId", "1.21.8")))));
+        T.eq(0, cli(List.of(), null, "host", "--name", "exampleplayer", "--yes", "--mc", "1.21.8", "--minecraft-dir", mc.toString()));
+        Path d = hostGame("1.21.8");
+        Map<String, Object> st = checkInstalled(d, "1.0.9");
+        T.eq(List.of("moddy-host-1.21.8", true), List.of(st.get("profile"), st.get("new_game")));
+        T.check(Files.isRegularFile(d.resolve(Configs.E4ALL)), "e4all's Online Mode is set");
+        T.eq(1, gameCalls.size());
+        T.eq(List.of(mc.toString(), "1.21.8", "21.8.57", false), java.util.Arrays.asList(gameCalls.get(0)));
+        Map<String, Object> profs = Json.map(Json.map(Json.parse(Files.readString(mc.resolve("launcher_profiles.json")))).get("profiles"));
+        Map<String, Object> pr = Json.map(profs.get("moddy-host-1.21.8"));
+        T.eq(List.of("Play with friends", "neoforge-21.8.57", d.toString()), List.of(pr.get("name"), pr.get("lastVersionId"), pr.get("gameDir")));
+        T.eq(Json.obj("name", "Mine", "lastVersionId", "1.21.8"), profs.get("mine"));
+        T.contains(out(), "No NeoForge game on this computer yet: this makes a new one for you");
+        T.contains(out(), "Plan: a new game, Minecraft 1.21.8, NeoForge 21.8.57");
+        T.contains(out(), "play \"Play with friends\"");
+        // the same command again repairs it; uninstall takes back only what it put there
+        Files.delete(d.resolve("mods/e4all-1.21.8.jar"));
+        log.clear();
+        T.eq(0, cli(List.of(), null, "host", "--name", "exampleplayer", "--yes", "--new-game", "--mc", "1.21.8",
+                "--minecraft-dir", mc.toString()));
+        T.contains(out(), "(already installed: this run repairs it)");
+        T.check(Files.isRegularFile(d.resolve("mods/e4all-1.21.8.jar")), "put back");
+        Files.createDirectories(d.resolve("saves/Our World"));
+        T.eq(0, cli("uninstall", "--instance", d.toString(), "--yes"));
+        T.eq(List.of(), Case.names(d.resolve("mods")));
+        T.check(Files.isDirectory(d.resolve("saves/Our World")), "the world stays");
+    }
+
+    public void testANewGameWithoutMcTakesTheNewestFriendsVersionAndADryRunWritesNothing() throws Exception {
+        T.eq(0, cli(List.of(), null, "host", "--name", "exampleplayer", "--yes", "--dry-run", "--minecraft-dir", mc.toString()));
+        T.contains(out(), "Plan: a new game, Minecraft 26.3");
+        T.eq(true, gameCalls.get(0)[3]);
+        T.check(!Files.exists(mc.resolve("instances")), "nothing written");
+        T.check(!Files.exists(mc.resolve("launcher_profiles.json")), "no profile");
+    }
+
+    public void testNewGameBesideAnInstanceAndItsRefusals() throws Exception {
+        Path d = World.curseforge(cf, "My Pack", "1.21.8", "21.8.57");
+        Files.writeString(mc.resolve("launcher_profiles.json"), "{\"profiles\": {}}");
+        T.eq(0, cli(roots, null, "host", "--name", "exampleplayer", "--yes", "--new-game", "--mc", "1.21.8", "--minecraft-dir",
+                mc.toString()));
+        T.eq("host", State.read(hostGame("1.21.8")).get("role"));
+        T.check(!Files.exists(State.path(d)), "the existing pack is left alone");
+        T.raises(Refuse.class, "--instance and --new-game: choose one", () -> cli(roots, null, "host", "--instance", d.toString(),
+                "--new-game", "--name", "exampleplayer", "--yes"));
+        T.raises(Refuse.class, "--mc goes with a new game", () -> cli(roots, null, "host", "--instance", d.toString(),
+                "--mc", "1.21.8", "--name", "exampleplayer", "--yes"));
+        T.raises(Refuse.class, "a new game is Minecraft 1.21.9, which is not supported", () -> cli(roots, null, "host",
+                "--new-game", "--mc", "1.21.9", "--name", "exampleplayer", "--yes", "--minecraft-dir", mc.toString()));
+        // with a game here and the new one, the picker offers both and no second new game
+        log.clear();
+        T.eq(0, cli(List.of(new Instances.Root("CurseForge", cf)), List.of("", ""), "host", "--name", "exampleplayer",
+                "--dry-run", "--minecraft-dir", mc.toString()));
+        T.contains(out(), "Which game should your friends join?");
+        T.contains(out(), "  1. Play with friends  (Minecraft Launcher; Minecraft 1.21.8");
+        T.contains(out(), "  2. My Pack  (CurseForge");
+        T.notContains(out(), Core.NEW_GAME_LABEL);
+    }
+
+    public void testANewGameFolderWeDidNotMakeIsRefused() throws Exception {
+        Files.createDirectories(hostGame("1.21.8").resolve("saves"));
+        T.raises(Refuse.class, "not made by this installer", () -> cli(List.of(), null, "host", "--name", "exampleplayer", "--yes",
+                "--mc", "1.21.8", "--minecraft-dir", mc.toString()));
+        Path g = hostGame("26.3");
+        State.write(g, Json.obj("role", "guest", "bundle", "2026-12-02.1", "mc", "26.3", "neoforge", "26.3.0.117",
+                "files", new ArrayList<Object>()));
+        T.raises(Refuse.class, "belongs to another install", () -> cli(List.of(), null, "host", "--name", "exampleplayer", "--yes",
+                "--mc", "26.3", "--minecraft-dir", mc.toString()));
+        T.eq(0, gameCalls.size());
     }
 }

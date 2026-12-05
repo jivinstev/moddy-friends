@@ -225,4 +225,88 @@ public class GuestTest extends Case {
         Files.delete(lp);
         T.raises(Refuse.class, "open the Minecraft Launcher once", () -> join(w.code()));
     }
+
+    // ── join <code> from the command line or the paste line (#22): the code is untrusted text ─────────────────────
+
+    static String b64(String json) {
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Codes a page, a message or a person could put on the paste line: every one is refused before anything is written. */
+    static List<String> hostileCodes() {
+        String u = World.UUID;
+        List<String> c = new ArrayList<>(List.of(
+                "",
+                " ",
+                "../../../../etc/passwd",
+                "C:\\Windows\\System32",
+                "$(touch /tmp/x)",
+                "`id`",
+                "a;rm -rf ~",
+                "https://evil.example/x?i=%00",
+                "x".repeat(200000),
+                "abc\u0000def",
+                "\u202e\u202dcode",
+                b64("{\"v\":1}"),
+                b64("[1,2,3]"),
+                b64("{\"v\":9,\"host\":{}}"),
+                b64("{\"v\":1,\"host\":{\"name\":\"../../evil\",\"uuid\":\"" + u + "\"},\"mc\":\"1.21.8\",\"neo\":\"21.8.57\","
+                        + "\"bundle\":\"2026-12-02.1\",\"moddy\":null,\"worlds\":[]}"),
+                b64("{\"v\":1,\"host\":{\"name\":\"ExamplePlayer\",\"uuid\":\"" + u + "\"},\"mc\":\"1.21.8/../../x\","
+                        + "\"neo\":\"21.8.57\",\"bundle\":\"2026-12-02.1\",\"moddy\":null,\"worlds\":[]}"),
+                b64("{\"v\":1,\"host\":{\"name\":\"ExamplePlayer\",\"uuid\":\"" + u + "\"},\"mc\":\"1.21.8\","
+                        + "\"neo\":\"21.8.57 && calc\",\"bundle\":\"2026-12-02.1\",\"moddy\":null,\"worlds\":[]}"),
+                b64("{\"v\":1,\"host\":{\"name\":\"ExamplePlayer\",\"uuid\":\"" + u + "\"},\"mc\":\"1.21.8\","
+                        + "\"neo\":\"21.8.57\",\"bundle\":\"../../../tmp/b\",\"moddy\":null,\"worlds\":[]}"),
+                b64("{\"v\":1,\"host\":{\"name\":\"ExamplePlayer\",\"uuid\":\"" + u + "\"},\"mc\":\"1.21.8\","
+                        + "\"neo\":\"21.8.57\",\"bundle\":\"2026-12-02.1\",\"moddy\":\"1.0.9\",\"worlds\":[\"../x\"]}"),
+                b64("{\"v\":1,\"v\":1}")));
+        return c;
+    }
+
+    public void testAHostileCodeFromTheCommandLineIsRefusedBeforeAnythingIsWritten() throws Exception {
+        byte[] lpBefore = Files.readAllBytes(lp);
+        for (String code : hostileCodes()) {
+            log.clear();
+            try {
+                T.raises(Refuse.class, "invitation refused", () -> cli(roots, null, "join", code, "--yes", "--minecraft-dir",
+                        mc.toString()));
+            } catch (AssertionError e) {
+                throw new AssertionError(e.getMessage() + " for the code " + (code.length() > 80 ? code.substring(0, 80) : code), e);
+            }
+            T.check(!Files.exists(mc.resolve("instances")), "nothing written for " + code.substring(0, Math.min(40, code.length())));
+            T.check(java.util.Arrays.equals(lpBefore, Files.readAllBytes(lp)), "launcher profiles untouched");
+            T.eq(0, gameCalls.size());
+            synchronized (w.calls) {
+                for (String c : w.calls) T.check(!c.contains("evil.example") && !c.contains("/tmp/b"), "no hostile fetch: " + c);
+            }
+        }
+        // a field an invitation does not have is never read: a URL in one fetches nothing
+        log.clear();
+        T.eq(0, cli(roots, null, "join", b64("{\"v\":1,\"host\":{\"name\":\"ExamplePlayer\",\"uuid\":\"" + World.UUID
+                + "\"},\"mc\":\"1.21.8\",\"neo\":\"21.8.57\",\"bundle\":\"2026-12-02.1\",\"moddy\":null,\"worlds\":[],"
+                + "\"url\":\"https://evil.example/x.jar\"}"), "--yes", "--dry-run", "--minecraft-dir", mc.toString()));
+        synchronized (w.calls) {
+            for (String c : w.calls) T.check(!c.contains("evil.example"), "no fetch from a field the invitation does not have: " + c);
+        }
+        T.check(!Files.exists(mc.resolve("instances")), "a dry run writes nothing");
+        // and the same codes open the window at what is wrong with them, never a confirmation (Main.windowFor routes
+        // join <code> to the window, which runs the same checks)
+        for (String code : hostileCodes())
+            T.raises(Refuse.class, "invitation refused", () -> Core.planJoin(code, mc, w, new Core.Context()));
+    }
+
+    public void testJoinWithACodeAloneOpensTheWindowAndWithYesOrNoDisplayRunsTheCommand() {
+        String code = w.code();
+        T.eq(code, Main.windowFor(new String[]{"join", code}, false));
+        T.eq(null, Main.windowFor(new String[]{"join", code}, true));
+        T.eq(null, Main.windowFor(new String[]{"join", code, "--yes"}, false));
+        T.eq(null, Main.windowFor(new String[]{"join", code, "--dry-run"}, false));
+        T.eq(null, Main.windowFor(new String[]{"join", "--yes"}, false));
+        T.eq("", Main.windowFor(new String[]{}, false));
+        T.eq(code, Main.windowFor(new String[]{code}, false));
+        T.eq(code, Main.windowFor(new String[]{"gui", code}, false));
+        T.eq(null, Main.windowFor(new String[]{"solo"}, false));
+        T.eq(null, Main.windowFor(new String[]{"host"}, false));
+    }
 }

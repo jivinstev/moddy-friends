@@ -46,6 +46,17 @@ A Modrinth mod's pin per Minecraft version is {"channel", "version_id", "version
 A pin with "prerelease": true is allowed only in an INTERIM bundle, one that says so in a top-level
 `"interim": "<why>"` (F21: the interim 1.21.8 release, until the version ladder's full releases replace it).
 
+Two kinds of install (#22), recorded separately. `versions` is PLAY WITH FRIENDS (host and join): a Minecraft version
+there has every multiplayer mod pinned. Since 2026-12-05.1 a top-level `solo` is JUST MODDY (NeoForge and Moddy only):
+
+    "solo": {"<mc>": {"neoforge": "<version>", "neoforge_from": "<where it came from>", "moddy": PIN}}
+
+one entry per Minecraft version where Moddy has a FULL release (PIN, its newest) and NeoForge is pinned, friends or
+not. A version in both is the same install on both sides: the same NeoForge, and `moddy` is that version's
+`versions.<mc>.moddy.release`; and every version of `versions` with a full Moddy release is in `solo`. An older bundle
+has no `solo` (and is still read): Just Moddy is then offered where its `versions` pin a full Moddy release
+(solo_versions()). Old installers ignore the key, so a new bundle still reads in them.
+
 The transport: bundles up to 2026-12-02.2 carry Essential (`essential`, F2), later ones e4all (`e4all`, F13) and
 AutoModpack (F17). Both shapes are read, so an invitation naming an older bundle still installs what it pinned.
 Every URL is checked against the providers this installer trusts, whatever the file says.
@@ -186,9 +197,68 @@ def validate(b):
                   "not a Minecraft version, or one the bundle supports")
             _need(isinstance(why, str) and re.fullmatch(r"[A-Za-z0-9 .,;:()'+-]{3,120}", why), f"unsupported.{mc}",
                   "the reason is not a short plain sentence")
+    if "solo" in b:
+        _check_solo(b)
     if "summary" in b:
         _need(b["summary"] == summarize(b), "summary", "does not match the bundle (regenerate it with summarize())")
     return b
+
+
+SOLO_KEYS = {"neoforge", "neoforge_from", "moddy"}
+
+
+def _check_solo(b):
+    so, vs = b["solo"], b["versions"]
+    _need(isinstance(so, dict), "solo", "not an object")
+    for mc, e in so.items():
+        w = f"solo.{mc}"
+        _need(re.fullmatch(r"[0-9]+(\.[0-9]+)+", mc) and isinstance(e, dict) and set(e) == SOLO_KEYS, w,
+              "want neoforge, neoforge_from and moddy")
+        _need(isinstance(e["neoforge"], str) and re.fullmatch(r"[0-9]+(\.[0-9]+){2,3}(-beta)?", e["neoforge"]), w,
+              "no NeoForge version")
+        _need(isinstance(e["neoforge_from"], str) and e["neoforge_from"], w, "no neoforge_from")
+        _need(e["moddy"] is not None, w, "no Moddy release (Just Moddy needs one)")
+        _check_github_pin(e["moddy"], f"{w}.moddy", b["repositories"]["moddy"])
+        _need(e["moddy"]["asset"] == f"moddingfromamod-{e['moddy']['version']}+mc{mc}.jar", f"{w}.moddy",
+              f"asset is not Moddy's jar for Minecraft {mc}")
+        if mc in vs:
+            _need(e["neoforge"] == vs[mc]["neoforge"], w, f"NeoForge is not versions.{mc}'s")
+            _need(e["moddy"] == ((vs[mc].get("moddy") or {}).get("release")), w,
+                  f"moddy is not versions.{mc}.moddy.release")
+    for mc, v in vs.items():
+        if (v.get("moddy") or {}).get("release"):
+            _need(mc in so, "solo", f"no entry for {mc}, which pins a full Moddy release")
+
+
+def solo_versions(b):
+    """{mc: {"neoforge", "neoforge_from", "moddy": PIN}} for every Minecraft version Just Moddy is offered on, oldest
+    first: the bundle's `solo`, or for a bundle without one, the versions of `versions` with a full Moddy release."""
+    so = b.get("solo")
+    if so is None:
+        vs = b["versions"]
+        so = {mc: {"neoforge": v["neoforge"], "neoforge_from": v.get("neoforge_from") or "", "moddy": v["moddy"]["release"]}
+              for mc, v in vs.items() if (v.get("moddy") or {}).get("release")}
+    return {mc: so[mc] for mc in invite.sorted_mc(so)}
+
+
+def solo_supports(b, mc):
+    return mc in solo_versions(b)
+
+
+def friends_supports(b, mc):
+    return mc in b["versions"]
+
+
+def solo_order(b):
+    """Just Moddy's versions in the order its pickers list them: the ones that also have Play with friends (a family can
+    add friends there later), newest first, then the Just-Moddy-only ones, newest first."""
+    so = list(reversed(list(solo_versions(b))))
+    return [mc for mc in so if friends_supports(b, mc)] + [mc for mc in so if not friends_supports(b, mc)]
+
+
+def solo_default(b):
+    """The version Just Moddy offers first: the newest that also supports Play with friends, else the newest."""
+    return (solo_order(b) or [None])[0]
 
 
 def summarize(b):
@@ -208,11 +278,15 @@ def summary_markdown(b):
     with the newest bundle)."""
     sm = b.get("summary") or summarize(b)
     out = [f"From bundle `{b['id']}`:", "",
-           f"- **Supported:** {sm['supported']}."]
+           f"- **Play with friends:** {sm['supported']}."]
     for why, mcs in sorted(sm["unsupported"].items(), key=lambda kv: invite.mc_key(kv[1][0])):
-        out.append(f"- **Not supported, {why}:** {', '.join(mcs)}.")
+        out.append(f"- **Not with friends, {why}:** {', '.join(mcs)}.")
     if sm["without_moddy"]:
         out.append(f"- **Supported without Moddy** (Moddy has no full release there yet): {', '.join(sm['without_moddy'])}.")
+    so = list(solo_versions(b))
+    only = [mc for mc in so if not friends_supports(b, mc)]
+    out.append(f"- **Just Moddy** (NeoForge and Moddy, no multiplayer mods): {', '.join(so) or 'none'}"
+               + (f"; of these, Just Moddy only: {', '.join(only)}." if only else "."))
     return "\n".join(out) + "\n"
 
 

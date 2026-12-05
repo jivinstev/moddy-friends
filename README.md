@@ -17,8 +17,14 @@ nothing in the background.
 
 ## What it does
 
+One installer, three ways to play (#22): **Let friends join my game** (`host`), **Join a friend's game** (`join`) and
+**Just install Moddy** (`solo`).
+
 - **The host** runs `host`: it finds the host's NeoForge instances (the official Minecraft Launcher, Prism/MultiMC,
-  the Modrinth App, CurseForge), adds the pinned mods for that instance's Minecraft version to its `mods/` folder
+  the Modrinth App, CurseForge), or, when there is none it can host from (or with `--new-game`), makes a new game for
+  the host: NeoForge in a new launcher profile "Play with friends" with its own game folder
+  (`<.minecraft>/instances/moddy-host-<mc>`, the newest Minecraft Play with friends supports, or `--mc`). It adds the
+  pinned mods for that game's Minecraft version to its `mods/` folder
   (other mods stay; an older copy of one of these mods is moved to `mods-replaced/`), writes two settings files, looks
   up the host's Java name, and prints an invitation link:
   - `config/e4all/e4all.toml`: `offlineMode = false` (Online Mode on: only real Minecraft accounts can join, F14) and
@@ -41,6 +47,10 @@ nothing in the background.
   change, the friend gets them on the next join, with no new link.
 - Then the host opens a world to LAN, e4all puts an address in the chat, and the friend joins it (Multiplayer, Direct
   Connection). The address is new every session.
+- **Just Moddy** (`solo`): NeoForge and Moddy only, no multiplayer mods (no e4all, Simple Voice Chat, AutoModpack or
+  Moddy Friends), in a new launcher profile "Moddy" with its own game folder (`<.minecraft>/instances/moddy-solo-<mc>`).
+  It covers more Minecraft versions than Play with friends (the bundle's `solo`, below), and lives beside a later
+  friends install: `host` never offers or touches the Just Moddy profile, and `join` makes its own profile.
 
 ## Commands
 
@@ -48,18 +58,24 @@ The installer is one jar, `moddy-friends.jar` (`java/`; F22). With no command it
 runs that command in the terminal:
 
 ```
-java -jar moddy-friends.jar host [--instance DIR] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
+java -jar moddy-friends.jar host [--instance DIR | --new-game [--mc VERSION]] [--name NAME] [--no-moddy] [--worlds isle,arena] [--bundle ID] [--yes] [--dry-run]
 java -jar moddy-friends.jar join <code or link> [--minecraft-dir DIR] [--yes] [--dry-run]
+java -jar moddy-friends.jar solo [--mc VERSION] [--bundle ID] [--minecraft-dir DIR] [--yes] [--dry-run]
 java -jar moddy-friends.jar repair|uninstall [--instance DIR] [--minecraft-dir DIR] [--yes] [--dry-run]
 java -jar moddy-friends.jar invite --decode <code or link>
 java -jar moddy-friends.jar friends list | add NAME | remove NAME
 java -jar moddy-friends.jar java        the Javas on this machine, in the order the launch scripts try them
 ```
 
-- `host`: asks which instance (or `--instance`), refuses a Minecraft version the bundle does not cover (with the
+- `host`: asks which game (or `--instance`; the list ends with a new game made for you, and with no game it can host
+  from it makes that new one, saying so), refuses a Minecraft version the bundle does not cover (with the
   reason, naming the ones it does), asks for your Java name (or `--name`) and checks it with Mojang, then installs,
   writes the two settings files and prints the link. `--dry-run` prints the link it would produce, labelled as a dry
   run, and writes nothing. `--worlds` adds Moddy Worlds (they need Moddy); `--no-moddy` leaves Moddy out.
+- `join <code>` with nothing else, where there is a display, opens the window straight at the invitation's
+  confirmation (who invited you, their Minecraft, NeoForge and Moddy, what will be set up, one button); with `--yes`,
+  `--dry-run`, or no display it runs in the terminal. Either way the code is untrusted text: a malformed or hostile
+  one is refused before anything is written or fetched.
 - `join`: checks the invitation strictly (formats v1 and v2, `docs/DECISIONS.md`) and against its bundle before downloading
   anything, installs Minecraft's files, the Launcher's Java and NeoForge (headless, with NeoForge's own installer),
   the mods, and the profile. Close the Minecraft Launcher first: it rewrites its profiles file. An older v2 link (one
@@ -71,6 +87,8 @@ java -jar moddy-friends.jar java        the Javas on this machine, in the order 
   since. Both read `.moddy-friends.json`, the record this installer keeps in each instance, and touch nothing else: not
   worlds, not other settings, not other mods. `uninstall` leaves a guest's launcher profile (delete it in the Launcher
   if you want).
+- `solo`: asks which Minecraft version (or `--mc`; Enter takes the newest one that also has Play with friends), then
+  installs NeoForge, Moddy and the profile "Moddy". Running it again repairs it; `repair` and `uninstall` cover it.
 - `friends`: `list` prints the list and where it is kept; `add NAME` checks the name with Mojang and stores the account
   id (a friend who changed their name is updated, not added twice); `remove NAME` (or the account id) takes a friend
   off. At most 200 friends.
@@ -111,8 +129,9 @@ The window opens. Nothing asks for permission, because nothing new is opened fro
 - Nothing else stays on the computer: no shortcut, no app, no Start-menu or Applications entry, nothing that keeps
   running. Paste it again to open the window again.
 
-Add a command after it to skip the window: `... | sh -s -- join <code>` (or `host`, `repair`, `uninstall`, `friends
-list`), or `... join <code>` on Windows. With no Java 21 or newer, the line says to open the Minecraft Launcher and play
+Add `join <code>` after it to open the window straight at a friend's invitation: `... | sh -s -- join <code>`, or
+`... join <code>` on Windows (an invitation's page shows that line). Any other command runs in the terminal instead of
+the window: `solo`, `host`, `repair`, `uninstall`, `friends list`, or `join <code> --yes`. With no Java 21 or newer, the line says to open the Minecraft Launcher and play
 Minecraft once (it installs the Java), then paste it again; the same with a command.
 
 ## Or download and double-click (the fallback)
@@ -145,14 +164,17 @@ Every file can be checked against the release's `SHA256SUMS`.
 
 **The window.** A player pastes the line (above), or double-clicks `Moddy Friends.cmd` (Windows) or `Moddy
 Friends.command` (macOS), or runs `sh moddy-friends.sh` (Linux), each next to `moddy-friends.jar`. A window opens with
-four choices:
+three choices, and two smaller buttons below them (**Your friends**, **Fix my setup**):
 
-- **Host a game**: choose your game (unsupported ones are shown with the reason and cannot be picked), then your Java
+- **Let friends join my game**: choose your game (unsupported ones are shown with the reason and cannot be picked; the
+  list offers a new game made for you, chosen at once when there is no game to host from), then your Java
   name (checked with Mojang, with your face) and Moddy and Moddy Worlds. It installs with progress and Cancel, then
   gives the invitation link with a Copy button and what to do next (add your friends, Open to LAN, send the address).
-- **Join a friend**: paste the link (it is filled in when it is already on the clipboard, or given to the jar as an
-  argument), check it (who invited you, what will be installed, about how much to download), then it sets up the
-  "Play with ..." profile.
+- **Join a friend's game**: paste the invite (it is filled in when a valid one is already on the clipboard), check it
+  (who invited you, what will be installed, about how much to download), then it sets up the "Play with ..." profile.
+  Given an invite (`join <code>`, or a link as the only argument), the window opens at the check.
+- **Just install Moddy**: choose a Minecraft version (the ones that also have Play with friends first), then it sets
+  up the profile "Moddy" with progress and Cancel.
 - **Your friends**: the friends list, with each friend's face. Type a name: it is checked with Mojang as you type
   (Checking…, Found, No Java account has this name, Mojang's name check could not be reached, 3 to 16 letters, digits
   or _), and **Add** puts it on the list; choose a friend and press **Remove** to take them off. The same file and the
@@ -167,7 +189,8 @@ CI opens the real window on Windows, macOS and Linux desktops (the `desktop` job
 ways: it unpacks that system's release download and starts it with its launch script, and it pastes the line itself
 (the stamped bootstrap fetched by curl or irm, with a Java where the Minecraft Launcher keeps its own, checking on
 macOS that the kept jar has no quarantine attribute). Each time it drives the window with `java.awt.Robot` through
-Start, choosing a game, pasting an invitation and checking it, stopping before anything is installed. The driver is
+Start, choosing a game, Just Moddy's version choice, pasting an invitation and checking it, stopping before anything is
+installed. The driver is
 `java/drive/` (a Java agent, built by `java java/Build.java drive`, never part of the installer); its photographs of the
 window are the job's `desktop-shots-<os>-<via>` artifacts.
 
@@ -218,11 +241,12 @@ java java/Build.java test     # the tests only (one makes a SQLite fixture with 
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-04.2`:
+From bundle `2026-12-05.1`:
 
-- **Supported:** 1.21.8.
-- **Not supported, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
-- **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
+- **Play with friends:** 1.21.8.
+- **Not with friends, Moddy Friends is not released for this version yet:** 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3.
+- **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.2, 1.21.3, 1.21.9.
+- **Just Moddy** (NeoForge and Moddy, no multiplayer mods): 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3; of these, Just Moddy only: 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3.
 
 The installer never offers an unsupported version as if it would work: `host`'s instance picker lists such an
 instance with its reason and does not offer it, and `host --instance` or a `join` for one is refused with the same
