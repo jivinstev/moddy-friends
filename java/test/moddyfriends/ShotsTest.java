@@ -220,7 +220,7 @@ public class ShotsTest extends T.Fixture {
         app.show(App.HOST_NAME);
         s = screen();
         T.contains(s, "Found");
-        T.contains(s, "Moddy the Wish Watch 1.0.9");
+        T.contains(s, "Moddy the Wish Watch " + newestModdy());  // the newest bundle's, which moves
         T.contains(s, "Moddy Worlds: the Isle");
         shot(3, "host-name-and-mods");
 
@@ -426,7 +426,7 @@ public class ShotsTest extends T.Fixture {
         pr.progress("The Launcher's Java", 61, 137);
         s = screen();
         T.contains(s, "Setting up Moddy");
-        T.contains(s, "Moddy the Wish Watch 1.0.9");
+        T.contains(s, "Moddy the Wish Watch " + newestModdy());  // the newest bundle's, which moves
         T.notContains(s, "e4all");
         shot(24, "solo-setting-up");
         app.show(App.SOLO_DONE);
@@ -636,5 +636,12 @@ public class ShotsTest extends T.Fixture {
                 if (sp != null) return sp;
             }
         return null;
+    }
+
+    /** Moddy's version for 1.21.8 in the newest committed bundle: the screens show it, and a pin bump moves it. */
+    private static String newestModdy() {
+        Map<String, Object> b = Bundle.newestLocal(Bundle.folder(T.root().resolve("bundles")));
+        Map<String, Object> v = Json.map(Json.map(b.get("versions")).get("1.21.8"));
+        return (String) Json.map(Json.map(v.get("moddy")).get("release")).get("version");
     }
 }

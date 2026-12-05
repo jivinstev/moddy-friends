@@ -243,7 +243,7 @@ java java/Build.java test     # the tests only (one makes a SQLite fixture with 
 
 <!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
      fails when this section and the bundle disagree -->
-From bundle `2026-12-05.3`:
+From bundle `2026-12-05.4`:
 
 - **Play with friends:** 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3.
 - **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.3.

@@ -2,7 +2,7 @@
 """Pin the multiplayer bundle: one file covering every Minecraft version the multiplayer mods support (F9).
 
     python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--interim] [--hold KEY=VERSION ...]
-                                [--friends-from ID] [--force] [--print]
+                                [--take moddy|isle|arena=X.Y.Z ...] [--friends-from ID] [--force] [--print]
 
 For each Minecraft release version from 1.21.1 up (Modrinth's own game-version list, never a fixed one):
   * e4all (Modrinth `e4all`, F13) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
@@ -45,6 +45,11 @@ have nothing to do and are refused.
 --hold KEY=VERSION pins a Modrinth mod (e4all, voicechat, automodpack) to that version_number on every Minecraft
 version, as AutoModpack always is, with the reason recorded in its `why`: for an interim bundle, the versions the
 interim release was tested with rather than whatever is newest that day.
+
+--take SERIES=VERSION (moddy, isle or arena) pins that release, full or pre-release, as the `release` every installer
+installs, on each version that has it (other versions keep their newest full release); the newest pre-release stays in
+`prerelease`. It is the maintainer's choice of a whole ladder ahead of its full release (F26), so the bundle says so in
+`interim`. A pin bump like this is checked by tools/pin-check.py, not the end-to-end test (F26).
 
 Writes bundles/<date>.<n>.json, n the next free number for the date -- unless the newest bundle already says the
 same (then nothing is written; --force writes anyway). The same inputs give the same bytes (sorted keys, no
@@ -393,7 +398,36 @@ def held(holds):
     return out
 
 
-def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=None):
+TAKE_SERIES = {"moddy": "moddingfromamod", "isle": "isle", "arena": "arena"}
+TAKE_NAMES = {"moddy": "Moddy", "isle": "Moddy Worlds Isle", "arena": "Moddy Worlds Arena"}
+
+
+def take_pin(gh, repo, name, mc, asset_fmt, ver, extra=None):
+    """The pin of release <name>-<ver>-mc<mc> (a full release or a pre-release), or None when there is no such
+    release; --take puts it in the `release` slot. Needs GitHub's release list (the API)."""
+    rels = gh.releases(repo)
+    if rels is None:
+        raise Fail(f"--take {name}={ver}: GitHub's release list for {repo} could not be read")
+    tag = f"{name}-{ver}-mc{mc}"
+    rel = next((r for r in rels if r.get("tag_name") == tag and not r.get("draft")), None)
+    if rel is None:
+        return None
+    p = {"version": ver, **asset_pin(gh, repo, rel, [asset_fmt.format(ver=ver, mc=mc)])}
+    if extra:
+        p.update(extra(tag))
+    return p
+
+
+def apply_take(e, pin):
+    """Entry `e` with `pin` as its release (the newest pre-release kept as it was); a new entry when `e` is None."""
+    e = dict(e) if e else empty_entry()
+    e["release"] = pin
+    return e
+
+
+def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=None, take=None):
+    take = take or {}
+    taken = {k: [] for k in take}
     mods_spec = held(holds)
     gh = GitHub(get, git, log)
     mcs = game_versions(get)
@@ -422,6 +456,11 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
             unsupported[mc] = why
             continue
         md = pins_for(gh, MODDY_REPO, "moddingfromamod", mc, "moddingfromamod-{ver}+mc{mc}.jar")
+        if "moddy" in take:
+            tp = take_pin(gh, MODDY_REPO, "moddingfromamod", mc, "moddingfromamod-{ver}+mc{mc}.jar", take["moddy"])
+            if tp:
+                md = apply_take(md, tp)
+                taken["moddy"].append(mc)
         neo, src = None, None
         built = md and (md["release"] or md["unknown"])
         if built:
@@ -438,6 +477,11 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
             wd = {}
             for w in ("isle", "arena"):
                 p = pins_for(gh, WORLDS_REPO, w, mc, "moddy" + w + "-{ver}+mc{mc}.jar", core_of(gh, w))
+                if w in take:
+                    tp = take_pin(gh, WORLDS_REPO, w, mc, "moddy" + w + "-{ver}+mc{mc}.jar", take[w], core_of(gh, w))
+                    if tp:
+                        p = apply_take(p, tp)
+                        taken[w].append(mc)
                 wd[w] = p or empty_entry()
         versions[mc] = {"neoforge": neo, "neoforge_from": src, "mods": mods, "moddy": md, "worlds": wd}
         log(f"  {mc}: NeoForge {neo}; " + "; ".join(f"{MODS[k]['name']} {p['version_number']} "
@@ -452,10 +496,20 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
          "mods": mods, "versions": versions, "unsupported": unsupported, "beta_only": beta}
     pre = sorted({(v["mods"]["moddyfriends"]["version_number"], mc) for mc, v in versions.items()
                   if (v["mods"].get("moddyfriends") or {}).get("prerelease")}, key=lambda t: (vkey(t[0]), vkey(t[1])))
+    why = []
     if pre:
-        b["interim"] = (f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
-                        f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
-                        "releases replace it (F21)")
+        why.append(f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
+                   f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
+                   "releases replace it (F21)")
+    for k in sorted(take):
+        if not taken[k]:
+            raise Fail(f"--take {k}={take[k]}: no such release for any version this bundle supports")
+        log(f"  --take {k}={take[k]}: pinned as the release on {', '.join(sorted(taken[k], key=vkey))}")
+    if take:
+        why.append(", ".join(f"{TAKE_NAMES[k]} {take[k]}" for k in sorted(take))
+                   + " chosen by the maintainer ahead of a full release (F26)")
+    if why:
+        b["interim"] = "; ".join(why)
     b["solo"] = solo_part(gh, [mc for mc in mcs if mc not in beta], versions)
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
@@ -530,6 +584,9 @@ def main(argv=None, get=http_get, log=print):
                     help="pin a Modrinth mod to this version_number on every Minecraft version (e.g. e4all=2.5.5-neoforge)")
     ap.add_argument("--friends-from", metavar="ID",
                     help="keep bundle ID's Play with friends pins exactly, and pin only Just Moddy (#22)")
+    ap.add_argument("--take", action="append", default=[], metavar="SERIES=VERSION",
+                    help="pin this release of moddy, isle or arena as the release on every version that has it, "
+                         "even a pre-release (the maintainer's choice ahead of a full release; an interim bundle, F26)")
     ap.add_argument("--force", action="store_true", help="write even when the newest bundle says the same")
     ap.add_argument("--print", action="store_true", help="print the bundle, write nothing")
     a = ap.parse_args(argv)
@@ -541,10 +598,18 @@ def main(argv=None, get=http_get, log=print):
         if not sep or not ver or not re.fullmatch(r"[a-z0-9_]+", k):
             ap.error(f"--hold {h!r}: want KEY=VERSION")
         holds[k] = ver
+    take = {}
+    for h in a.take:
+        k, sep, ver = h.partition("=")
+        if not sep or k not in TAKE_SERIES or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", ver):
+            ap.error(f"--take {h!r}: want moddy|isle|arena=X.Y.Z")
+        take[k] = ver
     out = pathlib.Path(a.out_dir)
     bid = next_id(out, a.date)
-    if a.friends_from and (a.interim or holds or a.no_worlds):
-        ap.error("--friends-from keeps that bundle's friends pins: --interim, --hold and --no-worlds have nothing to do")
+    if a.friends_from and (a.interim or holds or a.no_worlds or take):
+        ap.error("--friends-from keeps that bundle's friends pins: --interim, --hold, --take and --no-worlds have nothing to do")
+    if a.no_worlds and any(k in take for k in ("isle", "arena")):
+        ap.error("--take isle/arena pins Moddy Worlds: not with --no-worlds")
     try:
         if a.friends_from:
             base = B.load_local(a.friends_from, out)
@@ -552,7 +617,7 @@ def main(argv=None, get=http_get, log=print):
                 raise Fail(f"--friends-from {a.friends_from}: no such bundle in {out}")
             b = build_solo(get, bid, base, log)
         else:
-            b = build(get, bid, not a.no_worlds, log, interim=a.interim, holds=holds)
+            b = build(get, bid, not a.no_worlds, log, interim=a.interim, holds=holds, take=take)
     except (Fail, B.BadBundle, urllib.error.URLError, OSError, ValueError, KeyError) as e:
         log(f"pin-bundle: {e}")
         return 1

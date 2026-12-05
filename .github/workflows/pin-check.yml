@@ -1,0 +1,118 @@
+# The pin check (F26, tools/pin-check.py): the fast test for a new bundle that only moves Moddy, Moddy Worlds or
+# NeoForge pins. On a pull request that adds a bundle, and on demand for any bundle. For each Minecraft version whose
+# pins moved, in parallel: the installer's own `host` install of that version (every download and hash, NeoForge,
+# the configs; no account), then NeoForge's server with exactly those mods, which must start and stop cleanly. A few
+# minutes in all, on GitHub's runners.
+#
+# A bundle that moves Moddy Friends or a multiplayer mod (e4all, Simple Voice Chat, AutoModpack), or adds a version,
+# changes how friends connect: this workflow then fails, saying so, and the end-to-end test (e2e.yml, tier 1) is the
+# check for it. Tier 2 (real accounts) is never needed for a pin bump.
+name: pin-check
+on:
+  pull_request:
+    paths: ["bundles/**"]
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: "The bundle to check (e.g. 2026-12-05.4); empty = the newest in bundles/"
+        default: ""
+      base:
+        description: "Compare with this bundle; empty = the one before it"
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: pin-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+      kind: ${{ steps.plan.outputs.kind }}
+      bundle: ${{ steps.plan.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Which bundle, and what moved
+        id: plan
+        env:
+          BUNDLE: ${{ inputs.bundle }}
+          BASE: ${{ inputs.base }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -eu
+          if [ -z "$BUNDLE" ] && [ -n "$BASE_REF" ]; then
+            # the newest bundle this pull request adds
+            BUNDLE=$(git diff --name-only --diff-filter=A "origin/$BASE_REF...HEAD" -- bundles/ \
+                     | sed -n 's#^bundles/\([0-9-]*\.[0-9]*\)\.json$#\1#p' | sort -t. -k1,1 -k2,2n | tail -1)
+            if [ -z "$BUNDLE" ]; then
+              echo "No bundle added: nothing to check."; echo "kind=none" >> "$GITHUB_OUTPUT"; echo 'versions=[]' >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          if [ -z "$BUNDLE" ]; then
+            BUNDLE=$(ls bundles | sed -n 's#^\([0-9-]*\.[0-9]*\)\.json$#\1#p' | sort -t. -k1,1 -k2,2n | tail -1)
+          fi
+          args="--bundle $BUNDLE"; [ -n "$BASE" ] && args="$args --base $BASE"
+          out=$(python3 tools/pin-check.py plan $args)
+          echo "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("bundle", d["bundle"], "against", d["base"], "->", d["kind"]); [print("  " + w) for w in d["why"]]'
+          kind=$(echo "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["kind"])')
+          versions=$(echo "$out" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["versions"]))')
+          echo "bundle=$BUNDLE" >> "$GITHUB_OUTPUT"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          if [ "$kind" = e2e ]; then
+            echo "::error::Bundle $BUNDLE moves Moddy Friends or a multiplayer mod, or adds a version: that changes how friends connect, and the pin check does not cover it. Run the end-to-end test (Actions > e2e, tier 1) for it. (F26)"
+            exit 1
+          fi
+
+  check:
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'pins' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ${{ fromJSON(needs.plan.outputs.versions) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The installer
+        run: java java/Build.java jar   # the jar alone: ci.yml's java job runs the installer's tests
+      - name: Install and boot ${{ matrix.mc }}
+        env:
+          MC: ${{ matrix.mc }}
+          BUNDLE: ${{ needs.plan.outputs.bundle }}
+        run: |
+          set -eu
+          # Minecraft 26.x needs Java 25; 1.21.x runs on Java 21
+          case "$MC" in 26.*) J="$JAVA_HOME_25_X64/bin/java" ;; *) J="$JAVA_HOME_21_X64/bin/java" ;; esac
+          python3 tools/pin-check.py run --bundle "$BUNDLE" --mc "$MC" --jar java/build/moddy-friends.jar \
+            --work "$RUNNER_TEMP/pc" --java "$J"
+      - name: Logs (scanned for secrets first)
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          cp "$RUNNER_TEMP"/pc/*.log "$RUNNER_TEMP/logs/" 2>/dev/null || true
+          (cd "$RUNNER_TEMP/logs" && find . -type f -printf '%P\0' | sort -z \
+            | xargs -0 -r python3 "$GITHUB_WORKSPACE/tools/secret-scan.py" --repo . --) \
+            || { echo "a secret-scan finding (or the scan could not run): nothing is uploaded"; rm -rf "$RUNNER_TEMP/logs"; mkdir -p "$RUNNER_TEMP/logs"; }
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pin-check-${{ matrix.mc }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 14

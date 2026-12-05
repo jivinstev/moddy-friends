@@ -64,8 +64,13 @@ class Committed(unittest.TestCase):
         for k in ("e4all", "voicechat", "automodpack"):
             self.assertEqual(b["versions"]["1.21.8"]["mods"][k], old["versions"]["1.21.8"]["mods"][k])
         for bid in B.local_ids():                            # no other bundle pins a pre-release of it, but the
-            if bid not in ("2026-12-04.2", "2026-12-05.1", "2026-12-05.2"):  # ones that keep its friends part
-                self.assertNotIn("interim", B.load_local(bid))
+            if bid in ("2026-12-04.2", "2026-12-05.1", "2026-12-05.2"):  # ones that keep its friends part
+                continue
+            o = B.load_local(bid)
+            if "interim" in o:                               # F26: a Moddy or Worlds take is interim too, never Friends
+                self.assertIn("(F26)", o["interim"], bid)
+                for v in o["versions"].values():
+                    self.assertFalse(v["mods"]["moddyfriends"].get("prerelease"), bid)
 
     def test_just_moddy_comes_with_the_interim_friends_pins_kept_exactly(self):
         """#22: 2026-12-05.1 keeps 2026-12-04.2's Play with friends part byte for byte (e4all held at 2.5.5, the interim
@@ -490,6 +495,27 @@ class Pin(unittest.TestCase):
         web.api_down, web.pages = True, {"moddyfriends-0.2.0-mc1.21.8": "full", "moddyfriends-0.2.0-mc26.3": "full"}
         b, _ = self.build(web)                                  # without the API: the ladder's file name too
         self.assertEqual(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["filename"], "moddyfriends-1.21.8-0.2.0.jar")
+
+    def test_take_pins_a_chosen_pre_release_as_the_release_and_says_so(self):
+        web = FakeWeb()
+        web.moddy.append(gh_release("moddingfromamod", "1.0.17", "1.21.8", True))  # a newer pre-release than the one taken
+        b = PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web),
+                      take={"moddy": "1.0.16", "isle": "0.1.8"})
+        v = b["versions"]["1.21.8"]
+        self.assertEqual(v["moddy"]["release"]["version"], "1.0.16")          # the chosen one, not the newest pre-release
+        self.assertEqual(v["moddy"]["prerelease"]["version"], "1.0.17")       # the newest pre-release kept as it was
+        self.assertEqual(v["worlds"]["isle"]["release"]["version"], "0.1.8")
+        self.assertEqual(v["worlds"]["isle"]["release"]["requires_core"], "1.0.12")
+        self.assertEqual(b["versions"]["26.3"]["moddy"]["release"]["version"], "1.0.9")   # no 1.0.16 there: unchanged
+        self.assertIn("Moddy 1.0.16", b["interim"])
+        self.assertIn("Moddy Worlds Isle 0.1.8", b["interim"])
+        self.assertEqual(b["solo"]["1.21.8"]["moddy"]["version"], "1.0.16")   # Just Moddy agrees
+        B.validate(b)
+
+    def test_take_of_a_release_nobody_has_is_refused(self):
+        web = FakeWeb()
+        with self.assertRaises(PIN.Fail):
+            PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web), take={"arena": "9.9.9"})
 
     def test_interim_takes_a_pre_release_and_says_so(self):
         web = FakeWeb()
