@@ -226,6 +226,8 @@ public final class Invite {
     public static void checkAgainstBundle(Invitation inv, Map<String, Object> bundle) {
         Map<String, Object> vs = Json.map(bundle.get("versions"));
         String id = (String) bundle.get("id");
+        if (!vs.containsKey(inv.mc) && Bundle.isBetaOnly(bundle, inv.mc))
+            throw new Refuse.BadInvite(Bundle.betaOnlyLine(inv.mc));
         if (!vs.containsKey(inv.mc))
             throw new Refuse.BadInvite("Minecraft " + inv.mc + " is not supported: " + whyUnsupported(bundle, inv.mc)
                     + ". Bundle " + id + " covers " + String.join(", ", sortedMc(vs.keySet())));

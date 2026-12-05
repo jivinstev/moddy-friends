@@ -336,6 +336,15 @@ public final class App {
 
     // ── Host 1: choose your game ──────────────────────────────────────────────────────────────────────────────────
 
+    /** The bundle, or null when none can be read (Fix my setup works without one). */
+    Map<String, Object> bundleOrNull() {
+        try {
+            return bundle();
+        } catch (Refuse r) {
+            return null;
+        }
+    }
+
     Map<String, Object> bundle() {
         if (bundle == null) bundle = Core.loadBundle(net, null, ctx.bundles);
         return bundle;
@@ -389,7 +398,7 @@ public final class App {
             String detail = fresh ? "Minecraft " + i.mc + " · NeoForge " + i.neoforge + " · its own profile, \"" + i.name + "\""
                     : i.launcher + " · Minecraft " + i.mc + " · NeoForge " + i.neoforge;
             String why = ok ? null : Core.isSolo(i.gameDir) ? "Your Just Moddy game: it stays as it is."
-                    : "Not supported: " + Invite.whyUnsupported(bd, i.mc);
+                    : Core.notOfferedLine(bd, i.mc);
             RadioRow r = new RadioRow(fresh ? "A new game made for you" : i.name, detail, why,
                     ok ? (moddy ? "Full support" : "Friends only, no Moddy") : null, moddy ? OK : MUTED);
             r.setEnabled(ok);
@@ -1036,6 +1045,8 @@ public final class App {
     public static final class Install {
         final Path dir;
         final String name, detail;
+        /** Non-null: why it cannot be fixed (a beta-only Minecraft version, F24); it can still be removed. */
+        String why;
 
         Install(Path dir, String name, String detail) {
             this.dir = dir;
@@ -1060,6 +1071,7 @@ public final class App {
                 continue;
             }
             String host = String.valueOf(Json.mapOrEmpty(st, "host").get("name"));
+            String why = Core.unrepairable(bundleOrNull(), st);
             if ("guest".equals(st.get("role")))
                 out.add(new Install(d, "Play with " + host, "Minecraft Launcher · " + st.get("mc") + " · joined " + host));
             else {
@@ -1067,6 +1079,7 @@ public final class App {
                 out.add(new Install(d, i != null ? i.name : d.getFileName().toString(),
                         (i != null ? i.launcher : "Minecraft") + " · " + st.get("mc") + " · you host"));
             }
+            out.get(out.size() - 1).why = why;
         }
         return out;
     }
@@ -1094,9 +1107,17 @@ public final class App {
         Column list = new Column(8, new Insets(0, 0, 0, 0));
         ButtonGroup g = new ButtonGroup();
         List<RadioRow> rows = new ArrayList<>();
-        if (fixChosen == null || !installs.contains(fixChosen)) fixChosen = installs.get(0);
+        if (fixChosen == null || !installs.contains(fixChosen)) {
+            fixChosen = installs.get(0);
+            for (Install i : installs)
+                if (i.why == null) {
+                    fixChosen = i;
+                    break;
+                }
+        }
         for (Install i : installs) {
-            RadioRow r = new RadioRow(i.name, i.detail, null, null, MUTED);
+            RadioRow r = new RadioRow(i.name, i.detail, i.why, null, MUTED);
+            r.dim = i.why != null;           // greyed, and Check and fix is off for it; it can still be removed
             r.setSelected(i == fixChosen);
             r.addActionListener(e -> {
                 fixChosen = i;
@@ -1110,6 +1131,7 @@ public final class App {
         arrowKeys(g, rows);
         b.add(list);
         if (fixOutcome != null) b.add(markBox(Mark.DONE, null, LINE, new Text(fixRuns(fixOutcome), 13.5f, INK, false, 1.5f)));
+        if (fixOutcome == null && fixChosen.why != null) go.setEnabled(false);
         go.addActionListener(e -> {
             if (fixOutcome != null) {
                 fixOutcome = null;
@@ -1131,6 +1153,7 @@ public final class App {
 
     void repairChosen() {
         Install i = fixChosen;
+        if (i == null || i.why != null) return;
         Work w = new Work(null, () -> {
             Map<String, Object> st = State.read(i.dir);
             List<Core.Spec> missing = Core.missing(i.dir, st);

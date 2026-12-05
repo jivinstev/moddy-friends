@@ -64,7 +64,7 @@ class Committed(unittest.TestCase):
         for k in ("e4all", "voicechat", "automodpack"):
             self.assertEqual(b["versions"]["1.21.8"]["mods"][k], old["versions"]["1.21.8"]["mods"][k])
         for bid in B.local_ids():                            # no other bundle pins a pre-release of it, but the
-            if bid not in ("2026-12-04.2", "2026-12-05.1"):  # one that keeps this one's friends part (#22)
+            if bid not in ("2026-12-04.2", "2026-12-05.1", "2026-12-05.2"):  # ones that keep its friends part
                 self.assertNotIn("interim", B.load_local(bid))
 
     def test_just_moddy_comes_with_the_interim_friends_pins_kept_exactly(self):
@@ -91,6 +91,21 @@ class Committed(unittest.TestCase):
         self.assertFalse(set(un) & set(b["versions"]))
         for mc in list(b["versions"]) + list(un):
             self.assertGreaterEqual(helpers.V.mc_key(mc), [1, 21, 1])
+
+    def test_the_beta_only_versions_are_never_offered(self):
+        """F24: NeoForge only ever had a beta for these (MMVU's versions.json stable:false, checked against NeoForge's
+        maven 2026-12-05)."""
+        b = B.load_local("2026-12-05.2")
+        self.assertEqual(B.beta_only(b), ["1.21.2", "1.21.6", "1.21.7", "1.21.9", "26.1", "26.1.1"])
+        for mc in B.beta_only(b):
+            self.assertNotIn(mc, b["versions"])
+            self.assertNotIn(mc, B.solo_versions(b))
+            self.assertNotIn(mc, [m for ms in b["summary"]["unsupported"].values() for m in ms])
+            self.assertNotIn(mc, b["summary"]["supported"].split(", "))
+        old = B.load_local("2026-12-05.1")
+        for k in ("schema", "repositories", "mods", "versions", "interim", "solo"):
+            self.assertEqual(B.dumps({"x": b[k]}), B.dumps({"x": old[k]}), k)
+        self.assertEqual(B.beta_only(old), [])                         # an older bundle has none, and still reads
 
     def test_old_bundles_stay(self):
         self.assertIn("2026-12-02.1", B.local_ids())          # invitations naming it must keep working
@@ -158,6 +173,17 @@ class Schema(helpers.Case):
         self.bad(lambda b: b.update(unsupported=["1.21.9"]), "unsupported: not an object")
         md = B.summary_markdown(b)
         self.assertIn("- **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.9.", md)
+        # F24: beta_only is a sorted list of versions offered nowhere, and the summary leaves them out
+        self.bad(lambda b: b.update(beta_only="1.21.6"), "beta_only: not a list")
+        self.bad(lambda b: b.update(beta_only=["1.21.8"]), "a beta-only version never is")
+        self.bad(lambda b: b.update(beta_only=["26.1", "1.21.6"]), "not sorted")
+        self.bad(lambda b: b.update(beta_only=["../x"]), "not a Minecraft version")
+        bb = copy.deepcopy(b)
+        bb["beta_only"] = ["1.21.9"]
+        bb["summary"] = B.summarize(bb)
+        B.validate(bb)
+        self.assertNotIn("1.21.9", B.summary_markdown(bb))
+        self.assertEqual(bb["unsupported"]["1.21.9"], b["unsupported"]["1.21.9"])     # an older installer still says why
         self.assertIn("Supported without Moddy** (Moddy has no full release there yet): 1.21.1.", md)
         self.assertIn("- **Just Moddy** (NeoForge and Moddy, no multiplayer mods): 1.21.8, 26.3.", md)
 
@@ -249,6 +275,7 @@ class FakeWeb:
         self.urls = []
         self.api_down = False
         self.pages = None             # None: release pages refused (403); else {tag: "full" | "pre"}
+        self.neos = ["21.1.200", "21.1.268", "21.5.101", "21.8.50", "21.8.57", "26.3.0.61-beta", "26.3.0.119"]
 
     def jar_bytes(self, tag):
         return ("jar of " + tag).encode()
@@ -281,7 +308,7 @@ class FakeWeb:
                 mc = json.loads(urllib.parse.unquote(url.split("game_versions=")[1].split("&")[0]))[0]
             return json.dumps([v for v in pool if mc is None or mc in v["game_versions"]]).encode()
         if "maven-metadata" in url:
-            vs = ["21.1.200", "21.1.268", "21.5.101", "21.8.50", "21.8.57", "26.3.0.61-beta", "26.3.0.119"]
+            vs = self.neos
             return ("<metadata>" + "".join(f"<version>{v}</version>" for v in vs) + "</metadata>").encode()
         if "/repos/jivinstev/ModdyTheWishWatch/releases" in url:
             return json.dumps(self.moddy).encode()
@@ -357,6 +384,29 @@ class Pin(unittest.TestCase):
         self.assertEqual(b["summary"]["unsupported"]["no AutoModpack 5.0.0-rc.7 build for NeoForge"], ["1.21.5"])
         self.assertNotIn("1.20.6", b["unsupported"])              # below the floor: never a candidate
         self.assertNotIn("1.21.9-rc1", b["unsupported"])
+
+    def test_a_version_neoforge_only_ever_had_a_beta_for_is_never_offered(self):
+        """F24: 1.21.6 (only a NeoForge beta) and 26.3 (its release taken away here, so only the beta is left, while
+        every mod and a full Moddy release are there) are in `beta_only`, in neither versions nor solo, in `unsupported`
+        with the words an older installer shows, and not in the summary at all."""
+        web = FakeWeb()
+        web.neos = [v for v in web.neos if v != "26.3.0.119"] + ["21.6.3-beta", "21.6.9-beta"]
+        b, _ = self.build(web)
+        self.assertEqual(b["beta_only"], ["1.21.6", "26.3"])
+        self.assertEqual(B.beta_only(b), ["1.21.6", "26.3"])
+        for mc in ("1.21.6", "26.3"):
+            self.assertNotIn(mc, b["versions"])
+            self.assertNotIn(mc, b["solo"])
+            self.assertEqual(b["unsupported"][mc], PIN.BETA_WHY)
+            self.assertNotIn(mc, B.summary_markdown(b))
+            self.assertNotIn(mc, json.dumps(b["summary"]))
+        self.assertEqual(B.beta_only_line("1.21.6"),
+                         "Minecraft 1.21.6 only ever had a test version of NeoForge, so Moddy can't be added to it.")
+        self.assertTrue(PIN.neo_beta_only(["21.6.3-beta"], "1.21.6"))
+        self.assertFalse(PIN.neo_beta_only(["21.6.3-beta", "21.6.4"], "1.21.6"))
+        self.assertFalse(PIN.neo_beta_only([], "1.21.6"))              # none at all is another reason, not this one
+        b2, _ = self.build()
+        self.assertEqual(b2["beta_only"], [])
 
     def test_why_left_out(self):
         pin = {"version_number": "1.5.2"}
