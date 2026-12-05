@@ -171,7 +171,7 @@ public final class FriendsScreen extends Screen {
                         y + 8, game.joinable() ? GREEN : GREY);
             } else if (mouseX >= cx - 150 && mouseX < cx + 66 && mouseY >= y && mouseY < y + ROW) {
                 // asked about a friend who is not shown: one answer, whatever the reason
-                g.renderTooltip(this.font, Component.literal(Lobby.notHosting(f.name())), mouseX, mouseY);
+                g.setTooltipForNextFrame(this.font, Component.literal(Lobby.notHosting(f.name())), mouseX, mouseY);
             }
             y += ROW;
         }
