@@ -17,7 +17,7 @@ on:
         description: "Moddy Friends: empty = the jar the bundle installs (built from mod/ if it pins none); build = mod/ (of mod_ref or this ref); or a GitHub URL to a jar"
         default: ""
       mod_ref:
-        description: "Build mod/ from this git ref instead of the run's (e.g. stable-1.21.8); empty = the run's ref"
+        description: "Build mod/ from this git ref instead of the run's (e.g. a fix branch); empty = the run's ref"
         default: ""
       bundle:
         description: "The bundle to install (e.g. 2026-12-04.1); empty = the newest bundle that lists the version"

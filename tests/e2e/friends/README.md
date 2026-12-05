@@ -70,8 +70,8 @@ version, one built from `mod/`; `build`: built from `mod/` whatever the bundle p
 (`minecraft_version` in `mod/gradle.properties`), and a version it does not build needs a jar from somewhere else:
 
 - **1.21.8 once `main`'s `mod/` builds another version**: with `moddyfriends` empty the bundle's pinned jar runs and
-  nothing is built; to test the line's code, `moddyfriends = build` with `mod_ref = stable-1.21.8`, or `moddyfriends =`
-  the URL of a release jar (for example the pre-release `moddyfriends-0.1.0-mc1.21.8`'s asset). The
+  nothing is built; to test other code, `moddyfriends = build` with `mod_ref` naming a ref whose `mod/` builds 1.21.8, or
+  `moddyfriends =` the URL of a release jar (for example `moddyfriends-0.2.0-mc1.21.8`'s asset). The
   control builds from `mod_ref` too.
 - **a ladder rung no bundle lists yet**: run on its branch (`mod/` builds that version), with `bundle` left empty or
   naming a bundle that lists the version. Every artifact passes
