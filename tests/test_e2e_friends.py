@@ -189,6 +189,13 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual((a.session, a.lobby, a.path), ("stub", "local", "relay"))
         self.assertIsNone(self.H.check_args(a))
 
+    def test_publish_has_no_game_mode_from_26_3(self):
+        def cmd(mc):
+            return self.H.publish_command(type("Ctx", (), {"a": self.args("--mc", mc)})())
+        self.assertEqual(cmd("1.21.8"), "publish true survival 25565")
+        self.assertEqual(cmd("26.2"), "publish true survival 25565")
+        self.assertEqual(cmd("26.3"), "publish true 25565")
+
     def test_tier_2_needs_credentials_and_the_real_lobby(self):
         self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))
         self.assertIn("--lobby prod", self.H.check_args(self.args("--session", "real", "--credentials", "d")))
