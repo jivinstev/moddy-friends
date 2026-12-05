@@ -423,6 +423,12 @@ class HarnessSwitchesTest(unittest.TestCase):
                 z.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="moddyisle"\nversion="0.1.0"\n')
             (d / "mods" / "other.jar").write_bytes(b"PK")
             self.assertEqual([(w, v) for w, _, v, _ in H.moddy_jars(d)], [("game/mods/moddyisle-0.1.0+mc1.21.8.jar", "0.1.0")])
+            # AutoModpack keeps a jar it took out of mods/ in its object store, named by sha1: found by its mod id
+            (d / "xdg/objects/ab").mkdir(parents=True)
+            (d / "xdg/objects/ab/cdef01").write_bytes((d / "mods" / "moddyisle-0.1.0+mc1.21.8.jar").read_bytes())
+            (d / "xdg/objects/ab/other").write_bytes(b"PK not a zip")
+            self.assertEqual([(w, v) for w, _, v, _ in H.moddy_jars(d / "mods", d / "xdg")],
+                             [("game/moddyisle-0.1.0+mc1.21.8.jar", "0.1.0"), ("data/objects/ab/cdef01", "0.1.0")])
         import verdict as VD
         rows = [{"id": c, "verdict": "PASS", "detail": ""} for c in VD.FRIEND_BUNDLE_CHECKS[:-1]]
         self.assertEqual(VD.judge({"mode": "friend-bundle", "checks": rows}, "none")[0], 1)

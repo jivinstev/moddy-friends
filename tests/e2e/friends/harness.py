@@ -379,17 +379,35 @@ DUPLICATE = re.compile(r"(?i)duplicate mods?|found duplicate|more than one (?:mo
 
 def moddy_jars(game_dir, xdg=None):
     """Every Moddy or Moddy Worlds jar on the player's computer: [(where, file name, version, size)], where is the path
-    under the game folder ('game/...') or under AutoModpack's shared data ('data/...')."""
+    under the game folder ('game/...') or under AutoModpack's shared data ('data/...'). A jar is known by its name in
+    the game folder, and by its mod ids in AutoModpack's data, whose object store names files by their sha1 (that is
+    where the mods it takes out of mods/ are kept)."""
     out = []
     for tag, root in (("game", pathlib.Path(game_dir)), ("data", pathlib.Path(xdg) if xdg else None)):
         if root is None or not root.is_dir():
             continue
         for dp, _, fn in sorted(os.walk(root)):
             for n in sorted(fn):
+                f = pathlib.Path(dp) / n
                 if n.endswith(".jar") and re.match(r"(moddingfromamod|moddyisle|moddyarena)", n):
-                    f = pathlib.Path(dp) / n
-                    out.append((tag + "/" + f.relative_to(root).as_posix(), n, jar_version(f), f.stat().st_size))
+                    pass
+                elif tag == "data" and not n.endswith((".json", ".jsonl", ".lock", ".conf")) and is_moddy_jar(f):
+                    pass
+                else:
+                    continue
+                out.append((tag + "/" + f.relative_to(root).as_posix(), n, jar_version(f), f.stat().st_size))
     return out
+
+
+def is_moddy_jar(f):
+    """A file (any name) that is a jar declaring Moddy's or a Moddy Worlds world's mod id."""
+    import zipfile
+    try:
+        if f.stat().st_size < 22 or f.read_bytes()[:2] != b"PK":
+            return False
+        return bool(set(jar_mod_ids(f)) & set(MODDY_IDS))
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return False
 
 
 def jar_version(jar):
@@ -1476,7 +1494,8 @@ def friend_bundle_session(ctx, acc, host, friend, result):
     xdg = ctx.work / "xdg" / XDG_DIRS["friend"]
     result["friend_jars_before"] = moddy_jars(friend.dir, xdg)
     result["host_jars"] = moddy_jars(host.dir)
-    want = loaded_versions("\n".join(f"| {i} | {v} |" for _, n, v, _ in result["host_jars"]
+    # a jar's own version may carry a "+mc..." build suffix the log leaves off ("1.0.23+mc1.21.8" loads as "1.0.23")
+    want = loaded_versions("\n".join(f"| {i} | {v.split('+')[0]} |" for _, n, v, _ in result["host_jars"]
                                      for i in jar_mod_ids(host.dir / "mods" / n)))
     friend_on_list(ctx, acc)
     launch_host(ctx, host, host_mod_script(ctx, acc, 1, "--friend-bundle"), "friend-bundle-host")
