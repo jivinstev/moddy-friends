@@ -7,6 +7,11 @@ Moddy Friends join rule. Each game runs on its own Xvfb display. Not part of `py
 pieces (the session stand-in, the credentials reader, the switches, the negative control's patch) are unit-tested in
 `tests/test_e2e_friends.py`.
 
+**When it runs (F26):** for a new Moddy Friends release or ladder, a multiplayer mod pin (e4all, Simple Voice Chat,
+AutoModpack), a new version or a change to the join path. A bundle that only moves Moddy, Moddy Worlds or NeoForge
+pins is the pin check's (`tools/pin-check.py`, `.github/workflows/pin-check.yml`), never this test's, and tier 2 is
+never run for one.
+
 One harness, `harness.py`, with two switches:
 
 | switch | tier 1 (CI) | tier 2 |

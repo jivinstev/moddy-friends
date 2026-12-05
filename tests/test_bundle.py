@@ -491,6 +491,27 @@ class Pin(unittest.TestCase):
         b, _ = self.build(web)                                  # without the API: the ladder's file name too
         self.assertEqual(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["filename"], "moddyfriends-1.21.8-0.2.0.jar")
 
+    def test_take_pins_a_chosen_pre_release_as_the_release_and_says_so(self):
+        web = FakeWeb()
+        web.moddy.append(gh_release("moddingfromamod", "1.0.17", "1.21.8", True))  # a newer pre-release than the one taken
+        b = PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web),
+                      take={"moddy": "1.0.16", "isle": "0.1.8"})
+        v = b["versions"]["1.21.8"]
+        self.assertEqual(v["moddy"]["release"]["version"], "1.0.16")          # the chosen one, not the newest pre-release
+        self.assertEqual(v["moddy"]["prerelease"]["version"], "1.0.17")       # the newest pre-release kept as it was
+        self.assertEqual(v["worlds"]["isle"]["release"]["version"], "0.1.8")
+        self.assertEqual(v["worlds"]["isle"]["release"]["requires_core"], "1.0.12")
+        self.assertEqual(b["versions"]["26.3"]["moddy"]["release"]["version"], "1.0.9")   # no 1.0.16 there: unchanged
+        self.assertIn("Moddy 1.0.16", b["interim"])
+        self.assertIn("Moddy Worlds Isle 0.1.8", b["interim"])
+        self.assertEqual(b["solo"]["1.21.8"]["moddy"]["version"], "1.0.16")   # Just Moddy agrees
+        B.validate(b)
+
+    def test_take_of_a_release_nobody_has_is_refused(self):
+        web = FakeWeb()
+        with self.assertRaises(PIN.Fail):
+            PIN.build(web, "2026-12-02.1", True, log=lambda *_: None, git=FakeGit(web), take={"arena": "9.9.9"})
+
     def test_interim_takes_a_pre_release_and_says_so(self):
         web = FakeWeb()
         web.friends = [gh_release("moddyfriends", "0.1.0", "1.21.8", True)]

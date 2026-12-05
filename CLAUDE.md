@@ -37,6 +37,18 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   it does not take it out of the history.
 - Workers on this repository run Opus 5.5 at medium effort (decided 2026-12-02).
 
+## Which test a change needs (F26, maintainer 2026-12-05)
+- **A bundle that only moves Moddy, Moddy Worlds, NeoForge or Just Moddy pins** (no Moddy Friends code, no Moddy
+  Friends or multiplayer-mod pin, no new version) is checked by the **pin check** alone: `tools/pin-check.py`, run by
+  `.github/workflows/pin-check.yml` on the pull request that adds the bundle. Minutes on GitHub's runners, no account.
+  **Never run the end-to-end test or tier 2 for it.** Pin one with `tools/pin-bundle.py`, holding the multiplayer mods
+  where the newest bundle has them (`--hold`); `pin-check.py plan` says which kind a bundle is.
+- **A new Moddy Friends release or ladder, a multiplayer mod pin (e4all, Simple Voice Chat, AutoModpack), a new
+  version, or a change to the join path** is checked by the **end-to-end test, tier 1** (`.github/workflows/e2e.yml`,
+  GitHub, no account). The pin check refuses such a bundle and says so.
+- **Tier 2** (real accounts, outside this repository) is for what tier 1's stand-ins cannot show, at a Moddy Friends
+  release; never for a pin bump.
+
 ## The installer (`java/`)
 - **Java 21 bytecode** (`--release 21`), so one jar runs on Java 21 (Minecraft 1.21.x) and Java 25 (26.x). **JDK only,
   Swing/AWT for the window: no runtime dependency**, and no test library either (`java/test/.../TestMain.java` runs
