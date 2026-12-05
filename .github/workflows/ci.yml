@@ -140,7 +140,8 @@ jobs:
           if-no-files-found: error
   # The window on a real desktop, two ways (matrix `via`), each from the release's own files (tools/release-bundle.py
   # --jar) and driven by java/drive/ (a Java agent given through JAVA_TOOL_OPTIONS) with java.awt.Robot through Start,
-  # Host 1, Join 1 (a made-up invitation, pasted from the clipboard) and Join 2, stopping before anything is installed:
+  # Host 1 (the made-up game and a new one), Just Moddy's version choice, Join 1 (a made-up invitation, pasted from the
+  # clipboard) and Join 2, stopping before anything is installed:
   # * download: this system's download, unpacked as a player would and started by its launch script (whose Java finder,
   #   on a runner, finds setup-java's JDK through JAVA_HOME or the PATH: the job says which);
   # * paste: the paste line itself, `curl -fsSL <url>/install.sh | sh` or `& ([scriptblock]::Create((irm

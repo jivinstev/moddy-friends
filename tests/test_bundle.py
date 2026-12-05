@@ -63,9 +63,25 @@ class Committed(unittest.TestCase):
                 self.assertEqual(b["unsupported"][mc], "Moddy Friends is not released for this version yet")
         for k in ("e4all", "voicechat", "automodpack"):
             self.assertEqual(b["versions"]["1.21.8"]["mods"][k], old["versions"]["1.21.8"]["mods"][k])
-        for bid in B.local_ids():                            # no other bundle pins a pre-release of it
-            if bid != "2026-12-04.2":
+        for bid in B.local_ids():                            # no other bundle pins a pre-release of it, but the
+            if bid not in ("2026-12-04.2", "2026-12-05.1"):  # one that keeps this one's friends part (#22)
                 self.assertNotIn("interim", B.load_local(bid))
+
+    def test_just_moddy_comes_with_the_interim_friends_pins_kept_exactly(self):
+        """#22: 2026-12-05.1 keeps 2026-12-04.2's Play with friends part byte for byte (e4all held at 2.5.5, the interim
+        Moddy Friends) and adds Just Moddy on every version with a full Moddy release."""
+        old, b = B.load_local("2026-12-04.2"), B.load_local("2026-12-05.1")
+        for k in ("schema", "repositories", "mods", "versions", "unsupported", "interim", "summary"):
+            self.assertEqual(B.dumps({"x": b[k]}), B.dumps({"x": old[k]}), k)
+        self.assertEqual(set(b) - set(old), {"solo"})
+        self.assertEqual(list(B.solo_versions(b)), ["1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"])
+        self.assertEqual(b["solo"]["1.21.8"]["moddy"], b["versions"]["1.21.8"]["moddy"]["release"])
+        self.assertEqual(B.solo_default(b), "1.21.8")
+        for mc, e in b["solo"].items():
+            self.assertEqual(e["moddy"]["tag"], f"moddingfromamod-{e['moddy']['version']}-mc{mc}")
+            self.assertTrue(e["neoforge_from"].startswith("Moddy moddingfromamod-"))
+        self.assertEqual([mc for mc in B.solo_versions(b) if B.friends_supports(b, mc)], ["1.21.8"])
+        self.assertEqual(list(B.solo_versions(old)), ["1.21.8"])      # an older bundle: from its versions
 
     def test_the_newest_bundle_says_why_each_version_is_unsupported(self):
         b = B.newest_local()
@@ -141,8 +157,32 @@ class Schema(helpers.Case):
         self.bad(lambda b: b["unsupported"].update({"1.21.9": "see https://example.invalid/"}), "short plain sentence")
         self.bad(lambda b: b.update(unsupported=["1.21.9"]), "unsupported: not an object")
         md = B.summary_markdown(b)
-        self.assertIn("- **Not supported, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.9.", md)
+        self.assertIn("- **Not with friends, no AutoModpack 5.0.0-rc.7 build for NeoForge:** 1.21.9.", md)
         self.assertIn("Supported without Moddy** (Moddy has no full release there yet): 1.21.1.", md)
+        self.assertIn("- **Just Moddy** (NeoForge and Moddy, no multiplayer mods): 1.21.8, 26.3.", md)
+
+    def test_solo_is_recorded_apart_and_agrees_with_versions(self):
+        """#22: Just Moddy's versions (`solo`) are their own key; a bundle without one offers it where `versions` pin a
+        full Moddy release; a version in both is the same NeoForge and Moddy."""
+        self.assertEqual(list(B.solo_versions(self.w.bundle)), ["1.21.8", "26.3"])      # no `solo`: derived
+        b = self.w.make_solo()
+        self.assertEqual(list(B.solo_versions(b)), ["1.21.8", "1.21.10", "26.3"])
+        self.assertTrue(B.solo_supports(b, "1.21.10") and not B.friends_supports(b, "1.21.10"))
+        self.assertFalse(B.solo_supports(b, "1.21.1"))                                   # no Moddy release there
+        self.assertEqual(B.solo_default(b), "26.3")
+        self.assertIn("; of these, Just Moddy only: 1.21.10.", B.summary_markdown(b))
+        s = lambda b: b["solo"]
+        self.bad(lambda b: s(b).pop("26.3"), "solo: no entry for 26.3")
+        self.bad(lambda b: s(b)["1.21.8"].update(neoforge="21.8.50"), "NeoForge is not versions.1.21.8's")
+        self.bad(lambda b: s(b).update({"1.21.8": {**s(b)["1.21.8"], "moddy": b["versions"]["1.21.8"]["moddy"]["prerelease"]}}),
+                 "moddy is not versions.1.21.8.moddy.release")
+        self.bad(lambda b: s(b)["1.21.10"].update(moddy=None), "no Moddy release")
+        self.bad(lambda b: s(b)["1.21.10"].pop("neoforge_from"), "want neoforge, neoforge_from and moddy")
+        self.bad(lambda b: s(b)["1.21.10"].update(neoforge="latest"), "no NeoForge version")
+        self.bad(lambda b: s(b)["1.21.10"]["moddy"].update(url=s(b)["1.21.10"]["moddy"]["url"].replace(
+            "jivinstev/ModdyTheWishWatch", "someone/else")), "release asset")
+        self.bad(lambda b: s(b).update({"1.21.9": s(b)["1.21.10"]}), "asset is not Moddy's jar for Minecraft 1.21.9")
+        self.bad(lambda b: b.update(solo=["1.21.10"]), "solo: not an object")
 
     def test_dumps_is_deterministic(self):
         self.assertEqual(B.dumps(self.w.bundle), B.dumps(json.loads(B.dumps(self.w.bundle))))

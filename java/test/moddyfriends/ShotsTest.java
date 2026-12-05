@@ -179,12 +179,20 @@ public class ShotsTest extends T.Fixture {
     public void testEveryScreenPaints() throws Exception {
         if (!java.awt.GraphicsEnvironment.isHeadless()) throw new T.Skip("painted headless only");
         app.show(App.START);
-        T.contains(screen(), "Play Minecraft with your friends");
-        T.contains(screen(), "Remove friend play");
+        String s = screen();
+        T.contains(s, "Let friends join my game");
+        T.contains(s, "Add friends-only joining and voice chat to your Minecraft. Your friends get your mods automatically.");
+        T.contains(s, "Join a friend's game");
+        T.contains(s, "Use the invite a friend sent you. This sets up a separate game that matches theirs, and your own game "
+                + "isn't changed.");
+        T.contains(s, "Just install Moddy");
+        T.contains(s, "Moddy on its own, for playing by yourself.");
+        T.contains(s, "Fix my setup");
         shot(1, "start");
 
         app.show(App.HOST_PICK);
-        String s = screen();
+        s = screen();
+        T.contains(s, "A new game made for you");
         T.contains(s, "My Adventure Pack");
         T.contains(s, "Full support");
         T.contains(s, "Not supported: Moddy Friends is not released for this version yet");   // the interim bundle (F21)
@@ -234,7 +242,7 @@ public class ShotsTest extends T.Fixture {
                 List.of("isle")));
         set("pasted", Invite.link(code));
         app.show(App.JOIN_PASTE);
-        T.contains(screen(), "Paste the link your friend sent you");
+        T.contains(screen(), "Paste the invite your friend sent you");
         shot(6, "join-paste-the-link");
 
         Core.Context ctx = (Core.Context) get("ctx");
@@ -335,6 +343,62 @@ public class ShotsTest extends T.Fixture {
         app.show(App.FRIENDS);
         T.contains(screen(), "No Java account has this name");
         shot(19, "friends-no-such-account");
+
+        // Let friends join my game, with no NeoForge game here: a new one made for you (#22)
+        set("found", new ArrayList<Instances.Instance>());
+        set("chosen", null);
+        app.show(App.HOST_PICK);
+        s = screen();
+        T.contains(s, "No NeoForge game here can host yet, so a new one is made for you");
+        T.contains(s, "A new game made for you");
+        T.contains(s, "its own profile, \"Play with friends\"");
+        T.check(get("chosen") == get("newGame"), "the new game is chosen");
+        shot(20, "host-no-game-a-new-one");
+        Core.HostPlan np = Core.planHostNew(Bundle.newestLocal(Bundle.folder(T.root().resolve("bundles"))), "1.21.8", mc, true,
+                List.of(), x -> {});
+        Core.sign(np, Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
+        set("hostPlan", np);
+        app.show(App.HOST_INSTALL);
+        pr = progress();
+        pr.progress("Minecraft's files", 2, 2);
+        pr.progress("NeoForge's installer", 0, 0);
+        s = screen();
+        T.contains(s, "Making your new game");
+        T.contains(s, "NeoForge 21.8.57");
+        T.contains(s, "The profile \"Play with friends\"");
+        shot(21, "host-making-a-new-game");
+        app.show(App.HOST_DONE);
+        T.contains(screen(), "Open the Minecraft Launcher, pick Play with friends, press Play, open a world and choose Open to LAN.");
+        shot(22, "host-new-game-invite-friends");
+
+        // Just install Moddy
+        app.show(App.SOLO_PICK);
+        s = screen();
+        T.contains(s, "Just install Moddy");
+        T.contains(s, "Minecraft 1.21.8");
+        T.contains(s, "Minecraft 26.3");
+        T.contains(s, "Also Play with friends");
+        T.eq("1.21.8", get("soloMc"));
+        shot(23, "solo-choose-a-version");
+        Core.SoloPlan sp = Core.planSolo(Bundle.newestLocal(Bundle.folder(T.root().resolve("bundles"))), "1.21.8", mc);
+        set("soloPlan", sp);
+        app.show(App.SOLO_INSTALL);
+        pr = progress();
+        pr.progress("Minecraft's files", 2, 2);
+        pr.progress("The Launcher's Java", 61, 137);
+        s = screen();
+        T.contains(s, "Setting up Moddy");
+        T.contains(s, "Moddy the Wish Watch 1.0.9");
+        T.notContains(s, "e4all");
+        shot(24, "solo-setting-up");
+        app.show(App.SOLO_DONE);
+        T.contains(screen(), "pick Moddy and press Play");
+        shot(25, "solo-all-set");
+
+        // join <code> from the command line: a hostile code opens the window at what is wrong, and nothing is written
+        app.openJoin("https://example.invalid/../../x?i=%00;rm -rf /");
+        T.eq(App.JOIN_BAD, get("showing"));
+        shot(26, "join-from-the-command-line-refused");
         System.out.println("      screenshots: " + OUT.toAbsolutePath());
     }
 
@@ -361,7 +425,8 @@ public class ShotsTest extends T.Fixture {
             BufferedImage plain = paint();
             Ui.pretendAlt = true;
             T.check(!same(plain, paint()), "Alt underlines the mnemonic letters on Start");
-            Ui.pretendFocus = component(app.root(), Ui.Card.class, "Host a game");
+            Ui.pretendFocus = component(app.root(), Ui.Card.class, "Let friends join my game");
+            T.check(Ui.pretendFocus != null, "the first card");
             shot(14, "start-keyboard-focus-and-alt");
 
             Ui.pretendAlt = false;
@@ -397,7 +462,7 @@ public class ShotsTest extends T.Fixture {
         set("nameState", 2);
         set("friendState", 2);
         set("friendWho", Json.obj("name", "ExamplePlayer", "uuid", World.UUID));
-        for (String sc : List.of(App.START, App.HOST_PICK, App.HOST_NAME, App.JOIN_PASTE, App.FIX, App.FRIENDS)) {
+        for (String sc : List.of(App.START, App.HOST_PICK, App.HOST_NAME, App.JOIN_PASTE, App.FIX, App.FRIENDS, App.SOLO_PICK)) {
             app.show(sc);
             Component card = null;
             for (Component c : app.root().getComponents()) if (c.isVisible()) card = c;

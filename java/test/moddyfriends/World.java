@@ -120,6 +120,29 @@ public final class World implements Net {
         return bundle;
     }
 
+    /**
+     * The fixture bundle with Just Moddy recorded apart (#22, tests/helpers.py's make_solo): {@code solo} for every
+     * version with a full Moddy release, 26.3 (also after makeInterim) and 1.21.10, which only Just Moddy offers.
+     */
+    public Map<String, Object> makeSolo() throws IOException {
+        Map<String, Object> solo = new LinkedHashMap<>(), versions = Json.map(bundle.get("versions"));
+        for (Map.Entry<String, Object> e : versions.entrySet()) {
+            Map<String, Object> v = Json.map(e.getValue());
+            Object rel = Json.mapOrEmpty(v, "moddy").get("release");
+            if (Json.truthy(rel)) solo.put(e.getKey(), Json.obj("neoforge", v.get("neoforge"), "neoforge_from", "test", "moddy", rel));
+        }
+        if (!solo.containsKey("26.3"))
+            solo.put("26.3", Json.obj("neoforge", "26.3.0.117", "neoforge_from", "test",
+                    "moddy", gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", "1.0.9", "26.3")));
+        solo.put("1.21.10", Json.obj("neoforge", "21.10.64", "neoforge_from", "test",
+                "moddy", gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", "1.0.9", "1.21.10")));
+        bundle.put("solo", solo);
+        Json.map(bundle.get("unsupported")).put("1.21.10", "Moddy Friends is not released for this version yet");
+        Bundle.validate(bundle);
+        writeBundle();
+        return bundle;
+    }
+
     Map<String, Object> gh(String repo, String series, String ver, String mc) {
         String asset = (series.equals("moddingfromamod") ? series : "moddy" + series) + "-" + ver + "+mc" + mc + ".jar";
         String tag = series + "-" + ver + "-mc" + mc;

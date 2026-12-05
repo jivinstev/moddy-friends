@@ -86,6 +86,24 @@ class World:
         (self.bundle_dir / f"{b['id']}.json").write_text(B.dumps(b), encoding="utf-8")
         return b
 
+    def make_solo(self):
+        """The fixture bundle with Just Moddy recorded apart (#22): `solo` for every version with a full Moddy release
+        (1.21.8 and 26.3, as `versions` pin them, or 26.3 alone after make_interim()) plus 1.21.10, which only Just
+        Moddy offers (NeoForge 21.10.64, Moddy 1.0.9). Rewrites its file."""
+        b = self.bundle
+        solo = {mc: {"neoforge": v["neoforge"], "neoforge_from": "test", "moddy": v["moddy"]["release"]}
+                for mc, v in b["versions"].items() if (v.get("moddy") or {}).get("release")}
+        if "26.3" not in solo:
+            solo["26.3"] = {"neoforge": "26.3.0.117", "neoforge_from": "test",
+                            "moddy": self.gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", "1.0.9", "26.3")}
+        solo["1.21.10"] = {"neoforge": "21.10.64", "neoforge_from": "test",
+                           "moddy": self.gh("jivinstev/ModdyTheWishWatch", "moddingfromamod", "1.0.9", "1.21.10")}
+        b["solo"] = solo
+        b.setdefault("unsupported", {})["1.21.10"] = "Moddy Friends is not released for this version yet"
+        B.validate(b)
+        (self.bundle_dir / f"{b['id']}.json").write_text(B.dumps(b), encoding="utf-8")
+        return b
+
     def gh(self, repo, series, ver, mc):
         asset = f"{series if series == 'moddingfromamod' else 'moddy' + series}-{ver}+mc{mc}.jar"
         tag = f"{series}-{ver}-mc{mc}"

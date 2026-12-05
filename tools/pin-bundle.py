@@ -2,7 +2,7 @@
 """Pin the multiplayer bundle: one file covering every Minecraft version the multiplayer mods support (F9).
 
     python3 tools/pin-bundle.py [--out-dir bundles] [--date YYYY-MM-DD] [--no-worlds] [--interim] [--hold KEY=VERSION ...]
-                                [--force] [--print]
+                                [--friends-from ID] [--force] [--print]
 
 For each Minecraft release version from 1.21.1 up (Modrinth's own game-version list, never a fixed one):
   * e4all (Modrinth `e4all`, F13) and Simple Voice Chat (`simple-voice-chat`): the newest NeoForge build for that
@@ -30,6 +30,15 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     a pre-release where a version has no full release, and the bundle then says so (`interim`, F21); nothing else
     ever pins one. While Moddy Friends has no release for any version (counting
     pre-releases only with --interim), it stays a disabled slot and no version is left out for it.
+
+Just Moddy (`solo`, #22): for every candidate version, friends or not, where Moddy has a FULL release: its newest,
+and the NeoForge it was built on (as above). A version Play with friends supports takes its entry from `versions`
+(the same NeoForge, Moddy = its full release), so the two kinds agree wherever both are offered.
+
+--friends-from ID keeps bundle ID's Play with friends part exactly as it is (`mods`, `versions`, `unsupported`,
+`interim`, `repositories`) and pins only Just Moddy: a new bundle that offers Just Moddy on more versions without
+moving a single friends pin (2026-12-05.1 keeps 2026-12-04.2's interim 1.21.8 that way). --interim and --hold then
+have nothing to do and are refused.
 
 --hold KEY=VERSION pins a Modrinth mod (e4all, voicechat, automodpack) to that version_number on every Minecraft
 version, as AutoModpack always is, with the reason recorded in its `why`: for an interim bundle, the versions the
@@ -416,6 +425,46 @@ def build(get, bid, worlds=True, log=print, git=run_git, interim=False, holds=No
         b["interim"] = (f"Moddy Friends {', '.join(sorted({v for v, _ in pre}, key=vkey))} for "
                         f"{', '.join(mc for _, mc in pre)} is a pre-release, pinned until the version ladder's full "
                         "releases replace it (F21)")
+    b["solo"] = solo_part(gh, mcs, versions)
+    b["summary"] = B.summarize(b)
+    return B.validate(json.loads(json.dumps(b)))
+
+
+def solo_part(gh, mcs, versions, log=None):
+    """Just Moddy's versions (#22): {mc: {"neoforge", "neoforge_from", "moddy": its newest full release}} for every
+    candidate version where Moddy has a full release; a version of `versions` (Play with friends) takes its entry from
+    there, so the two kinds agree."""
+    log = log or gh.log
+    out = {}
+    for mc in mcs:
+        v = versions.get(mc)
+        if v is not None:
+            rel = (v.get("moddy") or {}).get("release")
+            if rel:
+                out[mc] = {"neoforge": v["neoforge"], "neoforge_from": v["neoforge_from"], "moddy": rel}
+                log(f"  {mc}: Just Moddy as Play with friends: NeoForge {v['neoforge']}, Moddy {rel['version']}")
+            continue
+        md = pins_for(gh, MODDY_REPO, "moddingfromamod", mc, "moddingfromamod-{ver}+mc{mc}.jar")
+        rel = (md or {}).get("release")
+        if not rel:
+            continue
+        neo = props(gh.file_at(MODDY_REPO, rel["tag"], "gradle.properties")).get("neo_version")
+        if not neo:
+            log(f"  {mc}: Moddy {rel['version']} names no neo_version; Just Moddy not offered")
+            continue
+        out[mc] = {"neoforge": neo, "neoforge_from": f"Moddy {rel['tag']}", "moddy": dict(rel)}
+        log(f"  {mc}: Just Moddy only: NeoForge {neo}, Moddy {rel['version']}")
+    return out
+
+
+def build_solo(get, bid, base, log=print, git=run_git):
+    """Bundle `bid`: `base`'s Play with friends part unchanged, and Just Moddy pinned afresh (--friends-from)."""
+    gh = GitHub(get, git, log)
+    mcs = sorted(set(game_versions(get)) | set(base["versions"]) | set(base.get("unsupported") or {}), key=vkey)
+    b = {k: json.loads(json.dumps(base[k])) for k in ("schema", "repositories", "mods", "versions", "unsupported",
+                                                      "interim") if k in base}
+    b["id"] = bid
+    b["solo"] = solo_part(gh, mcs, b["versions"], log)
     b["summary"] = B.summarize(b)
     return B.validate(json.loads(json.dumps(b)))
 
@@ -448,6 +497,8 @@ def main(argv=None, get=http_get, log=print):
                          "bundle, F21; it says so)")
     ap.add_argument("--hold", action="append", default=[], metavar="KEY=VERSION",
                     help="pin a Modrinth mod to this version_number on every Minecraft version (e.g. e4all=2.5.5-neoforge)")
+    ap.add_argument("--friends-from", metavar="ID",
+                    help="keep bundle ID's Play with friends pins exactly, and pin only Just Moddy (#22)")
     ap.add_argument("--force", action="store_true", help="write even when the newest bundle says the same")
     ap.add_argument("--print", action="store_true", help="print the bundle, write nothing")
     a = ap.parse_args(argv)
@@ -461,8 +512,16 @@ def main(argv=None, get=http_get, log=print):
         holds[k] = ver
     out = pathlib.Path(a.out_dir)
     bid = next_id(out, a.date)
+    if a.friends_from and (a.interim or holds or a.no_worlds):
+        ap.error("--friends-from keeps that bundle's friends pins: --interim, --hold and --no-worlds have nothing to do")
     try:
-        b = build(get, bid, not a.no_worlds, log, interim=a.interim, holds=holds)
+        if a.friends_from:
+            base = B.load_local(a.friends_from, out)
+            if base is None:
+                raise Fail(f"--friends-from {a.friends_from}: no such bundle in {out}")
+            b = build_solo(get, bid, base, log)
+        else:
+            b = build(get, bid, not a.no_worlds, log, interim=a.interim, holds=holds)
     except (Fail, B.BadBundle, urllib.error.URLError, OSError, ValueError, KeyError) as e:
         log(f"pin-bundle: {e}")
         return 1
@@ -480,7 +539,8 @@ def main(argv=None, get=http_get, log=print):
     p = out / f"{bid}.json"
     with open(p, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    log(f"pin-bundle: wrote {p} ({len(b['versions'])} Minecraft versions: {', '.join(b['versions'])}; "
+    log(f"pin-bundle: wrote {p} (Play with friends: {', '.join(B.invite.sorted_mc(b['versions']))}; "
+        f"Just Moddy: {', '.join(B.solo_versions(b))}; "
         f"sha256 {hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]})")
     return 0
 

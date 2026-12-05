@@ -57,16 +57,18 @@ import static moddyfriends.ui.Ui.*;
 
 /**
  * The windowed installer: one window, a CardLayout of the approved design's screens (Start; Host: choose your game,
- * name and mods, installing, invite friends; Join: paste the link, check it, setting up, all set, a broken link; Fix
- * my setup; Your friends). Every decision is the core's (Core, Invite, Bundle), the same as the command line's; this class only asks
+ * name and mods, installing, invite friends; Join: paste the link, check it, setting up, all set, a broken link; Just
+ * Moddy: choose a version, setting up, all set; Fix my setup; Your friends). Every decision is the core's (Core, Invite, Bundle), the same as the command line's; this class only asks
  * and shows. Work runs off the event thread, with progress and Cancel.
  */
 public final class App {
     public static final String START = "start", HOST_PICK = "host-pick", HOST_NAME = "host-name", HOST_INSTALL = "host-install",
             HOST_DONE = "host-done", JOIN_PASTE = "join-paste", JOIN_CHECK = "join-check", JOIN_INSTALL = "join-install",
-            JOIN_DONE = "join-done", JOIN_BAD = "join-bad", FIX = "fix", FRIENDS = "friends";
+            JOIN_DONE = "join-done", JOIN_BAD = "join-bad", FIX = "fix", FRIENDS = "friends", SOLO_PICK = "solo-pick",
+            SOLO_INSTALL = "solo-install", SOLO_DONE = "solo-done";
     public static final List<String> HOST_STEPS = List.of("Choose your game", "Your name and mods", "Install", "Invite friends");
     public static final List<String> JOIN_STEPS = List.of("Paste the invitation", "Check it", "Set up");
+    public static final List<String> SOLO_STEPS = List.of("Choose a version", "Set up", "Play");
     public static final int W = 760, H = 506;          // the design's 760x540, less its 34 px drawing of a title bar
 
     final Net net;
@@ -101,7 +103,7 @@ public final class App {
         this.mcdir = mcdir;
         cards.setBackground(WHITE);
         for (String s : List.of(START, HOST_PICK, HOST_NAME, HOST_INSTALL, HOST_DONE, JOIN_PASTE, JOIN_CHECK, JOIN_INSTALL,
-                JOIN_DONE, JOIN_BAD, FIX, FRIENDS)) {
+                JOIN_DONE, JOIN_BAD, FIX, FRIENDS, SOLO_PICK, SOLO_INSTALL, SOLO_DONE)) {
             JPanel p = new JPanel(new BorderLayout());
             p.setBackground(WHITE);
             screens.put(s, p);
@@ -110,7 +112,10 @@ public final class App {
         cards.setPreferredSize(new Dimension(W, H));
     }
 
-    /** Opens the window (the event thread). {@code code}: an invitation to show on Join's first screen. */
+    /**
+     * Opens the window (the event thread). {@code code}: an invitation (from {@code join <code>} or a link): the window
+     * checks it at once and opens at its confirmation, or at what is wrong with it.
+     */
     public static void open(String code) {
         try {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
@@ -128,15 +133,19 @@ public final class App {
         f.pack();
         f.setMinimumSize(f.getSize());
         f.setLocationRelativeTo(null);
-        if (code != null && !code.isBlank()) {
-            app.pasted = code.strip();
-            app.show(JOIN_PASTE);
-        } else app.show(START);
+        if (code != null && !code.isBlank()) app.openJoin(code);
+        else app.show(START);
         f.setVisible(true);
     }
 
     public JComponent root() {
         return cards;
+    }
+
+    /** An invitation given on the command line: checked as untrusted text, then its confirmation (or why not). */
+    public void openJoin(String code) {
+        show(JOIN_PASTE);
+        checkInvitation(code);
     }
 
     /** Builds screen {@code name} from the current state and shows it. */
@@ -156,6 +165,9 @@ public final class App {
             case JOIN_BAD: joinBad(p); break;
             case FIX: fix(p); break;
             case FRIENDS: friends(p); break;
+            case SOLO_PICK: soloPick(p); break;
+            case SOLO_INSTALL: soloInstall(p); break;
+            case SOLO_DONE: soloDone(p); break;
             default: break;
         }
         showing = name;
@@ -226,25 +238,33 @@ public final class App {
         Btn close = new Btn("Close", false, KeyEvent.VK_C, e -> {
             if (frame != null) frame.dispose();
         });
-        Link remove = new Link("Remove friend play…", 13f, e -> show(FIX));
-        Column b = frame(p, null, remove, close);
-        b.add(h1("Play Minecraft with your friends"));
-        b.add(body("Keep your mods. Invite your friends. Play and talk together.", 15f));
+        Row more = new Row(8);
+        more.add(new Btn("Your friends", false, KeyEvent.VK_Y, e -> {
+            friendsSaid = null;
+            show(FRIENDS);
+        }));
+        more.add(new Btn("Fix my setup", false, KeyEvent.VK_F, e -> show(FIX)));
+        Column b = frame(p, null, more, close);
+        b.add(h1("Moddy for Minecraft"));
         Column choices = new Column(10, new Insets(0, 0, 0, 0));
-        Card host = new Card("Host a game", "Add friend play to a Minecraft you already have, and get a link to send your friends.",
-                KeyEvent.VK_H, e -> show(HOST_PICK));
+        Card host = new Card("Let friends join my game", "Add friends-only joining and voice chat to your Minecraft. Your "
+                + "friends get your mods automatically.", KeyEvent.VK_L, e -> {
+                    found = null;
+                    chosen = null;
+                    show(HOST_PICK);
+                });
         choices.add(host);
-        choices.add(new Card("Join a friend", "Use the invitation link a friend sent you. You get a separate profile that matches theirs.",
-                KeyEvent.VK_J, e -> {
+        choices.add(new Card("Join a friend's game", "Use the invite a friend sent you. This sets up a separate game that "
+                + "matches theirs, and your own game isn't changed.", KeyEvent.VK_J, e -> {
                     if (pasted.isEmpty()) pasted = clipboardInvitation();
                     show(JOIN_PASTE);
                 }));
-        choices.add(new Pair(10, new Card("Your friends", "Who can join the games you host.", KeyEvent.VK_Y, e -> {
-            friendsSaid = null;
-            show(FRIENDS);
-        }), new Card("Fix my setup", "Put back what a launcher update removed.", KeyEvent.VK_F, e -> show(FIX))));
+        choices.add(new Card("Just install Moddy", "Moddy on its own, for playing by yourself.", KeyEvent.VK_M, e -> {
+            soloMc = null;
+            show(SOLO_PICK);
+        }));
         b.add(choices);
-        b.gapAbove(choices, 18);
+        b.gapAbove(choices, 16);
         b.push();
         b.add(new MarkLine(Mark.DONE, List.of(plain(javaLine != null ? javaLine : javaLine())), 12.5f, MUTED, false, 8));
         firstFocus.put(START, host);
@@ -306,7 +326,9 @@ public final class App {
             if (GraphicsEnvironment.isHeadless()) return "";
             Object o = Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);
             String s = o instanceof String ? ((String) o).strip() : "";
-            return s.contains(Invite.JOIN_URL) && s.length() < 4096 ? s : "";
+            if (s.isEmpty() || s.length() >= 4096) return "";
+            Invite.decode(s);                       // only a valid invitation is filled in
+            return s;
         } catch (Exception e) {
             return "";
         }
@@ -319,25 +341,56 @@ public final class App {
         return bundle;
     }
 
+    /** The new game host can make (#22): an instance that does not exist yet, chosen like any other on Host 1. */
+    Instances.Instance newGame;
+
+    Instances.Instance newGame() {
+        if (newGame == null) {
+            Map<String, Object> bd = bundle();
+            List<String> vs = Invite.sortedMc(Json.map(bd.get("versions")).keySet());
+            String mcv = vs.get(vs.size() - 1);
+            Core.Target t = Core.hostTarget(mcdir, mcv);
+            newGame = new Instances.Instance("Minecraft Launcher", t.name, t.dir, mcv,
+                    (String) Bundle.version(bd, mcv).get("neoforge"), t.profile);
+        }
+        return newGame;
+    }
+
     void hostPick(JPanel p) {
         Btn back = new Btn("Back", false, KeyEvent.VK_B, e -> show(START));
         Btn next = new Btn("Next", true, KeyEvent.VK_N, e -> {
             if (chosen != null) show(HOST_NAME);
         });
         Column b = frame(p, rail(HOST_STEPS, 0, false), null, back, next);
-        b.add(h1("Which game do you play in?"));
-        b.add(body("These are the NeoForge games found on this computer.", 14f));
+        b.add(h1("Which game should your friends join?"));
         if (found == null) found = Instances.discover(mcdir, ctx.roots);
-        Column list = new Column(8, new Insets(0, 0, 0, 0));
+        Map<String, Object> bd = bundle();
+        boolean any = false, made = false;
+        for (Instances.Instance i : found) {
+            any |= Core.hostable(bd, i);
+            made |= Core.isHostGame(i.gameDir);
+        }
+        b.add(body(any ? "Your NeoForge games on this computer, or a new one made for you."
+                : "No NeoForge game here can host yet, so a new one is made for you: NeoForge, the friends mods and Moddy, in "
+                        + "its own launcher profile.", 14f));
+        ScrollColumn list = new ScrollColumn(8);
         ButtonGroup g = new ButtonGroup();
         List<RadioRow> rows = new ArrayList<>();
-        Map<String, Object> bd = bundle();
-        if (chosen != null && !found.contains(chosen)) chosen = null;
-        for (Instances.Instance i : found) {
-            boolean ok = Bundle.supports(bd, i.mc);
+        if (chosen != null && chosen != newGame && !found.contains(chosen)) chosen = null;
+        // the games it can host, then the new one, then the ones it cannot (greyed, with why)
+        List<Instances.Instance> offer = new ArrayList<>();
+        for (Instances.Instance i : found) if (Core.hostable(bd, i)) offer.add(i);
+        if (!made) offer.add(newGame());
+        for (Instances.Instance i : found) if (!Core.hostable(bd, i)) offer.add(i);
+        for (Instances.Instance i : offer) {
+            boolean fresh = i == newGame;
+            boolean ok = fresh || Core.hostable(bd, i);
             boolean moddy = ok && Json.truthy(Json.mapOrEmpty(Bundle.version(bd, i.mc), "moddy").get("release"));
-            String detail = i.launcher + " · Minecraft " + i.mc + " · NeoForge " + i.neoforge;
-            RadioRow r = new RadioRow(i.name, detail, ok ? null : "Not supported: " + Invite.whyUnsupported(bd, i.mc),
+            String detail = fresh ? "Minecraft " + i.mc + " · NeoForge " + i.neoforge + " · its own profile, \"" + i.name + "\""
+                    : i.launcher + " · Minecraft " + i.mc + " · NeoForge " + i.neoforge;
+            String why = ok ? null : Core.isSolo(i.gameDir) ? "Your Just Moddy game: it stays as it is."
+                    : "Not supported: " + Invite.whyUnsupported(bd, i.mc);
+            RadioRow r = new RadioRow(fresh ? "A new game made for you" : i.name, detail, why,
                     ok ? (moddy ? "Full support" : "Friends only, no Moddy") : null, moddy ? OK : MUTED);
             r.setEnabled(ok);
             if (ok && chosen == null) chosen = i;
@@ -351,14 +404,30 @@ public final class App {
             list.add(r);
         }
         arrowKeys(g, rows);
-        if (found.isEmpty())
-            list.add(markBox(Mark.WARN, WARN_TINT, null, new Text(List.of(bold("No NeoForge game was found. "),
-                    plain("Make a NeoForge profile or instance in your launcher, or choose its folder below.")), 13.5f, INK, false, 1.5f)));
-        b.add(list);
+        b.add(scrollRows(list, rows, 262));
         b.add(b.keepWidth(new Link("My game isn't listed: choose its folder…", 13f, e -> chooseFolder())));
         next.setEnabled(chosen != null);
         for (RadioRow r : rows) if (r.isSelected()) firstFocus.put(HOST_PICK, r);
         if (rows.stream().noneMatch(RadioRow::isSelected)) firstFocus.put(HOST_PICK, next);
+    }
+
+    /** Rows in a list that scrolls past {@code max} px, keeping the row with keyboard focus in sight. */
+    static javax.swing.JScrollPane scrollRows(ScrollColumn list, List<RadioRow> rows, int max) {
+        javax.swing.JScrollPane sp = new javax.swing.JScrollPane(list, javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        sp.setBorder(null);
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        sp.getVerticalScrollBar().setUnitIncrement(20);
+        sp.setPreferredSize(new Dimension(520, Math.min(list.heightFor(520), max)));
+        for (RadioRow r : rows)
+            r.addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override
+                public void focusGained(java.awt.event.FocusEvent e) {
+                    r.scrollRectToVisible(new java.awt.Rectangle(0, 0, r.getWidth(), r.getHeight()));
+                }
+            });
+        return sp;
     }
 
     void chooseFolder() {
@@ -377,7 +446,7 @@ public final class App {
         l.add(i);
         for (Instances.Instance x : found) if (!Files2.samePath(x.gameDir, i.gameDir)) l.add(x);
         found = l;
-        chosen = Bundle.supports(bundle(), i.mc) ? i : null;
+        chosen = Core.hostable(bundle(), i) ? i : null;
         show(HOST_PICK);
     }
 
@@ -564,14 +633,15 @@ public final class App {
         List<String> worlds = new ArrayList<>();
         for (Map.Entry<String, CheckRow> e : worldBoxes.entrySet()) if (e.getValue().isSelected()) worlds.add(e.getKey());
         try {
-            hostPlan = Core.planHost(bundle(), chosen, moddyBox.isSelected(), worlds, s -> {});
+            hostPlan = chosen == newGame ? Core.planHostNew(bundle(), chosen.mc, mcdir, moddyBox.isSelected(), worlds, s -> {})
+                    : Core.planHost(bundle(), chosen, moddyBox.isSelected(), worlds, s -> {});
             Core.sign(hostPlan, who);
         } catch (Refuse r) {
             JOptionPane.showMessageDialog(frame, r.getMessage(), "Can't host this game", JOptionPane.WARNING_MESSAGE);
             return;
         }
         show(HOST_INSTALL);
-        Work w = new Work(progress, () -> Core.installHost(hostPlan, net, progress.feedback(running), ctx.cache), () -> show(HOST_DONE));
+        Work w = new Work(progress, () -> Core.installHost(hostPlan, net, progress.feedback(running), ctx), () -> show(HOST_DONE));
         running = w;
         w.execute();
     }
@@ -579,15 +649,23 @@ public final class App {
     void hostInstall(JPanel p) {
         Btn cancel = new Btn("Cancel", false, KeyEvent.VK_C, e -> cancelOrBack(HOST_NAME));
         Column b = frame(p, rail(HOST_STEPS, 2, false), null, cancel);
-        b.add(h1("Adding friend play to " + chosen.name));
+        boolean fresh = hostPlan.newGame != null;
+        b.add(h1(fresh ? "Making your new game" : "Adding friend play to " + chosen.name));
         progress = new Progress(cancel);
-        progress.task("check", Mark.DONE, "Checked " + chosen.name + ": Minecraft " + chosen.mc + ", NeoForge " + chosen.neoforge);
+        if (fresh) {
+            progress.task("Minecraft's files", Mark.TODO, "Minecraft " + hostPlan.mc);
+            progress.task("The Launcher's Java", Mark.TODO, "The Minecraft Launcher's Java");
+            progress.task("NeoForge's installer", Mark.TODO, "NeoForge " + hostPlan.neoforge);
+        } else
+            progress.task("check", Mark.DONE, "Checked " + chosen.name + ": Minecraft " + chosen.mc + ", NeoForge " + chosen.neoforge);
         for (Core.Spec s : hostPlan.specs) progress.file(s.name, display(hostPlan.bundle, hostPlan.mc, s), shortName(s), s.size);
         progress.task("settings", Mark.TODO, "Set e4all's Online Mode and what AutoModpack sends");
+        if (fresh) progress.task("profile", Mark.TODO, "The profile \"" + hostPlan.newGame.name + "\"");
         progress.task("link", Mark.TODO, "Make your invitation link");
         progress.into(b);
-        b.add(body("Your worlds, settings and other mods are not touched. Only these files are added, and Fix my setup can put "
-                + "them back.", 13f));
+        b.add(body(fresh ? "Close the Minecraft Launcher while this runs: it rewrites its profile list. Your own games, worlds "
+                + "and mods are not touched." : "Your worlds, settings and other mods are not touched. Only these files are added, "
+                + "and Fix my setup can put them back.", 13f));
         firstFocus.put(HOST_INSTALL, cancel);
     }
 
@@ -664,8 +742,11 @@ public final class App {
             show(FRIENDS);
         }));
         then.add(first);
-        then.add(numbered(2, List.of(plain("Open your launcher, play " + chosen.name + ", open a world and choose "),
-                bold("Open to LAN"), plain("."))));
+        then.add(numbered(2, hostPlan.newGame != null
+                ? List.of(plain("Open the Minecraft Launcher, pick "), bold(hostPlan.newGame.name), plain(", press Play, open a "
+                        + "world and choose "), bold("Open to LAN"), plain("."))
+                : List.of(plain("Open your launcher, play " + chosen.name + ", open a world and choose "), bold("Open to LAN"),
+                        plain("."))));
         then.add(numbered(3, List.of(plain("Send your friends the address e4all puts in the chat. When a friend first joins, "
                 + "AutoModpack gives them the rest of your mods and settings."))));
         if (hostPlan.moddy == null && moddyVersion == null)
@@ -683,8 +764,8 @@ public final class App {
         Btn back = new Btn("Back", false, KeyEvent.VK_B, e -> show(START));
         Btn next = new Btn("Next", true, KeyEvent.VK_N, e -> checkInvitation(pasteArea.getText()));
         Column b = frame(p, rail(JOIN_STEPS, 0, false), null, back, next);
-        b.add(h1("Join a friend"));
-        b.add(body("Paste the link your friend sent you. If you opened it on our website first, it is already filled in.", 14f));
+        b.add(h1("Join a friend's game"));
+        b.add(body("Paste the invite your friend sent you. If it is already copied, it is filled in for you.", 14f));
         b.add(label("Invitation link"));
         pasteArea = area(pasted);
         pasteArea.getAccessibleContext().setAccessibleName("Invitation link");
@@ -850,12 +931,103 @@ public final class App {
             show(JOIN_PASTE);
         });
         Column b = frame(p, rail(JOIN_STEPS, 0, false), null, back, again);
-        b.add(h1("Join a friend"));
+        b.add(h1("Join a friend's game"));
         Column t = new Column(4, new Insets(0, 0, 0, 0));
         t.add(new Text(badLink[0], 14.5f, WARN, true, 1.4f));
         t.add(new Text(badLink[1], 13.5f, INK, false, 1.5f));
         b.add(markBox(Mark.WARN, WARN_TINT, null, t));
         firstFocus.put(JOIN_BAD, again);
+    }
+
+    // ── Just Moddy (#22): choose a version, setting up, all set ──────────────────────────────────────────────────
+
+    /** The version chosen on Just Moddy's first screen; null: the bundle's default. */
+    String soloMc;
+    Core.SoloPlan soloPlan;
+
+    void soloPick(JPanel p) {
+        Btn back = new Btn("Back", false, KeyEvent.VK_B, e -> show(START));
+        Btn install = new Btn("Install", true, KeyEvent.VK_I, e -> startSolo());
+        Column b = frame(p, rail(SOLO_STEPS, 0, false), null, back, install);
+        b.add(h1("Just install Moddy"));
+        b.add(body("Moddy the Wish Watch on its own, for playing by yourself: NeoForge and Moddy in a new launcher profile, "
+                + "with no multiplayer mods.", 14f));
+        Map<String, Object> bd = bundle();
+        List<String> order = Core.soloOrder(bd);
+        if (soloMc == null || !order.contains(soloMc)) soloMc = Bundle.soloDefault(bd);
+        b.add(label("Minecraft version"));
+        ScrollColumn list = new ScrollColumn(8);
+        ButtonGroup g = new ButtonGroup();
+        List<RadioRow> rows = new ArrayList<>();
+        for (String v : order) {
+            Map<String, Object> e = Bundle.soloVersions(bd).get(v);
+            boolean both = Bundle.friendsSupports(bd, v);
+            RadioRow r = new RadioRow("Minecraft " + v, "NeoForge " + e.get("neoforge") + " · Moddy "
+                    + Json.map(e.get("moddy")).get("version"), null, both ? "Also Play with friends" : null, OK);
+            r.setSelected(v.equals(soloMc));
+            r.addActionListener(x -> {
+                soloMc = v;
+                list.repaint();
+            });
+            g.add(r);
+            rows.add(r);
+            list.add(r);
+        }
+        arrowKeys(g, rows);
+        javax.swing.JScrollPane sp = scrollRows(list, rows, 192);
+        b.add(sp);
+        b.gapAbove(sp, 6);
+        b.push();
+        Box note = new Box(TINT, null, new Insets(12, 14, 12, 14), 0);
+        note.add(new Text(List.of(plain("This makes a new profile, "), bold(Core.SOLO_NAME), plain(", in your Minecraft Launcher. "
+                + "Your own games, worlds and mods stay as they are.")), 13.5f, INK, false, 1.5f));
+        b.add(note);
+        install.setEnabled(soloMc != null);
+        for (RadioRow r : rows) if (r.isSelected()) firstFocus.put(SOLO_PICK, r);
+    }
+
+    void startSolo() {
+        try {
+            soloPlan = Core.planSolo(bundle(), soloMc, mcdir);
+        } catch (Refuse r) {
+            JOptionPane.showMessageDialog(frame, r.getMessage(), "Can't set up Moddy here", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        show(SOLO_INSTALL);
+        Work w = new Work(progress, () -> Core.installSolo(soloPlan, net, progress.feedback(running), ctx), () -> show(SOLO_DONE));
+        running = w;
+        w.execute();
+    }
+
+    void soloInstall(JPanel p) {
+        Btn cancel = new Btn("Cancel", false, KeyEvent.VK_C, e -> cancelOrBack(SOLO_PICK));
+        Column b = frame(p, rail(SOLO_STEPS, 1, false), null, cancel);
+        b.add(h1("Setting up Moddy"));
+        progress = new Progress(cancel);
+        progress.task("Minecraft's files", Mark.TODO, "Minecraft " + soloPlan.mc);
+        progress.task("The Launcher's Java", Mark.TODO, "The Minecraft Launcher's Java");
+        progress.task("NeoForge's installer", Mark.TODO, "NeoForge " + soloPlan.neoforge());
+        for (Core.Spec s : soloPlan.specs) progress.file(s.name, display(soloPlan.bundle, soloPlan.mc, s), shortName(s), s.size);
+        progress.task("profile", Mark.TODO, "The profile \"" + soloPlan.target.name + "\"");
+        progress.into(b);
+        b.add(body("Close the Minecraft Launcher while this runs: it rewrites its profile list. Your own worlds and mods are not "
+                + "touched.", 13f));
+        firstFocus.put(SOLO_INSTALL, cancel);
+    }
+
+    void soloDone(JPanel p) {
+        Btn done = new Btn("Done", true, KeyEvent.VK_D, e -> show(START));
+        Column b = frame(p, rail(SOLO_STEPS, 2, true), null, done);
+        b.add(h1("All set"));
+        Column steps = new Column(10, new Insets(0, 0, 0, 0));
+        steps.add(numbered(1, List.of(plain("Open the Minecraft Launcher, pick "), bold(soloPlan.target.name),
+                plain(" and press Play. Sign in if it asks."))));
+        steps.add(numbered(2, List.of(plain("Open a world, or make a new one: Moddy the Wish Watch is part of the game."))));
+        b.add(steps);
+        b.push();
+        b.add(body("To play with friends later, open this installer again and choose Let friends join my game: the profile "
+                + "\"" + soloPlan.target.name + "\" stays as it is.", 12.5f));
+        firstFocus.put(SOLO_DONE, done);
     }
 
     // ── Fix my setup ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -1306,7 +1478,7 @@ public final class App {
             c.add(bar);
             c.add(line);
             b.add(c);
-            Column list = new Column(10, new Insets(0, 0, 0, 0));
+            Column list = new Column(tasks.size() > 9 ? 4 : 10, new Insets(0, 0, 0, 0));   // a long list packs closer
             for (MarkLine m : tasks.values()) list.add(m);
             b.add(list);
         }
