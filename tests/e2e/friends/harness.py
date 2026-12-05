@@ -388,6 +388,8 @@ class Ctx:
             # and otherwise talks to Mojang ("Ignoring hosts properties"); older authlib reads account and auth.
             for k in ("session", "services", "profiles", "account", "auth"):
                 p[f"minecraft.api.{k}.host"] = self.standin_url
+            # authlib 10 (Minecraft 26.3) finds every service through one discovery document
+            p["minecraft.api.discovery.host"] = self.standin_url + "/discovery"
         if self.lobby_url and self.lobby_url != PROD_LOBBY:
             p["moddyfriends.lobbyUrl"] = self.lobby_url
         return p

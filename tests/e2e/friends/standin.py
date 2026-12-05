@@ -18,6 +18,9 @@ offline game gives that name. It answers:
                                                        installer's name check, which asks api.mojang.com)
   GET  /minecraft/profile/lookup/name/<name>         the same (the game's own name lookup, on the services host)
   POST /minecraft/profile/lookup/bulk/byname         [{"id", "name"}, ...] for the real ones among the names
+  GET  /discovery                                    authlib 10's (Minecraft 26.3's) services discovery: every
+                                                       endpoint those games use, on this stand-in
+                                                       (-Dminecraft.api.discovery.host=<base>/discovery)
   everything else                                    404
 
     python3 standin.py --real TestHost,TestFriend,TestStranger [--bind 127.0.0.1] [--port 8765]
@@ -132,6 +135,8 @@ def handler(acc, log=None):
                 # a Microsoft account's game asks this at start; multiplayer allowed, as for a player whose guardian
                 # has allowed it
                 self._send(200, PLAYER_ATTRIBUTES)
+            elif u.path == "/discovery":
+                self._send(200, discovery("http://" + (self.headers.get("Host") or "127.0.0.1")))
             elif u.path == "/publickeys":
                 self._send(200, {"profilePropertyKeys": [], "playerCertificateKeys": []})
             else:
@@ -143,6 +148,21 @@ def handler(acc, log=None):
                 log("standin: " + (fmt % args).split("?", 1)[0])
 
     return H
+
+
+def discovery(base):
+    """authlib 10's discovery document (DiscoveryResponse): each service's endpoints by name, every one on `base`."""
+    def eps(**kw):
+        return {"endpoints": {k: {"uri": base + v, "validUris": [base]} for k, v in kw.items()}}
+    d = {"product": "minecraft",
+         "authentication": eps(getPublicKeys="/publickeys"),
+         "session": eps(join="/session/minecraft/join", verify="/session/minecraft/hasJoined",
+                        getProfileById="/session/minecraft/profile/{profileId}"),
+         "player": eps(getAttributes="/player/attributes"),
+         "profiles": eps(getByName="/minecraft/profile/lookup/name/{name}",
+                         getManyByName="/minecraft/profile/lookup/bulk/byname"),
+         "telemetry": {"endpoints": {}}}
+    return {"environment": "tier1-standin", "product": "minecraft", "discovery": d}
 
 
 PLAYER_ATTRIBUTES = {

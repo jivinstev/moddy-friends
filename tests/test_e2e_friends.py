@@ -89,6 +89,17 @@ class StandinTest(unittest.TestCase):
             # a Microsoft account's game at start: multiplayer allowed
             attrs = json.loads(get("/player/attributes")[1])
             self.assertTrue(attrs["privileges"]["multiplayerServer"]["enabled"])
+            # authlib 10's discovery: every endpoint the games use, on this stand-in, each answering
+            d = json.loads(get("/discovery")[1])
+            self.assertNotEqual(d["environment"], "offline")
+            ep = {(svc, k): v["uri"] for svc, e in d["discovery"].items() if isinstance(e, dict)
+                  for k, v in e.get("endpoints", {}).items()}
+            for key in (("session", "join"), ("session", "verify"), ("session", "getProfileById"),
+                        ("profiles", "getByName"), ("profiles", "getManyByName"), ("player", "getAttributes"),
+                        ("authentication", "getPublicKeys")):
+                self.assertTrue(ep[key].startswith(base + "/"), key)
+            self.assertEqual(get(ep[("profiles", "getByName")].replace("{name}", "TestFriend")[len(base):])[0], 200)
+            self.assertEqual(get(ep[("authentication", "getPublicKeys")][len(base):])[0], 200)
         finally:
             srv.shutdown()
             srv.server_close()
@@ -238,6 +249,7 @@ class HarnessSwitchesTest(unittest.TestCase):
         # authlib 7+ ignores all of these unless services, session and profiles are all set
         for k in ("services", "session", "profiles", "account", "auth"):
             self.assertEqual(p[f"minecraft.api.{k}.host"], "http://127.0.0.1:1")
+        self.assertEqual(p["minecraft.api.discovery.host"], "http://127.0.0.1:1/discovery")
 
     def test_tier_2_needs_credentials_and_the_real_lobby(self):
         self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))
