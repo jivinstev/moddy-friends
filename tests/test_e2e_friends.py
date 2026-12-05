@@ -319,7 +319,7 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertFalse(self.H.bundle_pins_moddyfriends({"mods": {}, "versions": {"1.21.8": {"mods": {}}}}, "1.21.8"))
         real = self.H.choose_bundle("1.21.8", "2026-12-04.2")
         self.assertTrue(self.H.bundle_pins_moddyfriends(real, "1.21.8"))
-        self.assertFalse(self.H.bundle_pins_moddyfriends(self.H.choose_bundle("1.21.1", "2026-12-05.2"), "1.21.1"))
+        self.assertFalse(self.H.bundle_pins_moddyfriends(self.H.choose_bundle("1.21.1", "2026-12-04.1"), "1.21.1"))
         self.assertTrue(self.H.bundle_pins_moddyfriends(self.H.choose_bundle("1.21.1", "2026-12-05.3"), "1.21.1"))
 
     def test_a_carrier_is_pinned_for_the_ladders_versions(self):
