@@ -684,7 +684,9 @@ def env_allows(ctx):
     if not ctx.a.voice:
         # no audio rig (--no-voice): the game has no sound device and no microphone
         out += ["@allow error Failed to start microphone thread", "@allow error Failed to start sound manager",
-                "@allow error Error starting SoundSystem", "@allow error Failed to use OpenAL microphone"]
+                "@allow error Error starting SoundSystem", "@allow error Failed to use OpenAL microphone",
+                # Simple Voice Chat on 26.3 says it as an uncaught exception in its microphone thread
+                "@allow error Uncaught exception in thread MicrophoneThread"]
     return out
 
 
@@ -813,15 +815,24 @@ def window_point(w, h, gui_xy):
 def click_friends_button(game):
     """Click Moddy Friends' Friends button on the game's pause menu, in its window; the point clicked, or None."""
     env = dict(os.environ, DISPLAY=f":{game.display}")
-    r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Minecraft"], env=env, capture_output=True,
-                       text=True, encoding="utf-8")
+
+    def search(*how):
+        r = subprocess.run(["xdotool", "search", *how], env=env, capture_output=True, text=True, encoding="utf-8")
+        return r.stdout.split()
+    # the title is "Minecraft* <version>" on GLFW versions; 26.3's SDL3 window was not found by it, so by the game's
+    # process next, then any mapped window (the game is the only one on its own Xvfb display)
+    pid = str(game.proc.pid) if game.proc else ""
+    wids = (search("--onlyvisible", "--name", "Minecraft") or (search("--onlyvisible", "--pid", pid) if pid else [])
+            or search("--onlyvisible", "--name", "."))
     best = None
-    for wid in r.stdout.split():
+    for wid in wids:
         g = subprocess.run(["xdotool", "getwindowgeometry", "--shell", wid], env=env, capture_output=True, text=True,
                            encoding="utf-8").stdout
         m = dict(re.findall(r"(WIDTH|HEIGHT)=(\d+)", g))
         if m.get("WIDTH") and m.get("HEIGHT"):
             w, h = int(m["WIDTH"]), int(m["HEIGHT"])
+            if w < 320 or h < 240:
+                continue
             if best is None or w * h > best[1] * best[2]:
                 best = (wid, w, h)
     if not best:
