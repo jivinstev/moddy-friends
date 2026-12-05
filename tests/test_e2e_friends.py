@@ -89,6 +89,17 @@ class StandinTest(unittest.TestCase):
             # a Microsoft account's game at start: multiplayer allowed
             attrs = json.loads(get("/player/attributes")[1])
             self.assertTrue(attrs["privileges"]["multiplayerServer"]["enabled"])
+            # authlib 10's discovery: every endpoint the games use, on this stand-in, each answering
+            d = json.loads(get("/discovery")[1])
+            self.assertNotEqual(d["environment"], "offline")
+            ep = {(svc, k): v["uri"] for svc, e in d["discovery"].items() if isinstance(e, dict)
+                  for k, v in e.get("endpoints", {}).items()}
+            for key in (("session", "join"), ("session", "verify"), ("session", "getProfileById"),
+                        ("profiles", "getByName"), ("profiles", "getManyByName"), ("player", "getAttributes"),
+                        ("authentication", "getPublicKeys")):
+                self.assertTrue(ep[key].startswith(base + "/"), key)
+            self.assertEqual(get(ep[("profiles", "getByName")].replace("{name}", "TestFriend")[len(base):])[0], 200)
+            self.assertEqual(get(ep[("authentication", "getPublicKeys")][len(base):])[0], 200)
         finally:
             srv.shutdown()
             srv.server_close()
@@ -195,6 +206,50 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual(cmd("1.21.8"), "publish true survival 25565")
         self.assertEqual(cmd("26.2"), "publish true survival 25565")
         self.assertEqual(cmd("26.3"), "publish true 25565")
+
+    def test_a_red_run_prints_its_logs_scrubbed(self):
+        tok = fake_token(7)
+        jwt = "eyJ" + "a" * 12 + "." + "b" * 12 + "." + "c" * 6
+        with tempfile.TemporaryDirectory() as t:
+            out = pathlib.Path(t)
+            (out / "host-1").mkdir()
+            (out / "host-1" / "latest.log").write_text("\n".join(f"line {i}" for i in range(400))
+                                                       + f"\n--accessToken {tok}\nAuthorization: Bearer {jwt}\n"
+                                                       "joined x.e4mc.link#amp1=0123456789abcdef\n", encoding="utf-8")
+            (out / "standin.log").write_text("POST /session/minecraft/join 204\n", encoding="utf-8")
+            ctx = type("Ctx", (), {"out": out, "secrets": [tok]})()
+            tails = dict(self.H.log_tails(ctx))
+            self.assertEqual(sorted(tails), ["host-1/latest.log", "standin.log"])
+            host = tails["host-1/latest.log"]
+            self.assertEqual(len(host.splitlines()), self.H.TAIL_LINES)
+            self.assertNotIn("line 99\n", host)
+            for leak in (tok, jwt, "0123456789abcdef"):
+                self.assertNotIn(leak, host)
+            summ = out / "summary.txt"
+            buf = io.StringIO()
+            old = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summ)
+            try:
+                with contextlib.redirect_stdout(buf):
+                    self.H.print_log_tails(ctx)
+            finally:
+                if old is None:
+                    del os.environ["GITHUB_STEP_SUMMARY"]
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old
+            self.assertIn("===== BEGIN host-1/latest.log", buf.getvalue())
+            self.assertIn("===== END standin.log =====", buf.getvalue())
+            self.assertIn("standin.log", summ.read_text(encoding="utf-8"))
+            self.assertNotIn(tok, buf.getvalue() + summ.read_text(encoding="utf-8"))
+
+    def test_the_stand_in_is_every_host_authlib_reads(self):
+        ctx = self.H.Ctx.__new__(self.H.Ctx)
+        ctx.standin_url, ctx.lobby_url = "http://127.0.0.1:1", None
+        p = ctx.game_props()
+        # authlib 7+ ignores all of these unless services, session and profiles are all set
+        for k in ("services", "session", "profiles", "account", "auth"):
+            self.assertEqual(p[f"minecraft.api.{k}.host"], "http://127.0.0.1:1")
+        self.assertEqual(p["minecraft.api.discovery.host"], "http://127.0.0.1:1/discovery")
 
     def test_tier_2_needs_credentials_and_the_real_lobby(self):
         self.assertIn("--credentials", self.H.check_args(self.args("--session", "real", "--lobby", "prod")))

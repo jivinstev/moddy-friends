@@ -299,7 +299,10 @@ class Game:
             argv = argv[:main] + ["@" + str(self.argfile)]
         (self.outdir / "command.txt").write_text(" ".join(CR.redact(argv, secrets)), encoding="utf-8")
         (self.dir / "natives").mkdir(exist_ok=True)
-        env = dict(os.environ, DISPLAY=f":{self.display}", LIBGL_ALWAYS_SOFTWARE="1",
+        # SDL_VIDEO_FORCE_EGL: 26.3's window is SDL3, which asks for an sRGB-capable framebuffer; no GLX visual of Xvfb +
+        # Mesa has one, so the context is made through EGL on the same display (needs libegl1, libegl-mesa0). GLFW-era
+        # versions never read it.
+        env = dict(os.environ, DISPLAY=f":{self.display}", LIBGL_ALWAYS_SOFTWARE="1", SDL_VIDEO_FORCE_EGL="1",
                    XDG_DATA_HOME=str(self.ctx.work / "xdg" / XDG_DIRS[self.role]))
         env.update(self.ctx.audio_env(self.role))
         env.update(env_extra or {})
@@ -381,8 +384,12 @@ class Ctx:
     def game_props(self):
         p = {}
         if self.standin_url:
-            for k in ("session", "services", "account", "auth"):
+            # authlib 7+ (Minecraft 1.21.9 on) reads the hosts only when services, session AND profiles are all set,
+            # and otherwise talks to Mojang ("Ignoring hosts properties"); older authlib reads account and auth.
+            for k in ("session", "services", "profiles", "account", "auth"):
                 p[f"minecraft.api.{k}.host"] = self.standin_url
+            # authlib 10 (Minecraft 26.3) finds every service through one discovery document
+            p["minecraft.api.discovery.host"] = self.standin_url + "/discovery"
         if self.lobby_url and self.lobby_url != PROD_LOBBY:
             p["moddyfriends.lobbyUrl"] = self.lobby_url
         return p
@@ -394,6 +401,7 @@ def accounts(ctx):
     if a.session == "real":
         creds = CR.read(a.credentials)
         acc = {r: {"name": c.name, "uuid": c.uuid, "token": c.token()} for r, c in creds.items()}
+        ctx.secrets = [x["token"] for x in acc.values() if x.get("token")]
     else:
         acc = {r: {"name": STUB_NAMES[r], "uuid": SI.real_uuid(STUB_NAMES[r]), "token": None} for r in ("host", "friend")}
     acc["madeup"] = {"name": STUB_NAMES["madeup"], "uuid": SI.offline_uuid(STUB_NAMES["madeup"]), "token": None}
@@ -1119,6 +1127,54 @@ def log_rule(ctx, acc, games):
            bad[0] if bad else "")
 
 
+TAIL_LINES = 300
+TOKENISH = [
+    (re.compile(r"(--accessToken|--clientId|--xuid)(\s+|=)\S+"), r"\1\2***"),
+    (re.compile(r"(?i)(bearer\s+|access_?token[\"'=: ]+|authorization[\"'=: ]+)[A-Za-z0-9._~+/=-]{8,}"), r"\1***"),
+    (re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+)?"), "***"),   # a JWT
+    (re.compile(r"#amp1=[0-9a-f]{8}[0-9a-f]+"), "#amp1=…"),
+]
+
+
+def scrub(text, secrets=()):
+    """A log made safe to print: the run's own secrets (tier 2's tokens), anything shaped like a token or a JWT, and an
+    invite's AutoModpack fingerprint, each masked. Tier 1 has no real account and no token; this holds either way."""
+    for x in secrets:
+        if x:
+            text = text.replace(x, "***")
+    for rx, rep in TOKENISH:
+        text = rx.sub(rep, text)
+    return text
+
+
+def log_tails(ctx, n=TAIL_LINES):
+    """[(label, its last n lines)] of each log a red run is read from: every game launch's latest.log and stdout
+    (e4all's relay logs into its game's log), the session stand-in's and the local lobby's; each scrubbed (scrub)."""
+    files = sorted(ctx.out.glob("*-*/latest.log")) + sorted(ctx.out.glob("*-*/stdout.log")) \
+        + [ctx.out / "standin.log", ctx.out / "lobby.log"]
+    out = []
+    for f in files:
+        t = read(f)
+        if t:
+            lines = [x[:400] for x in t.splitlines()[-n:]]
+            out.append((f.relative_to(ctx.out).as_posix(), scrub("\n".join(lines), getattr(ctx, "secrets", ()))))
+    return out
+
+
+def print_log_tails(ctx):
+    """A red run's log tails between BEGIN/END markers, on stdout (the CI log) and in $GITHUB_STEP_SUMMARY, so the run
+    can be read without its artifact."""
+    tails = log_tails(ctx)
+    for label, text in tails:
+        print(f"===== BEGIN {label} (last {TAIL_LINES} lines) =====\n{text}\n===== END {label} =====", flush=True)
+    summ = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summ and tails:
+        with open(summ, "a", encoding="utf-8") as fh:
+            for label, text in tails:
+                fh.write(f"\n<details><summary>{label} (last {TAIL_LINES} lines)</summary>\n\n````\n{text}\n````\n"
+                         "</details>\n")
+
+
 def finish(ctx, result):
     result["checks"] = ctx.checks.rows
     result["autoModpack_screens"] = ctx.amp_screens
@@ -1134,6 +1190,8 @@ def finish(ctx, result):
         md.append(f"| {r['title']} (`{r['id']}`) | {r['verdict']} | {str(r['detail']).replace('|', '/')[:200]} |")
     (ctx.out / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md), flush=True)
+    if result["verdict"] != "PASS":
+        print_log_tails(ctx)
     return 0 if result["verdict"] == "PASS" else 1
 
 
