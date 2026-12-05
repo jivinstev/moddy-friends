@@ -324,6 +324,13 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
         self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))
         self.assertFalse(self.H.REFUSED_WORDS.search("Failed to connect to the server Disconnected Back to Server List"))
+        # Tesseract's misreads of Minecraft's font (1.21.10, 2026-12-05) still count; a bare "Disconnected" never does
+        self.assertTrue(self.H.says_refused("Failed to connect to the server You can't Jain this gare. @ Back to Server List"))
+        self.assertTrue(self.H.says_refused("aT. Failed to connect to the server You can't join this game. Back"))
+        for other in ("Failed to connect to the server Disconnected Back to Server List",
+                      "Failed to connect to the server Connection refused Back to Server List",
+                      "You can join this game now", "Saving world"):
+            self.assertFalse(self.H.says_refused(other), other)
         import shutil
         if not (shutil.which("tesseract") and shutil.which("convert")):
             self.skipTest("no tesseract or ImageMagick")
@@ -335,7 +342,7 @@ class HarnessSwitchesTest(unittest.TestCase):
                                 "-gravity", "center", "-annotate", "+0+0", words, str(png)], check=True)
                 text = self.H.screen_text(png)
                 self.assertIsNotNone(text)
-                self.assertEqual(bool(self.H.REFUSED_WORDS.search(text)), refused, text)
+                self.assertEqual(self.H.says_refused(text), refused, text)
                 self.assertFalse((pathlib.Path(t) / "shot.ocr.png").exists())
 
     def test_the_verdict_on_a_smoke_and_on_a_known_issue(self):
