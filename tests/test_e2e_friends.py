@@ -320,6 +320,41 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual(self.H.gui_scale(639, 479), 1)
         self.assertEqual(self.H.window_point(854, 480, self.H.FRIENDS_BUTTON_GUI), (122, 32))
 
+    def test_automodpacks_review_screen_is_read_off_its_pixels(self):
+        # the colours measured on 26.2 frames of AutoModpack 5.0.0-rc.7's review screen (x, y -> r, g, b)
+        H = self.H
+        risk = {(760, 563): (44, 44, 44), (237, 517): (6, 6, 6), (253, 517): (44, 44, 44), (237, 443): (6, 6, 6),
+                (253, 443): (44, 44, 44)}           # a "not found" file: Download disabled until the risk box is ticked
+        plain = {(760, 563): (111, 111, 111), (237, 517): (6, 6, 6), (253, 517): (44, 44, 44), (237, 443): (4, 9, 7),
+                 (253, 443): (5, 9, 7)}             # every file found: Download live, no risk box
+        loading = {(760, 563): (240, 50, 60), (237, 517): (240, 50, 60), (253, 517): (255, 255, 255)}
+        ticked = dict(risk)
+        ticked[(760, 563)] = (111, 111, 111)
+        px = lambda frame: (lambda png, x, y: frame.get((x, y)))
+        self.assertEqual(H.amp_review_layout("f", px(risk)), "risk")
+        self.assertEqual(H.amp_review_layout("f", px(plain)), "plain")
+        self.assertIsNone(H.amp_review_layout("f", px(loading)))
+        self.assertIsNone(H.amp_review_layout("f", px({})))
+        self.assertFalse(H.download_live("f", px(risk)))
+        self.assertTrue(H.download_live("f", px(plain)))
+        self.assertTrue(H.download_live("f", px(ticked)))
+
+    def test_the_risk_box_is_ticked_after_the_countdown_and_checked_on_a_frame(self):
+        H = self.H
+        clicks, frames = [], iter([False, True])
+        guest = type("G", (), {"click": lambda self, x, y: clicks.append((x, y)),
+                               "shot": lambda self, name: name})()
+        sleep, live = H.time.sleep, H.download_live
+        H.time.sleep, H.download_live = (lambda s: None), (lambda png: next(frames))
+        try:
+            ok, frame = H.tick_risk_box(guest, "first-1")
+        finally:
+            H.time.sleep, H.download_live = sleep, live
+        # the first click did not take (Download still disabled): tried once more, and never a third time
+        self.assertTrue(ok)
+        self.assertEqual(clicks, [H.AMP_RISK_BOX, H.AMP_RISK_BOX])
+        self.assertEqual(frame, "first-1-amp-risk-ticked-2")
+
     def test_the_refusal_words_are_read_off_the_screen(self):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
         self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))

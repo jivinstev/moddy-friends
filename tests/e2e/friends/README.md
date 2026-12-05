@@ -107,6 +107,11 @@ Notes for whoever changes it:
 - AutoModpack's first-join review screen writes no log line when it opens. The harness finds it by pixels on the
   friend's 854x480 window (`amp_review_layout`) and clicks the same places a player would (the risk box, Download, then
   "Yes, close the game"), then starts the game again. A change of AutoModpack's version can move them.
+- When a pack file is on neither Modrinth nor CurseForge, the review screen shows a red warning and a risk box, and
+  Download stays disabled until the box is ticked. The box itself is locked for a ten-second read countdown after the
+  screen opens (a click before then does nothing). The harness waits that out, ticks the box (`tick_risk_box`), and
+  presses Download only once a frame shows Download live (`*-amp-risk-ticked-N.png`). `amp.no-not-found` still fails
+  such a run: in CI every pack file must be found.
 - The carrier jar in the host's `mods/` is excluded from AutoModpack's pack (`automodpack/server.conf`), or the friend
   would be sent it.
 - The harness puts the Moddy Friends jar under test into both instances itself, replacing any copy the bundle pins.

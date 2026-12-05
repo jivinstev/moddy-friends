@@ -918,14 +918,18 @@ def current_invite(ctx, host, after=None, timeout=180):
 # AutoModpack's first-join screens, at 1280x720 (the game's window is 854x480, centred): read off screenshots of
 # AutoModpack 5.0.0-rc.7. The review screen: tick "I understand the risk and trust this server", then Download (its
 # "Keep existing mod files" box is left as a friend would leave it). The restart screen: "Yes, close the game".
-# The review screen logs nothing when it opens, so it is recognised by its pixels: Download's grey face at
-# AMP_BUTTON_FACE and a checkbox at (253, 517) ("Keep N existing mod files", or the risk box below it when a file was
-# not found on Modrinth or CurseForge, which also puts the Keep box at (253, 443)).
+# The review screen logs nothing when it opens, so it is recognised by its pixels: Download's face at AMP_BUTTON_FACE
+# (grey when live, dark while the risk box is unticked) and a checkbox at (253, 517) ("Keep N existing mod files", or
+# the risk box below it when a file was not found on Modrinth or CurseForge, which also puts the Keep box at (253, 443)).
+# The risk box is locked for a ten-second read countdown after the screen opens (a click before then does nothing), so
+# the harness waits it out, ticks the box, and presses Download only once a frame shows Download live.
 AMP_SCAN = "scanning existing mods before the review screen"
 AMP_RESTART = "asking the player to restart"
 AMP_RISK_BOX, AMP_DOWNLOAD, AMP_CLOSE = (253, 517), (846, 563), (795, 563)
 AMP_BUTTON_FACE = (760, 563)
 GREY_BUTTON, CHECKBOX = (111, 111, 111), ((44, 44, 44), (51, 51, 51))
+DISABLED_BUTTON = (44, 44, 44)          # Download's face while the risk box is unticked
+AMP_RISK_READ_S = 10                    # AutoModpack's read countdown before the risk box can be ticked
 
 
 def pixel(png, x, y):
@@ -936,18 +940,39 @@ def pixel(png, x, y):
     return tuple(int(v) for v in m.groups()) if m else None
 
 
-def amp_review_layout(png):
+def amp_review_layout(png, px=pixel):
     """None (not AutoModpack's review screen), "plain" (every file found: Download is live) or "risk" (a file was not
-    found: the risk box must be ticked first)."""
-    if not near(pixel(png, *AMP_BUTTON_FACE), (GREY_BUTTON,)) or not checkbox_at(png, AMP_RISK_BOX[1]):
+    found: the risk box must be ticked first, and until it is Download is disabled)."""
+    if not near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON, DISABLED_BUTTON)) or not checkbox_at(png, AMP_RISK_BOX[1], px):
         return None
-    return "risk" if checkbox_at(png, 443) else "plain"
+    return "risk" if checkbox_at(png, 443, px) else "plain"
 
 
-def checkbox_at(png, y):
-    """AutoModpack's checkbox in the row at y: its black edge at x=237 and its grey face at x=253 (the panel behind
-    it is the blurred world, never both)."""
-    return near(pixel(png, 237, y), ((6, 6, 6),)) and near(pixel(png, AMP_RISK_BOX[0], y), CHECKBOX)
+def download_live(png, px=pixel):
+    """AutoModpack's Download button is live (its grey face), not disabled."""
+    return near(px(png, *AMP_BUTTON_FACE), (GREY_BUTTON,))
+
+
+def checkbox_at(png, y, px=pixel):
+    """AutoModpack's (unticked) checkbox in the row at y: its black edge at x=237 and its grey face at x=253 (the panel
+    behind it is the blurred world, never both)."""
+    return near(px(png, 237, y), ((6, 6, 6),)) and near(px(png, AMP_RISK_BOX[0], y), CHECKBOX)
+
+
+def tick_risk_box(guest, label, tries=4):
+    """The risk screen: wait out AutoModpack's read countdown, tick "I understand the risk and trust this server", and
+    check on a frame that Download went live; a click that did not take is tried again (a click on a ticked box would
+    untick it, so only while Download is still disabled). -> (ticked, the frame that shows it)."""
+    time.sleep(AMP_RISK_READ_S + 2)
+    png = None
+    for i in range(tries):
+        guest.click(*AMP_RISK_BOX)
+        time.sleep(1.5)
+        png = guest.shot(f"{label}-amp-risk-ticked-{i + 1}")
+        if download_live(png):
+            return True, png
+        time.sleep(2)
+    return False, png
 
 
 def near(rgb, colours, tol=4):
@@ -989,8 +1014,14 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
                 time.sleep(2)
                 guest.shot(f"{label}-amp-review-{layout}")
                 ctx.amp_screens.append(f"{label}: review ({layout})")
-                for xy in ((AMP_RISK_BOX, AMP_DOWNLOAD) if layout == "risk" else (AMP_DOWNLOAD,)):
-                    guest.click(*xy)
+                ticked = True
+                if layout == "risk":
+                    ticked, frame = tick_risk_box(guest, label)
+                    ctx.amp_screens.append(f"{label}: risk box " + ("ticked, Download live" if ticked else
+                                                                    "would not tick, Download still disabled")
+                                           + f" ({pathlib.Path(frame).name if frame else 'no frame'})")
+                if ticked:
+                    guest.click(*AMP_DOWNLOAD)
                     time.sleep(1.5)
             else:
                 png.unlink()
