@@ -28,11 +28,16 @@ import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * The client half: e4all's Online Mode buttons hidden on every screen, "Allow Commands" shown off and locked on Open
- * to LAN, the Friends (and Copy invite) buttons on the pause and title screens, and the host's "[Add as friend]".
+ * to LAN, the Play with Friends (and Copy invite) buttons on the pause and title screens, and the host's "[Add as friend]".
  * Loaded only on a client ({@code Dist.CLIENT}).
  */
 public final class ClientEvents {
     private ClientEvents() {}
+
+    /** The button and the screen it opens (#36): not "Friends", which from 26.2 is Minecraft's own list's button. */
+    static final String LABEL = "Play with Friends";
+    /** Wide enough for LABEL; the e2e harness clicks the button's centre by place (FRIENDS_BUTTON_GUI). */
+    static final int BUTTON_WIDTH = 110;
 
     static final Component NO_COMMANDS_TIP = Component.literal(
             "Friends can't use commands in your world: it keeps your world safe. You keep your own.");
@@ -53,18 +58,18 @@ public final class ClientEvents {
         Minecraft mc = Minecraft.getInstance();
         if (s instanceof ShareToLanScreen) lockAllowCommands(s);
         if (s instanceof PauseScreen p && p.showsPauseMenu()) {
-            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.setScreen(new FriendsScreen(s)))
-                    .bounds(6, 6, 90, 20).build());
+            e.addListener(Button.builder(Component.literal(LABEL), b -> mc.setScreen(new FriendsScreen(s)))
+                    .bounds(6, 6, BUTTON_WIDTH, 20).build());
             String invite = Hosting.currentInvite();
             if (invite != null) {
                 e.addListener(Button.builder(Component.literal("Copy invite"), b -> copyInvite(mc, b))
-                        .bounds(100, 6, 90, 20).tooltip(Tooltip.create(Component.literal("Copy the address your friends join with")))
+                        .bounds(6 + BUTTON_WIDTH + 4, 6, 90, 20).tooltip(Tooltip.create(Component.literal("Copy the address your friends join with")))
                         .build());
             }
         }
         if (s instanceof TitleScreen) {
-            e.addListener(Button.builder(Component.literal("Friends"), b -> mc.setScreen(new FriendsScreen(s)))
-                    .bounds(6, 6, 90, 20).build());
+            e.addListener(Button.builder(Component.literal(LABEL), b -> mc.setScreen(new FriendsScreen(s)))
+                    .bounds(6, 6, BUTTON_WIDTH, 20).build());
         }
     }
 
@@ -120,7 +125,7 @@ public final class ClientEvents {
                     String hex = StringArgumentType.getString(ctx, "uuid");
                     String name = HostGuard.pendingName(hex);
                     if (name == null) {
-                        ctx.getSource().sendSystemMessage(Component.literal("That player hasn't tried to join your game lately. Add friends by name from Friends in the pause menu.").withStyle(ChatFormatting.GRAY));
+                        ctx.getSource().sendSystemMessage(Component.literal("That player hasn't tried to join your game lately. Add friends by name from Play with Friends in the pause menu.").withStyle(ChatFormatting.GRAY));
                         return 0;
                     }
                     try {

@@ -74,7 +74,7 @@ public final class HostGuard {
                 break;
             case LIST_UNREADABLE:
                 tellHost(server, Component.literal(name + " tried to join, but your friends list can't be read (" + list.problem()
-                        + "), so nobody else can join. Open Friends from the pause menu to see it.").withStyle(ChatFormatting.RED));
+                        + "), so nobody else can join. Open Play with Friends from the pause menu to see it.").withStyle(ChatFormatting.RED));
                 break;
             case NOT_A_FRIEND: {
                 String hex = FriendsFile.hex(id);

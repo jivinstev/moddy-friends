@@ -312,13 +312,13 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertIn("e4all restart", full)
 
     def test_the_friends_button_is_clicked_where_the_gui_scale_puts_it(self):
-        # not by its label: from 26.3 the game's own pause menu has a "Friends" button too
+        # not by its label: from 26.2 the game's own pause menu has a "Friends" button, and before #36 ours was one too
         self.assertNotIn('@click button "Friends"', self.H.host_script_a(
             type("Ctx", (), {"a": self.args("--smoke")})(), {"friend": {"name": "TestFriend", "uuid": "0" * 32}}))
         self.assertEqual(self.H.gui_scale(854, 480), 2)
         self.assertEqual(self.H.gui_scale(1280, 720), 3)
         self.assertEqual(self.H.gui_scale(639, 479), 1)
-        self.assertEqual(self.H.window_point(854, 480, self.H.FRIENDS_BUTTON_GUI), (102, 32))
+        self.assertEqual(self.H.window_point(854, 480, self.H.FRIENDS_BUTTON_GUI), (122, 32))
 
     def test_the_refusal_words_are_read_off_the_screen(self):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
