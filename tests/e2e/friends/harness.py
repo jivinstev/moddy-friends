@@ -26,7 +26,7 @@ screenshot. Exit 0 only when no check failed. Linux only (Xvfb, xdotool, ImageMa
 library only; the game launch is the vendored mc-mod-version-upgrade code (vendor/mmvu), the host is driven by the
 Gate C carrier's playtest mode (downloaded, pinned by sha256).
 """
-import argparse, base64, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, threading, time
+import argparse, base64, difflib, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -74,6 +74,20 @@ def refused_in(host_log, name):
     return bool(re.search(r"Disconnecting " + n + r" \(.*\): " + r, host_log)
                 or re.search(n + r" \(.*\) lost connection: " + r, host_log))
 REFUSED_WORDS = re.compile(r"(?i)can.?t\s+join\s+this\s+game")
+REFUSED_LINE = "you can't join this game"
+
+
+def says_refused(text):
+    """The refusal's words are on the screen: exactly, or as Tesseract misreads Minecraft's font a letter or two at a
+    time ("You can't Jain this gare." on 1.21.10): any run of five words, its second "can't", within a 0.8 similarity
+    of the line."""
+    if REFUSED_WORDS.search(text):
+        return True
+    words = re.sub(r"[^a-z' ]+", " ", text.lower()).split()
+    # the negation must be read as one: "can join" is the opposite sentence, a letter away
+    return any(len(words) > i + 1 and re.fullmatch(r"c[a-z]n'?t", words[i + 1])
+               and difflib.SequenceMatcher(None, " ".join(words[i:i + 5]), REFUSED_LINE).ratio() >= 0.8
+               for i in range(len(words)))
 
 
 def screen_text(png):
@@ -102,7 +116,7 @@ def message_check(ctx, cid, title, outcome):
     text = screen_text(ctx.refused_shot)
     if text is None:
         return ctx.checks.add(cid, title, False, skip="no OCR (install tesseract-ocr and imagemagick)")
-    return ctx.checks.add(cid, title, bool(REFUSED_WORDS.search(text)),
+    return ctx.checks.add(cid, title, says_refused(text),
                           f"{ctx.refused_shot.name}: \"{text[:120]}\"")
 
 
