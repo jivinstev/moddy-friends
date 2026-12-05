@@ -355,6 +355,37 @@ class HarnessSwitchesTest(unittest.TestCase):
         self.assertEqual(clicks, [H.AMP_RISK_BOX, H.AMP_RISK_BOX])
         self.assertEqual(frame, "first-1-amp-risk-ticked-2")
 
+    def test_host_mod_reads_mod_ids_and_finds_copies(self):
+        H = self.H
+        toml = ('modLoader="javafml"\n[[mods]]\nmodId="examplemod"\nversion="1"\n[[mixins]]\nconfig="x.json"\n'
+                '[[dependencies.examplemod]]\nmodId="neoforge"\ntype="required"\n[[mods]]\n  modId = \'second\'\n')
+        self.assertEqual(H.mods_toml_ids(toml), ["examplemod", "second"])
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            jar = d / "example.jar"
+            import zipfile
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("META-INF/neoforge.mods.toml", toml)
+            self.assertEqual(H.jar_mod_ids(jar), ["examplemod", "second"])
+            (d / "game/mods").mkdir(parents=True)
+            (d / "game/store/ab").mkdir(parents=True)
+            (d / "game/store/ab/cdef").write_bytes(jar.read_bytes())       # AutoModpack's own name for it
+            (d / "game/mods/other.jar").write_bytes(b"x" * jar.stat().st_size)
+            self.assertEqual(H.copies_of(d / "game", H.sha256(jar), jar.stat().st_size), ["store/ab/cdef"])
+
+    def test_host_mod_is_a_run_of_its_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            jar = pathlib.Path(d) / "example.jar"
+            jar.write_bytes(b"PK")
+            self.assertIsNone(self.H.check_args(self.args("--host-mod", str(jar))))
+            self.assertIn("--host-mod", self.H.check_args(self.args("--host-mod", str(jar), "--smoke")))
+            self.assertIn("no such file", self.H.check_args(self.args("--host-mod", str(jar) + ".missing")))
+        import verdict as VD
+        rows = [{"id": "hostmod.synced", "verdict": "PASS", "detail": ""}]
+        self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 1)
+        rows.append({"id": "hostmod.removed", "verdict": "PASS", "detail": ""})
+        self.assertEqual(VD.judge({"mode": "host-mod", "checks": rows}, "none")[0], 0)
+
     def test_the_refusal_words_are_read_off_the_screen(self):
         self.assertTrue(self.H.REFUSED_WORDS.search("Failed to connect to the server You can't Join this game. Back"))
         self.assertTrue(self.H.REFUSED_WORDS.search("You cant join this game."))

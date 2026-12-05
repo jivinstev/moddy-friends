@@ -133,6 +133,26 @@ The harness clicks Moddy Friends' Play with Friends button by its place (top lef
 scale), not by its label: releases before #36 labelled it "Friends", the same as Minecraft's own button from 26.2, and
 the carrier's `@click button` takes the first match. The point clicked is inside both the old and the new button.
 
+## A mod only the host has (`--host-mod`, on demand)
+
+`--host-mod JAR` (repeatable) is a short run of its own, for when the question is "does AutoModpack carry a mod the
+host has and the friend does not, through e4all's relay, and take it away again?". It is **on demand only**: no
+workflow or schedule runs it. Bring a jar that is on neither Modrinth nor CurseForge (check its sha512 with Modrinth's
+`POST /v2/version_files`), so AutoModpack's red "not found" risk screen is pressed through too; keep the jar out of the
+repository.
+
+```bash
+python3 tests/e2e/friends/harness.py --mc 26.2 --host-mod /path/to/a-mod.jar --work /tmp/e2e/work --out /tmp/e2e/out
+python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
+```
+
+The host starts with the jar in its `mods/`, puts the friend on its list, and the friend joins through the relay
+(AutoModpack's review, the restart, the join). `hostmod.synced`: the friend's game loads the jar's mod ids (read from
+its `neoforge.mods.toml`) and the friend's computer has a file with the jar's sha256. Then the host closes, deletes
+the jar and starts again (AutoModpack makes its pack at each start), and the friend joins once more.
+`hostmod.removed`: the friend's game no longer loads the mod and no copy is left. Each detail lists the friend's
+launches and AutoModpack's screens. No refusal, lobby, voice, next session or made-up account: the full run checks those.
+
 ## What tier 1 does not prove
 
 - Real Microsoft/Xbox sign-in and Mojang's real `join`/`hasJoined`: the games sign in to the stand-in.
