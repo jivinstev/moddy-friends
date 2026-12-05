@@ -965,7 +965,9 @@ def attempt(ctx, guest, host, address, timeout=420, label="join"):
         h = host.since(hstart)
         g = guest.text()
         if re.search(re.escape(name) + r" joined the game", h):
-            time.sleep(3)
+            # long enough for the world to draw: at 3 s a real session often still showed "Loading terrain..."
+            # (tier 2, 2026-12-05), so the frame proved nothing and differed from run to run
+            time.sleep(8)
             guest.shot(f"{label}-joined")
             return "joined"
         if refused_in(h, name):
