@@ -163,6 +163,26 @@ bucket, no new kind of resource beyond the service and its log exclusion.
 - **For now,** Moddy Friends talks to the lobby on every version it supports. The earlier versions keep working, and
   the invite link remains a fallback for a family that turns the lobby off.
 
+## Old copies keep working (#11)
+
+Players update Moddy Friends at different times, and the two copies in a game never talk to each other: they meet only
+through the lobby's calls, the invite (`address#amp1=<fingerprint>`) and the friends file (`schema: 1`). So a lobby
+change must never break a copy that is already out there.
+
+- **Changes add; they never break.** The lobby keeps accepting every request a released copy sends and keeps every
+  answer field a released copy reads. A new request field is optional, accepted by the lobby before any copy sends it
+  (the lobby refuses unknown fields). A breaking change is a new call version (`/v2/...`), with `/v1` kept working.
+- **CI proves it on every pull request**: `tools/lobby-compat.py` (the `lobby-compat` job) downloads every released
+  Moddy Friends jar, pre-releases included, plus this checkout's `mod/` lobby code, and drives this checkout's lobby
+  with each one's own code (`lobby/compat/OldCopy.java`): sign-in with that copy's server id, advertise with and
+  without a fingerprint, the friend reading the game back field for field, withdraw. Its `--self-test` shows it fails
+  a lobby that renames an answer field or requires a new request field.
+- **If it fails:** change the lobby so the old copy works again (an optional field, a second call version). If a
+  break is really needed, it is the longer-term plan in #11, not a quiet change: the lobby tells each copy the newest
+  and the minimum Moddy Friends version (new optional answer fields that old copies ignore), the game asks a player
+  who is behind to run the installer again, and a copy below the minimum stops advertising and listing games and says
+  why. The minimum is raised only for a safety fix.
+
 ## How the install model simplifies (proposal, for discussion)
 
 With the lobby there is no invite to make, send or read. So:

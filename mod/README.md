@@ -63,3 +63,5 @@ gradle -p mod build        # compile, the pure rules' tests (pureTest), the jar 
 
 The pure rules (`src/main/java/moddyfriends/mod/core/`) import nothing from Minecraft; their tests
 (`src/test/java/.../TestMain.java`) use no test library.
+
+- **Lobby changes never break a released copy** (`docs/LOBBY_PROTOCOL.md` "Old copies keep working"): CI's `lobby-compat` job replays every released jar's lobby code against the current lobby on every pull request.
