@@ -26,7 +26,7 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
     NeoForge", ...), and `summary` says the same for the website (bundle.summarize()).
   * Moddy Friends (this repository's own mod, F16): from this repository's releases, tagged
     moddyfriends-<ver>-mc<mc> with the jar moddyfriends-<mc>-<ver>.jar (Port CI's, the version ladder's) or
-    moddyfriends-<ver>+mc<mc>.jar (the interim mod-prerelease.yml's), its sha512 computed here
+    moddyfriends-<ver>+mc<mc>.jar (the retired interim workflow's, 2026-12-04), its sha512 computed here
     from the downloaded jar. FULL releases only: a version with none is left out ("Moddy Friends is not released for
     this version yet", unless a multiplayer mod is missing there too: that is then the reason). --interim also takes
     a pre-release where a version has no full release, and the bundle then says so (`interim`, F21); nothing else
@@ -73,7 +73,7 @@ FRIENDS_WHY = {False: "F16: the join rule and Online Mode lock; enabled once it 
                      "in an interim bundle, F21)"}
 FRIENDS_ABSENT = "Moddy Friends is not released for this version yet"
 # Moddy Friends' jar in a release: Port CI's (the version ladder's, the author's Gradle build: moddyfriends-<mc>-<ver>.jar)
-# or the interim mod-prerelease.yml's (moddyfriends-<ver>+mc<mc>.jar), the first one a release carries
+# or the retired interim workflow's (moddyfriends-<ver>+mc<mc>.jar), the first one a release carries
 FRIENDS_ASSETS = ("moddyfriends-{mc}-{ver}.jar", "moddyfriends-{ver}+mc{mc}.jar")
 MODDY_REPO, WORLDS_REPO = B.TRUSTED_REPOS
 TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)$")

@@ -274,7 +274,8 @@ the state file, and repair and uninstall it.
 version pins the version ladder's full release of Moddy Friends 0.2.0, each one checked by the end-to-end tests with
 the stand-in and with real accounts before it was promoted. Before that, players kept the 1.21.8 that works today until the version
 ladder's full releases replace it: Moddy Friends 0.1.0 for 1.21.8, the pre-release `moddyfriends-0.1.0-mc1.21.8` built
-from the branch `stable-1.21.8` by `.github/workflows/mod-prerelease.yml` (interim too), is pinned for **1.21.8 only**,
+from the branch `stable-1.21.8` by an interim workflow (both retired on 2026-12-05; the pre-release stays, because
+invitations from installer v0.4.0 and v0.4.1 name it), is pinned for **1.21.8 only**,
 with e4all held at 2.5.5 (the version it was tested with; `pin-bundle.py --interim --hold e4all=2.5.5-neoforge`). Every
 other version is unsupported until Moddy Friends is released for it: without the mod, a host's game has no join rule
 (F15). It is the one bundle that pins a pre-release, and its `interim` field says so; `host` and `join` print a note.
