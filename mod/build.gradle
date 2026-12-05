@@ -27,7 +27,9 @@ neoForge {
 
 // The pure rules' tests: plain JDK, no test library (the pattern of java/test's TestMain). They import nothing from
 // Minecraft, so they run against the main classes alone.
-tasks.named('test') { enabled = false }          // no JUnit here; pureTest is the test
+// No JUnit here (pureTest is the test), but `test` stays enabled: Port CI's Gate A adds its mixin-config tests to this
+// project's test task (an init script), and a disabled task runs none. Without them it discovers nothing, which is fine.
+tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 tasks.register('pureTest', JavaExec) {
     group = 'verification'
     description = 'The pure rules (friends file, join rule, the two config files, the invite), with no Minecraft.'
