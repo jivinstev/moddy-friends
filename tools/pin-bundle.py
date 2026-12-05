@@ -25,7 +25,8 @@ For each Minecraft release version from 1.21.1 up (Modrinth's own game-version l
   * Every candidate version left out is recorded with its reason (`unsupported`: "no Simple Voice Chat build for
     NeoForge", ...), and `summary` says the same for the website (bundle.summarize()).
   * Moddy Friends (this repository's own mod, F16): from this repository's releases, tagged
-    moddyfriends-<ver>-mc<mc> with the jar moddyfriends-<ver>+mc<mc>.jar (Port CI's naming), its sha512 computed here
+    moddyfriends-<ver>-mc<mc> with the jar moddyfriends-<mc>-<ver>.jar (Port CI's, the version ladder's) or
+    moddyfriends-<ver>+mc<mc>.jar (the interim mod-prerelease.yml's), its sha512 computed here
     from the downloaded jar. FULL releases only: a version with none is left out ("Moddy Friends is not released for
     this version yet", unless a multiplayer mod is missing there too: that is then the reason). --interim also takes
     a pre-release where a version has no full release, and the bundle then says so (`interim`, F21); nothing else
@@ -71,6 +72,9 @@ FRIENDS_WHY = {False: "F16: the join rule and Online Mode lock; enabled once it 
                True: "F16: the join rule and Online Mode lock, from this repository's full releases (a pre-release only "
                      "in an interim bundle, F21)"}
 FRIENDS_ABSENT = "Moddy Friends is not released for this version yet"
+# Moddy Friends' jar in a release: Port CI's (the version ladder's, the author's Gradle build: moddyfriends-<mc>-<ver>.jar)
+# or the interim mod-prerelease.yml's (moddyfriends-<ver>+mc<mc>.jar), the first one a release carries
+FRIENDS_ASSETS = ("moddyfriends-{mc}-{ver}.jar", "moddyfriends-{ver}+mc{mc}.jar")
 MODDY_REPO, WORLDS_REPO = B.TRUSTED_REPOS
 TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)$")
 FLOOR = (1, 21, 1)
@@ -266,10 +270,13 @@ def props(text):
     return out
 
 
-def asset_pin(gh, repo, rel, want):
-    a = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
+def asset_pin(gh, repo, rel, wants):
+    """The release's asset named by the first of `wants` (one name, or names in order of preference) it carries."""
+    wants = [wants] if isinstance(wants, str) else list(wants)
+    a = next((a for w in wants for a in rel.get("assets", []) if a.get("name") == w), None)
     if not a:
-        raise Fail(f"{repo} {rel['tag_name']}: no asset {want}")
+        raise Fail(f"{repo} {rel['tag_name']}: no asset {' or '.join(wants)}")
+    want = a["name"]
     d = a.get("digest") or ""
     sha, src = (d.split(":", 1)[1], "github-digest") if d.startswith("sha256:") else (None, None)
     if not sha:
@@ -295,6 +302,7 @@ def pins_for(gh, repo, name, mc, asset_fmt, extra=None):
     """{"release", "prerelease", "unknown"} for series `name` on Minecraft `mc`, or None when it has no tag for it.
     With the API: the newest full release and the newest pre-release (`unknown` null). Without: the newest tag whose
     asset downloads, filed by its release page's flag, or as `unknown` when that page cannot be read."""
+    fmts = [asset_fmt] if isinstance(asset_fmt, str) else list(asset_fmt)
     rels = gh.releases(repo)
     e = empty_entry()
     if rels is not None:
@@ -309,7 +317,7 @@ def pins_for(gh, repo, name, mc, asset_fmt, extra=None):
         if not best:
             return None
         for kind, (ver, rel) in best.items():
-            e[kind] = {"version": ver, **asset_pin(gh, repo, rel, asset_fmt.format(ver=ver, mc=mc))}
+            e[kind] = {"version": ver, **asset_pin(gh, repo, rel, [f.format(ver=ver, mc=mc) for f in fmts])}
             if extra:
                 e[kind].update(extra(rel["tag_name"]))
         return e
@@ -325,9 +333,13 @@ def pins_for(gh, repo, name, mc, asset_fmt, extra=None):
         slot = {"full": "release", "pre": "prerelease", None: "unknown"}[status]
         if e[slot] is not None:
             continue
-        asset = asset_fmt.format(ver=ver, mc=mc)
-        url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(asset)}"
-        data = gh.download(url)
+        data = None
+        for f in fmts:
+            asset = f.format(ver=ver, mc=mc)
+            url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(asset)}"
+            data = gh.download(url)
+            if data is not None:
+                break
         if data is None:
             continue
         e[slot] = {"version": ver, "tag": tag, "asset": asset, "url": url, "sha256": hashlib.sha256(data).hexdigest(),
@@ -351,7 +363,7 @@ def friends_pin(gh, mc, interim):
     """Moddy Friends for Minecraft `mc` from this repository's releases: its newest full release, else (only with
     `interim`) its newest pre-release; None when there is none. A release whose flag could not be read (`unknown`)
     is never pinned. The sha512 is computed from the downloaded jar."""
-    e = pins_for(gh, B.FRIENDS_REPO, "moddyfriends", mc, "moddyfriends-{ver}+mc{mc}.jar")
+    e = pins_for(gh, B.FRIENDS_REPO, "moddyfriends", mc, FRIENDS_ASSETS)
     if not e:
         return None
     if e["unknown"] and not e["release"]:
