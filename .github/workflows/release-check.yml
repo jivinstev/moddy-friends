@@ -1,0 +1,231 @@
+# The release check (docs/DECISIONS.md F28): an installer release, checked against ITS OWN PUBLISHED FILES (the
+# github.com download URLs of release <tag>, never a file built in the run), then promoted when every check is green.
+# release.yml calls it right after it publishes a pre-release; Run workflow runs it on an existing tag, building nothing.
+# The logic is tools/release-check.py (tests/test_release_check.py).
+#
+#   files     the release exists; SHA256SUMS lists the installer's files.
+#   desktop   the window, both ways (this system's download, and the paste line from the release's real URL: curl ... |
+#             sh, or PowerShell's irm), on Windows, macOS and Linux desktops, driven to Join 2 and stopped before
+#             anything is installed (.github/actions/desktop-drive, shared with ci.yml's desktop job; the drive is built
+#             from the tag's own source). The window reads the published bundle, current.json.
+#   install   a real headless install with the released jar on the same three systems: `solo --mc 1.21.8 --yes
+#             --minecraft-dir <scratch>` (Minecraft's files, the Launcher's Java, NeoForge's headless installer, Moddy
+#             from the published bundle, a launcher profile; no sign-in, nothing launched), judged by
+#             `release-check.py verify-install` (the profile, NeoForge's version folder, the Moddy jar's sha256).
+#   e2e       the friends end-to-end test, tier 1, smoke, on 1.21.8 (e2e.yml), with the release's own installer jar.
+#   promote   only when every check above succeeded, the run is not `hold`, the release is still a pre-release, and the
+#             run is from main or a tag (never a branch: release-check.py also refuses a workflow commit that is not on
+#             main): a full release and the latest, its notes saying "signed off by the release check (<run>)".
+#   report    a red check (or a failed promote) opens or updates the one `release-red` issue; a pass closes it. Not
+#             on a branch run.
+#
+#   Actions > release-check > Run workflow: tag vX.Y.Z, hold (check, never promote)
+name: release-check
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published installer release to check (vX.Y.Z)"
+        required: true
+      hold:
+        description: "Check only: never promote, even when green"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      hold:
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: release-check-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      prerelease: ${{ steps.r.outputs.prerelease }}
+      url: ${{ steps.r.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The release, published
+        id: r
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $TAG"; exit 1; }
+          pre=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq .prerelease) || { echo "no release $TAG"; exit 1; }
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/${{ github.repository }}/releases/download/$TAG" >> "$GITHUB_OUTPUT"
+          python tools/release-check.py fetch --tag "$TAG" --out "$RUNNER_TEMP/dist"
+          { echo "### Release $TAG"; echo; echo "- a pre-release: $pre"; echo '```'; cat "$RUNNER_TEMP/dist/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  desktop:
+    needs: files
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        via: [download, paste]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag's own source (for the drive, which must match the released window)
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: at-tag
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The release's published files, and the drive
+        shell: bash
+        run: |
+          python tools/release-check.py fetch --tag "${{ inputs.tag }}" --out "$RUNNER_TEMP/dist"
+          (cd at-tag && java java/Build.java drive)
+          cp at-tag/java/build/desktop-drive.jar "$RUNNER_TEMP/desktop-drive.jar"
+      - uses: ./.github/actions/desktop-drive
+        with:
+          via: ${{ matrix.via }}
+          tag: ${{ inputs.tag }}
+          url: ${{ needs.files.outputs.url }}
+          label: ${{ matrix.os }}
+      - name: Secret scan over the photographs before upload
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-shots"
+          rm -rf "$RUNNER_TEMP/upload" && cp -r "$RUNNER_TEMP/desktop-shots" "$RUNNER_TEMP/upload"
+          # every file, PNGs included (a token would be text inside one); a finding fails the job and nothing is uploaded
+          python - "$RUNNER_TEMP/upload" "$GITHUB_WORKSPACE/tools/secret-scan.py" <<'PY' \
+            || { echo "a secret-scan finding (or the scan could not run): nothing is uploaded"; rm -rf "$RUNNER_TEMP/upload"; exit 1; }
+          import pathlib, subprocess, sys
+          d = pathlib.Path(sys.argv[1])
+          files = sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file())
+          if files:
+              sys.exit(subprocess.run([sys.executable, sys.argv[2], "--repo", ".", "--"] + files, cwd=str(d)).returncode)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: release-desktop-${{ matrix.os }}-${{ matrix.via }}
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: warn
+
+  install:
+    needs: files
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4      # Minecraft 1.21.8 runs on Java 21 (26.x would take 25, as pin-check.yml does)
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The released jar installs Just Moddy 1.21.8 (headless, a scratch Minecraft folder, nothing launched)
+        shell: bash
+        run: |
+          set -eu
+          python tools/release-check.py fetch --tag "${{ inputs.tag }}" --out "$RUNNER_TEMP/dist"
+          mc="$RUNNER_TEMP/minecraft"
+          mkdir -p "$mc"
+          printf '%s\n' '{"profiles": {}, "settings": {}, "version": 3}' > "$mc/launcher_profiles.json"
+          start=$(date +%s)
+          java -jar "$RUNNER_TEMP/dist/moddy-friends.jar" solo --mc 1.21.8 --yes --minecraft-dir "$mc" 2>&1 \
+            | tee "$RUNNER_TEMP/install.log"
+          echo "the install took $(( $(date +%s) - start )) s"
+          python tools/release-check.py verify-install --minecraft-dir "$mc" --mc 1.21.8 | tee "$RUNNER_TEMP/verify.txt"
+          { echo "### Install: ${{ matrix.os }}"; echo; sed 's/^/- /' "$RUNNER_TEMP/verify.txt"; } >> "$GITHUB_STEP_SUMMARY"
+        # tee hides nothing: bash -o pipefail (GitHub's bash shell) fails the step when java or the judge does
+
+  e2e:
+    needs: files
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      versions: "1.21.8"
+      smoke: true
+      installer: ${{ needs.files.outputs.url }}/moddy-friends.jar
+
+  promote:
+    needs: [files, desktop, install, e2e]
+    if: >-
+      ${{ !inputs.hold && needs.files.outputs.prerelease == 'true'
+          && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Promote it to a full release, the latest, signed off by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python tools/release-check.py promote --tag "${{ inputs.tag }}" --check-run "$RUN_URL" --from-sha "$GITHUB_SHA"
+          echo "Promoted ${{ inputs.tag }}: signed off by the release check" >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [files, desktop, install, e2e, promote]
+    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Close or open the release-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: >-
+            files=${{ needs.files.result }} desktop=${{ needs.desktop.result }} install=${{ needs.install.result }}
+            e2e=${{ needs.e2e.result }} promote=${{ needs.promote.result }}
+        run: |
+          set -eu
+          echo "$RESULTS"
+          bad=""
+          for r in $RESULTS; do
+            case "$r" in promote=skipped) ;; *=success) ;; *) bad="$bad ${r%%=*} (${r#*=})" ;; esac
+          done
+          if [ -z "$bad" ]; then
+            python tools/release-check.py green --tag "$TAG" --run-url "$RUN_URL"
+          else
+            python tools/release-check.py red --tag "$TAG" --run-url "$RUN_URL" \
+              --why "Not green:$bad. See the run's jobs (the desktop photographs and the install logs are in its artifacts)."
+          fi

@@ -67,9 +67,12 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   and inside the component (`Ui.focusShown`); mnemonic letters are underlined while Alt is held (`Ui.mnemonicsShown`).
   CI's `desktop` job opens the packaged window on real Windows, macOS and Linux desktops and drives it with
   `java/drive/` (a Java agent, never in the installer); look at its `desktop-shots-<os>` artifacts after a UI change.
-- Releases: `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main`, always a pre-release; promoting it is the
-  owner's decision, carried out by the same workflow (`promote`, `played_by`) only after his go. The downloads are
-  unsigned (F11).
+- Releases: `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main`, always a pre-release, then the release check
+  (`.github/workflows/release-check.yml`, F28) on the published pre-release's own files: the window both ways on three
+  desktops, a real headless install on three systems, the friends end-to-end smoke. **All green promotes it
+  automatically** (a full release and the latest, signed off by the check's run); a red check promotes nothing and opens
+  the `release-red` issue. `hold = true` releases without the automatic promotion; the owner can still promote by hand
+  (`promote`, `played_by`). Never promote from a branch run (the check refuses). The downloads are unsigned (F11).
 - The launch scripts (`launchers/`) never download a Java; their search order is the issue's, and `LauncherTest`
   holds them to it on each OS. Keep `*.cmd` CRLF (`.gitattributes`).
 - Every network read goes through `Net`; `HttpNet` reaches only its listed hosts. A new host is a deliberate edit there,

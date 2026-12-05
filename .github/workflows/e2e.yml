@@ -1,6 +1,7 @@
 # The friends end-to-end test, tier 1 (tests/e2e/friends/README.md): two real Minecraft games installed by this
 # repository's installer, a host and a friend, through e4all's relay, AutoModpack and the Moddy Friends join rule.
-# No account and no secret: the games sign in to a local stand-in for Mojang's session service (Online Mode stays on),
+# The installer is built from the run's commit, or (`installer`) a release's own moddy-friends.jar, checked against its
+# SHA256SUMS: the release check (release-check.yml, F28) runs the smoke that way. No account and no secret: the games sign in to a local stand-in for Mojang's session service (Online Mode stays on),
 # and the lobby runs locally from lobby/. On demand only, never on a push or a pull request; one job per Minecraft
 # version. Every artifact passes tools/secret-scan.py before it is uploaded.
 #
@@ -36,6 +37,9 @@ on:
         description: "the smoke (--smoke): only the checks tier 2 needs a real account for, here with the stand-in"
         type: boolean
         default: false
+      installer:
+        description: "The installer under test: empty = built from this ref; or a release's moddy-friends.jar URL on this repository"
+        default: ""
   workflow_call:
     inputs:
       versions:
@@ -59,11 +63,14 @@ on:
       smoke:
         type: boolean
         default: false
+      installer:
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
   # one run at a time per ref and inputs; GitHub keeps only one waiting run per group, so distinct inputs never share
-  group: e2e-${{ github.ref }}-${{ inputs.control || 'none' }}-${{ inputs.smoke && 'smoke' || 'full' }}-${{ inputs.versions }}-${{ inputs.mod_ref }}-${{ inputs.moddyfriends }}-${{ inputs.bundle }}
+  group: e2e-${{ github.ref }}-${{ inputs.control || 'none' }}-${{ inputs.smoke && 'smoke' || 'full' }}-${{ inputs.versions }}-${{ inputs.mod_ref }}-${{ inputs.moddyfriends }}-${{ inputs.bundle }}-${{ inputs.installer }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -147,8 +154,22 @@ jobs:
           fi
           ls -l "$RUNNER_TEMP/jar"
           echo "path=$(ls "$RUNNER_TEMP"/jar/*.jar | head -1)" >> "$GITHUB_OUTPUT"
-      - name: The installer under test (java -jar moddy-friends.jar, built from this commit)
-        run: java java/Build.java jar
+      - name: The installer under test (java -jar moddy-friends.jar, built from this commit, or a release's)
+        id: installer
+        env:
+          URL: ${{ inputs.installer }}
+        run: |
+          if [ -z "$URL" ]; then java java/Build.java jar; echo "jar=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          case "$URL" in
+            https://github.com/${{ github.repository }}/releases/download/v*/moddy-friends.jar) ;;
+            *) echo "installer: only a moddy-friends.jar of a release of this repository"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/installer"
+          curl -fsSL -o "$RUNNER_TEMP/installer/moddy-friends.jar" "$URL"
+          # the release's own SHA256SUMS decides
+          curl -fsSL -o "$RUNNER_TEMP/installer/SHA256SUMS" "${URL%/moddy-friends.jar}/SHA256SUMS"
+          (cd "$RUNNER_TEMP/installer" && grep ' moddy-friends.jar$' SHA256SUMS | sha256sum -c -)
+          echo "jar=$RUNNER_TEMP/installer/moddy-friends.jar" >> "$GITHUB_OUTPUT"
       - name: Tier 1 (stub session, local lobby)
         env:
           MC: ${{ matrix.mc }}
@@ -158,11 +179,13 @@ jobs:
           MOD: ${{ steps.gv.outputs.dir }}
           BUNDLE: ${{ inputs.bundle }}
           SMOKE: ${{ inputs.smoke && 'yes' || '' }}
+          INSTALLER: ${{ steps.installer.outputs.jar }}
         run: |
           brk=""; [ "$CONTROL" = "broken-join-rule" ] && brk="--break join-rule --mod-src $MOD"
           smk=""; [ -n "$SMOKE" ] && smk="--smoke"
           bun=""; [ -n "$BUNDLE" ] && bun="--bundle $BUNDLE"
           jar=""; [ -n "$JAR" ] && jar="--moddyfriends $JAR"
+          [ -n "$INSTALLER" ] && jar="$jar --installer-jar $INSTALLER"
           python3 tests/e2e/friends/harness.py --mc "$MC" --session stub --lobby local --path "$NET_PATH" \
             $jar $brk $bun $smk --work "$RUNNER_TEMP/work" --out "$RUNNER_TEMP/out" \
             && echo "verdict=PASS" > "$RUNNER_TEMP/verdict" || echo "verdict=FAIL" > "$RUNNER_TEMP/verdict"
