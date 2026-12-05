@@ -1,4 +1,4 @@
-**Moddy: Play with Friends @TAG@** (pre-release: not yet promoted for players)
+**Moddy: Play with Friends @TAG@** (pre-release until its release check promotes it)
 
 Moddy for Minecraft Java Edition (NeoForge), three ways: let friends join your game (the host shares an invitation
 link, and each friend gets a matching, separate game with the same mods and voice chat), join a friend's game, or just

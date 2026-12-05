@@ -107,10 +107,17 @@ files: the stamped `install.sh` and `install.ps1` (the tag and the jar's sha256)
 installer reads bundles from the `bundles` release, F27; these copies keep older invitations working), the jar and
 its downloads per system (below), and `SHA256SUMS`. A release is cut by
 `.github/workflows/release.yml` from a tag `v<X.Y.Z>` on `main` (push the tag, or run the workflow with it): it builds
-and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. Once the owner has
-signed it off, the same workflow promotes it (`promote = v<X.Y.Z>`, `played_by = <login>`): a full release and the
-latest, with a line in its notes saying who signed it off; until then `releases/latest/download/...` links do not reach
-it (they resolve full releases only).
+and tests the jar on Temurin 21, builds those files and publishes them as a GitHub **pre-release**. Then the **release
+check** (`.github/workflows/release-check.yml`, F28) runs on that pre-release's own published files: the window both ways
+(the download and the paste line from the release's URL) on Windows, macOS and Linux desktops, a real headless Just
+Moddy install of 1.21.8 with the released jar on the same three systems (`tools/release-check.py verify-install`), and
+the friends end-to-end smoke (tier 1) with the released jar. When every check is green it **promotes the release by
+itself**: a full release and the latest, with a line in its notes saying the release check signed it off and linking
+its run; until then `releases/latest/download/...` links do not reach it (they resolve full releases only). A red check
+promotes nothing and opens or updates the one `release-red` issue, which a later passing check closes. Run the release
+workflow with `hold = true` to release without the automatic promotion (to try it first), and promote by hand with
+`promote = v<X.Y.Z>`, `played_by = <login>`. Run `release-check.yml` with `tag = v<X.Y.Z>` (and `hold`) to check an
+existing release, building nothing.
 
 ## Install: paste one line
 

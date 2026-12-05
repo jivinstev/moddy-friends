@@ -1,0 +1,218 @@
+# The window on a real desktop, one way (`via`), driven by java/drive/ (a Java agent given through JAVA_TOOL_OPTIONS)
+# with java.awt.Robot through Start, Host 1 (the made-up game and a new one), Just Moddy's version choice, Join 1 (a
+# made-up invitation, pasted from the clipboard) and Join 2, stopping before anything is installed. Shared by ci.yml's
+# `desktop` job (the release's files built in the run, served locally) and release-check.yml (a published release's
+# own files and URLs, F28), so the two cannot drift.
+#
+# The caller has set up Java 21 and Python, and put into $RUNNER_TEMP:
+#   dist/               the release's files (moddy-friends.jar, the three downloads, install.sh, install.ps1, SHA256SUMS)
+#   desktop-drive.jar   the drive (java java/Build.java drive)
+# The window reads MODDY_FRIENDS_BUNDLE_DIR's bundles when the caller sets it, else the published current.json.
+#
+# * download: this system's download from dist/, unpacked as a player would and started by its launch script (whose
+#   Java finder, on a runner, finds setup-java's JDK through JAVA_HOME or the PATH: the step summary says which);
+# * paste: the paste line itself, `curl -fsSL <base>/install.sh | sh` or `& ([scriptblock]::Create((irm
+#   <base>/install.ps1)))` with no command, where <base> is `url` (a release's download URL: the bootstrap then
+#   downloads the jar from the release, as a player's does) or, when `url` is empty, dist/ read by curl from a file://
+#   URL (macOS, Linux) or served by a local web server (Windows, for irm), the jar given the same way
+#   (MODDY_FRIENDS_JAR; the stamped sha256 still decides). The runner's Java is copied to where the Minecraft Launcher
+#   keeps its runtime, and the bootstrap must say it found it there. On macOS the kept jar must carry no
+#   com.apple.quarantine attribute, on Windows no Zone.Identifier (Mark of the Web).
+# It photographs the window with its title bar into $RUNNER_TEMP/desktop-shots/ (the caller uploads them); a run that
+# captured nothing, or failed a step, fails.
+name: desktop-drive
+description: Open the installer's window on this runner's desktop, by its download or its paste line, and drive it.
+inputs:
+  via:
+    description: "download or paste"
+    required: true
+  tag:
+    description: "The release's tag (where the paste line keeps the jar: installer/<tag>/)"
+    required: true
+  url:
+    description: "The release's download URL (https://github.com/<repo>/releases/download/<tag>); empty: dist/, locally"
+    required: false
+    default: ""
+  label:
+    description: "The system's name in the step summary"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: The drive's folders
+      shell: bash
+      run: |
+        case "${{ inputs.via }}" in download|paste) ;; *) echo "via must be download or paste"; exit 1 ;; esac
+        cd "$RUNNER_TEMP"
+        test -s desktop-drive.jar && test -s dist/SHA256SUMS
+        mkdir -p pkg mc desktop-shots
+    - name: This system's download, unpacked
+      if: ${{ inputs.via == 'download' }}
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        case "${{ runner.os }}" in
+          Windows) python -m zipfile -e dist/Moddy-Friends-Windows.zip pkg ;;
+          macOS) ditto -x -k dist/Moddy-Friends-macOS.zip pkg            # as the Finder unpacks it
+                 test -x "pkg/Moddy Friends/Moddy Friends.command" && test -x "pkg/Moddy Friends/moddy-friends.sh" ;;
+          *) tar -xzf dist/Moddy-Friends-Linux.tar.gz -C pkg && test -x "pkg/Moddy Friends/moddy-friends.sh" ;;
+        esac
+        ls -la "pkg/Moddy Friends"
+    - name: Which Java the launch script finds (Windows)
+      if: ${{ inputs.via == 'download' && runner.os == 'Windows' }}
+      shell: cmd
+      run: |
+        cd /d "%RUNNER_TEMP%\pkg\Moddy Friends"
+        set MODDY_FRIENDS_WHICH_JAVA=1
+        call "Moddy Friends.cmd" > "%RUNNER_TEMP%\which-java.txt"
+        type "%RUNNER_TEMP%\which-java.txt"
+    - name: Which Java the launch script finds (macOS, Linux)
+      if: ${{ inputs.via == 'download' && runner.os != 'Windows' }}
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/pkg/Moddy Friends"
+        launcher="./moddy-friends.sh"; [ "${{ runner.os }}" = macOS ] && launcher="./Moddy Friends.command"
+        MODDY_FRIENDS_WHICH_JAVA=1 "$launcher" | tee "$RUNNER_TEMP/which-java.txt"
+    - name: Open the window with the launch script (Windows, a double-click's javaw)
+      if: ${{ inputs.via == 'download' && runner.os == 'Windows' }}
+      shell: cmd
+      run: |
+        cd /d "%RUNNER_TEMP%\pkg\Moddy Friends"
+        set "MINECRAFT_DIR=%RUNNER_TEMP%\mc"
+        set "JAVA_TOOL_OPTIONS=-javaagent:%RUNNER_TEMP%\desktop-drive.jar=%RUNNER_TEMP%\desktop-shots"
+        call "Moddy Friends.cmd"
+        rem the runner ends a step's processes with the step: wait here for the drive's result
+        powershell -NoProfile -Command "$f = Join-Path $env:RUNNER_TEMP 'desktop-shots\result.txt'; for ($i = 0; $i -lt 150 -and -not (Test-Path $f); $i++) { Start-Sleep 2 }"
+    - name: Open the window with the launch script (macOS, Linux)
+      if: ${{ inputs.via == 'download' && runner.os != 'Windows' }}
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/pkg/Moddy Friends"
+        export MINECRAFT_DIR="$RUNNER_TEMP/mc"
+        export JAVA_TOOL_OPTIONS="-javaagent:$RUNNER_TEMP/desktop-drive.jar=$RUNNER_TEMP/desktop-shots"
+        case "${{ runner.os }}" in
+          macOS) nohup "./Moddy Friends.command" > "$RUNNER_TEMP/desktop-shots/stdout.txt" 2>&1 & ;;
+          *) sudo apt-get install -y -qq xvfb >/dev/null
+             nohup xvfb-run -a -s "-screen 0 1280x800x24" ./moddy-friends.sh > "$RUNNER_TEMP/desktop-shots/stdout.txt" 2>&1 & ;;
+        esac
+    - name: A Java where the Minecraft Launcher keeps its runtime (the runner's, copied)
+      if: ${{ inputs.via == 'paste' }}
+      shell: bash
+      run: |
+        jh="$JAVA_HOME"
+        case "${{ runner.os }}" in
+          Windows) jh=$(cygpath -u "$JAVA_HOME")
+                   rt="$(cygpath -u "$APPDATA")/.minecraft/runtime/java-runtime-delta/windows-x64/java-runtime-delta" ;;
+          macOS) rt="$HOME/Library/Application Support/minecraft/runtime/java-runtime-delta/mac-os-arm64/java-runtime-delta/jre.bundle/Contents/Home" ;;
+          *) rt="$HOME/.minecraft/runtime/java-runtime-delta/linux/java-runtime-delta" ;;
+        esac
+        test ! -e "$rt"
+        mkdir -p "$rt"
+        cp -R "$jh/." "$rt/"
+        ls "$rt" && grep JAVA_VERSION "$rt/release"
+    - name: Paste the line with no command (Windows PowerShell 5.1)
+      if: ${{ inputs.via == 'paste' && runner.os == 'Windows' }}
+      shell: powershell
+      env:
+        RELEASE_URL: ${{ inputs.url }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $t = $env:RUNNER_TEMP
+        $srv = $null
+        if ($env:RELEASE_URL) {
+          $base = $env:RELEASE_URL          # the release's own files: the bootstrap downloads the jar from it too
+        } else {
+          # the release's files on a local web server; the runner ends a step's processes with the step, so all here
+          $srv = Start-Process -FilePath python -ArgumentList @('-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', "`"$t\dist`"") -PassThru -WindowStyle Hidden
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8765/SHA256SUMS' | Out-Null; break } catch { Start-Sleep 1 } }
+          $base = 'http://127.0.0.1:8765'
+          $env:MODDY_FRIENDS_JAR = "$base/moddy-friends.jar"
+        }
+        Write-Host "the paste line: & ([scriptblock]::Create((irm '$base/install.ps1')))"
+        $env:MODDY_FRIENDS_WHICH_JAVA = '1'
+        $which = (& ([scriptblock]::Create((irm "$base/install.ps1"))) 6>&1 | Out-String -Width 4096).Trim()
+        Set-Content -LiteralPath "$t\which-java.txt" -Value $which
+        Write-Host "which java: $which"
+        Remove-Item Env:\MODDY_FRIENDS_WHICH_JAVA
+        $env:MINECRAFT_DIR = "$t\mc"
+        $env:JAVA_TOOL_OPTIONS = "-javaagent:$t\desktop-drive.jar=$t\desktop-shots"
+        # the line a player pastes, with no command: the window opens with javaw and PowerShell is free at once
+        & ([scriptblock]::Create((irm "$base/install.ps1")))
+        Write-Host "the bootstrap returned $LASTEXITCODE"
+        $f = Join-Path $t 'desktop-shots\result.txt'
+        for ($i = 0; $i -lt 150 -and -not (Test-Path $f); $i++) { Start-Sleep 2 }
+        $jar = Join-Path $env:LOCALAPPDATA "moddy-friends\installer\$env:TAG\moddy-friends.jar"
+        Get-Item -LiteralPath $jar | Format-List FullName, Length
+        if (Get-Item -LiteralPath $jar -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue) { throw "the jar carries a Mark of the Web" }
+        Write-Host "the kept jar carries no Zone.Identifier"
+        if ($srv) { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
+    - name: Paste the line with no command (macOS, Linux)
+      if: ${{ inputs.via == 'paste' && runner.os != 'Windows' }}
+      shell: bash
+      env:
+        RELEASE_URL: ${{ inputs.url }}
+      run: |
+        cd "$RUNNER_TEMP"
+        if [ -n "$RELEASE_URL" ]; then
+          base="$RELEASE_URL"             # the release's own files: the bootstrap downloads the jar from it too
+        else
+          # curl reads the release's files from file:// URLs: no web server, which on macOS 15+ would raise a
+          # "find devices on local networks" prompt over the window
+          base="file://$RUNNER_TEMP/dist"
+          export MODDY_FRIENDS_JAR="$base/moddy-friends.jar"
+        fi
+        line="curl -fsSL $base/install.sh | sh"
+        echo "the paste line: $line"
+        MODDY_FRIENDS_WHICH_JAVA=1 sh -c "$line" | tee which-java.txt
+        export MINECRAFT_DIR="$RUNNER_TEMP/mc"
+        export JAVA_TOOL_OPTIONS="-javaagent:$RUNNER_TEMP/desktop-drive.jar=$RUNNER_TEMP/desktop-shots"
+        case "${{ runner.os }}" in
+          macOS) nohup sh -c "$line" > desktop-shots/stdout.txt 2>&1 & ;;
+          *) sudo apt-get install -y -qq xvfb >/dev/null
+             nohup xvfb-run -a -s "-screen 0 1280x800x24" sh -c "$line" > desktop-shots/stdout.txt 2>&1 & ;;
+        esac
+    - name: Wait for the drive, and judge it
+      shell: bash
+      run: |
+        out="$RUNNER_TEMP/desktop-shots"
+        for i in $(seq 1 150); do [ -f "$out/result.txt" ] && break; sleep 2; done
+        cat "$out/drive.log" 2>/dev/null || echo "no drive.log: the window never started"
+        cat "$out/stdout.txt" 2>/dev/null || true
+        ls -l "$out"
+        java_line=$(cat "$RUNNER_TEMP/which-java.txt")
+        result=$(cat "$out/result.txt" 2>/dev/null || echo "FAIL no result after 300 s")
+        { echo "### Desktop: ${{ inputs.label }}, ${{ inputs.via }}"; echo; echo "- the Java found: \`$java_line\`"
+          echo "- result: $result"; } >> "$GITHUB_STEP_SUMMARY"
+        echo "$result"
+        case "$result" in PASS*) ;; *) exit 1 ;; esac
+        ls "$out"/0*.png
+        if [ "${{ inputs.via }}" = paste ]; then
+          case "$java_line" in *"(the Minecraft Launcher)"*) ;; *) echo "the paste line did not find the Minecraft Launcher's Java"; exit 1 ;; esac
+        fi
+    - name: The jar the paste line kept carries no quarantine attribute (macOS)
+      if: ${{ inputs.via == 'paste' && runner.os == 'macOS' }}
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+      run: |
+        jar="$HOME/.moddy-friends/installer/$TAG/moddy-friends.jar"
+        ls -l "$jar"
+        shasum -a 256 "$jar"; grep ' moddy-friends.jar$' "$RUNNER_TEMP/dist/SHA256SUMS"
+        xattr -l "$jar"
+        if xattr -p com.apple.quarantine "$jar" >/dev/null 2>&1; then echo "the jar carries com.apple.quarantine"; exit 1; fi
+        echo "no com.apple.quarantine: Gatekeeper never sees it"
+        { echo "- the kept jar has no \`com.apple.quarantine\` attribute"; } >> "$GITHUB_STEP_SUMMARY"
+    - name: The photographs in the log too (base64, between markers), for a reader who cannot fetch artifacts
+      if: ${{ always() }}
+      shell: bash
+      run: |
+        python - "$RUNNER_TEMP/desktop-shots" <<'PY'
+        import base64, pathlib, sys
+        for p in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+            print(f"=== desktop-shot {p.name} begin")
+            b = base64.b64encode(p.read_bytes()).decode("ascii")
+            for i in range(0, len(b), 4000):
+                print(b[i:i + 4000])
+            print(f"=== desktop-shot {p.name} end")
+        PY

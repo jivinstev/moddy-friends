@@ -5,12 +5,20 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0          or: Actions > release > Run workflow, tag v0.1.0
 #
-# Promote: once the owner has signed off a pre-release, run this workflow with promote = <its tag> and played_by = <the
-# owner's GitHub login>. It builds nothing: it checks the tag is a pre-release on main, makes it a full release and the
-# latest one (releases/latest/download/... only resolves full releases), and adds a line to its notes saying who signed
-# it off and when. Only the owner's go starts it.
+# The release check (release-check.yml, docs/DECISIONS.md F28) then runs on the PUBLISHED pre-release's own files: the
+# window both ways on three desktops, a real headless install on three systems, the friends end-to-end smoke. When
+# every check is green it promotes the release by itself (a full release and the latest, so releases/latest/download/...
+# serves it), the notes saying the release check signed it off, with its run's link; a red check promotes nothing and
+# opens or updates the `release-red` issue. Run workflow with hold = true to release without the automatic promotion
+# (the check still runs and reports), for a release the owner wants to try first.
 #
-# A tag must be on main. Only the release and promote jobs can write (contents: write), with the workflow's own token.
+# Promote by hand: run this workflow with promote = <its tag> and played_by = <the GitHub login of the person who
+# signed it off>. It builds nothing: it checks the tag is a pre-release on main, makes it a full release and the latest,
+# and adds a line to its notes saying who signed it off and when (tools/release-check.py promote, the code the release
+# check's promotion runs).
+#
+# A tag must be on main. Only the release and promote jobs can write releases (contents: write), and the release
+# check's own promote and report jobs (contents: write, issues: write), with the workflow's own token.
 name: release
 on:
   push:
@@ -29,6 +37,10 @@ on:
         description: "With promote: the GitHub login of the person who signed it off (required)"
         required: false
         default: ""
+      hold:
+        description: "Release without the automatic promotion: the release check runs and reports, but promotes nothing"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -43,10 +55,14 @@ jobs:
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - name: The tag is vX.Y.Z
+        id: tag
         run: |
           printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -88,6 +104,17 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$TAG" --json url,isPrerelease,assets --jq '.url, .isPrerelease, (.assets[] | "\(.name) \(.size)")'
 
+  check:
+    # the release check on the published pre-release's own files; promotes it when green, unless hold (F28)
+    needs: release
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/release-check.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+      hold: ${{ github.event_name == 'workflow_dispatch' && inputs.hold }}
+
   promote:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote != '' }}
     runs-on: ubuntu-24.04
@@ -98,23 +125,12 @@ jobs:
       BY: ${{ inputs.played_by }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: The tag is vX.Y.Z and a login names who signed it off
-        run: |
-          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $TAG"; exit 1; }
-          printf '%s' "$BY" | grep -Eq '^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$' || { echo "played_by must be a GitHub login"; exit 1; }
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The tag is on main and its release is a pre-release
-        run: |
-          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "no tag $TAG"; exit 1; }
-          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main || { echo "$TAG is not on main"; exit 1; }
-          pre="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" || { echo "no release $TAG"; exit 1; }
-          [ "$pre" = "true" ] || { echo "$TAG is a full release already"; exit 1; }
-      - name: Promote it to a full release, the latest
-        run: |
-          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
-          printf '\n\nPromoted to a full release on %s, signed off by @%s.\n' "$(date -u +%Y-%m-%d)" "$BY" >> "$RUNNER_TEMP/notes.md"
-          gh release edit "$TAG" --prerelease=false --latest --notes-file "$RUNNER_TEMP/notes.md"
-          gh release view "$TAG" --json url,isPrerelease --jq '.url, .isPrerelease'
-          [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = "false" ] || { echo "still a pre-release"; exit 1; }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Promote it to a full release, the latest, signed off by the person named
+        # refuses a tag that is not vX.Y.Z, not on main or not a pre-release, and a played_by that is not a login
+        run: python tools/release-check.py promote --tag "$TAG" --played-by "$BY"
