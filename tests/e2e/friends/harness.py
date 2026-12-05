@@ -721,7 +721,10 @@ def host_script_a(ctx, acc):
             "", "@step the host adds the friend by name: Friends in the pause menu, the name, Add friend",
             "@wait 3s",
             "@key key.keyboard.escape", "@wait 2s",
-            "@click button \"Friends\"", "@wait 2s",
+            # the harness clicks Moddy Friends' button (top left) by position once this frame is written: from 26.3
+            # the game's own pause menu has a "Friends" button too, and a click by label would find that one first
+            "@shot pause-menu",
+            "@expect screen FriendsScreen within 90s", "@wait 1s",
             "@type \"%s\"" % friend,
             "@click button \"Add friend\"",
             "@wait 10s",
@@ -787,6 +790,55 @@ def launch_host(ctx, host, script_text, name, props=None):
     p.update(props or {})
     host.launch(props=p)
     return ptout
+
+
+# Moddy Friends' button on the pause menu: Button bounds (6, 6, 90, 20) in GUI units, on every version.
+FRIENDS_BUTTON_GUI = (6 + 45, 6 + 10)
+
+
+def gui_scale(w, h):
+    """Minecraft's automatic GUI scale for a w x h window: the largest that keeps it at least 320 x 240 units."""
+    s = 1
+    while s < w and s < h and w // (s + 1) >= 320 and h // (s + 1) >= 240:
+        s += 1
+    return s
+
+
+def window_point(w, h, gui_xy):
+    """A point given in GUI units, in the window's own pixels."""
+    s = gui_scale(w, h)
+    return gui_xy[0] * s, gui_xy[1] * s
+
+
+def click_friends_button(game):
+    """Click Moddy Friends' Friends button on the game's pause menu, in its window; the point clicked, or None."""
+    env = dict(os.environ, DISPLAY=f":{game.display}")
+    r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Minecraft"], env=env, capture_output=True,
+                       text=True, encoding="utf-8")
+    best = None
+    for wid in r.stdout.split():
+        g = subprocess.run(["xdotool", "getwindowgeometry", "--shell", wid], env=env, capture_output=True, text=True,
+                           encoding="utf-8").stdout
+        m = dict(re.findall(r"(WIDTH|HEIGHT)=(\d+)", g))
+        if m.get("WIDTH") and m.get("HEIGHT"):
+            w, h = int(m["WIDTH"]), int(m["HEIGHT"])
+            if best is None or w * h > best[1] * best[2]:
+                best = (wid, w, h)
+    if not best:
+        return None
+    wid, w, h = best
+    x, y = window_point(w, h, FRIENDS_BUTTON_GUI)
+    subprocess.run(["xdotool", "mousemove", "--window", wid, str(x), str(y), "sleep", "0.3", "click", "1"], env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return (x, y, w, h)
+
+
+def friends_clicker(host, ptout, timeout=1500):
+    """The smoke: once the host's script has opened the pause menu (its pause-menu frame), click Friends as a player does."""
+    if wait_for(lambda: list(pathlib.Path(ptout).glob("*-pause-menu.png")), timeout, every=1):
+        time.sleep(1.5)
+        where = click_friends_button(host)
+        print(f"  the host clicks Friends at {where}" if where else "  no game window to click Friends in", flush=True)
 
 
 def wait_for(fn, timeout, every=1.0):
@@ -1029,6 +1081,8 @@ def session_a(ctx, acc, host, friend, mods_before):
         host.stop()
         return
     print(f"  the friend joins {redact_address(address)}", flush=True)
+    if smoke:
+        threading.Thread(target=friends_clicker, args=(host, ptout), daemon=True).start()
     outcome, tries = None, 0
     while tries < 3:
         tries += 1
@@ -1046,7 +1100,8 @@ def session_a(ctx, acc, host, friend, mods_before):
            bool(re.search(r"isn't on your friends list.*\[Add as friend\]", h)), "")
     friend.stop()
     if smoke:
-        # the host's script adds the friend by name (Friends in the pause menu, Add friend): the game's own name lookup
+        # the host's script adds the friend by name (Friends in the pause menu, Add friend): the game's own name lookup.
+        # Its Friends button is clicked by the thread started before the friend's first try (friends_clicker).
         added = wait_for(lambda: acc["friend"]["uuid"] in read(ctx.host_friends), 120, every=2)
         h = host.text()
         found = "moddyfriends: looked up a name: FOUND" in h and "moddyfriends: added a friend by name" in h

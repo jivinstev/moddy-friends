@@ -119,6 +119,9 @@ friend's screen, the host adding the friend **by name** from Friends (where the 
 command), the friend joining, and the log rule. It skips voice, AutoModpack's checks, guest commands, the next session
 and the made-up account, which tier 1 has checked on the same build. The verdict fails a smoke that did not run one of
 `SMOKE_CHECKS`. The e2e workflow's `smoke` input runs it with the stand-in, which proves the flow itself for free.
+The harness clicks Moddy Friends' Friends button by its place (top left, at the window's automatic GUI scale), not by
+its label: from 26.3 Minecraft's own pause menu has a "Friends" button too, and the carrier's `@click button` takes
+the first match.
 
 ## What tier 1 does not prove
 
