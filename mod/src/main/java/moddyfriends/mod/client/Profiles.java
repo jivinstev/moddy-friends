@@ -43,7 +43,7 @@ final class Profiles {
                     ProfileResult r = mc.getMinecraftSessionService().fetchProfile(id, false);
                     if (r == null) return;
                     GameProfile gp = r.profile();
-                    mc.getSkinManager().getOrLoad(gp).thenAccept(skin -> SKINS.put(uuidHex, skin));
+                    mc.getSkinManager().getOrLoad(gp).thenAccept(mv$skin -> mv$skin.ifPresent(skin -> SKINS.put(uuidHex, skin)));
                     refreshName(uuidHex, gp.getName());
                 } catch (Exception e) {
                     E4allBridge.LOG.info("moddyfriends: a profile lookup failed ({})", e.getClass().getSimpleName());

@@ -1,0 +1,117 @@
+{
+ "generated_by": "tools/layer-inventory.py build",
+ "base": "1.21.1",
+ "src_tree": "ddef406458a974e05f6bb5fe878373f6a8318252",
+ "counts": {
+  "mixin": 4,
+  "injection": 4,
+  "overwrite": 0,
+  "event": 5,
+  "render-class": 1,
+  "render-use": 0,
+  "registry": 0,
+  "shader": 0,
+  "shader-uniform": 0,
+  "shader-sampler": 0
+ },
+ "items": [
+  {
+   "id": "main:moddyfriends/mod/ModdyFriends.java#event:addListener CommandEvent",
+   "set": "main",
+   "file": "moddyfriends/mod/ModdyFriends.java",
+   "kind": "event",
+   "key": "addListener CommandEvent"
+  },
+  {
+   "id": "main:moddyfriends/mod/ModdyFriends.java#event:addListener ServerStartedEvent",
+   "set": "main",
+   "file": "moddyfriends/mod/ModdyFriends.java",
+   "kind": "event",
+   "key": "addListener ServerStartedEvent"
+  },
+  {
+   "id": "main:moddyfriends/mod/client/ClientEvents.java#event:addListener RegisterClientCommandsEvent",
+   "set": "main",
+   "file": "moddyfriends/mod/client/ClientEvents.java",
+   "kind": "event",
+   "key": "addListener RegisterClientCommandsEvent"
+  },
+  {
+   "id": "main:moddyfriends/mod/client/ClientEvents.java#event:addListener ScreenEvent.Init.Post",
+   "set": "main",
+   "file": "moddyfriends/mod/client/ClientEvents.java",
+   "kind": "event",
+   "key": "addListener ScreenEvent.Init.Post"
+  },
+  {
+   "id": "main:moddyfriends/mod/client/ClientEvents.java#event:addListener handler onRender",
+   "set": "main",
+   "file": "moddyfriends/mod/client/ClientEvents.java",
+   "kind": "event",
+   "key": "addListener handler onRender"
+  },
+  {
+   "id": "main:moddyfriends/mod/client/FriendsScreen.java#render-class:class FriendsScreen : Screen",
+   "set": "main",
+   "file": "moddyfriends/mod/client/FriendsScreen.java",
+   "kind": "render-class",
+   "key": "class FriendsScreen : Screen"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/IntegratedServerMixin.java#mixin:@Mixin IntegratedServer",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/IntegratedServerMixin.java",
+   "kind": "mixin",
+   "key": "@Mixin IntegratedServer"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/IntegratedServerMixin.java#injection:@ModifyVariable method=publishServer @At(value=\"HEAD\")",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/IntegratedServerMixin.java",
+   "kind": "injection",
+   "key": "@ModifyVariable method=publishServer @At(value=\"HEAD\")"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/JoinServerMixin.java#injection:@Inject method=join @At(value=\"HEAD\")",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/JoinServerMixin.java",
+   "kind": "injection",
+   "key": "@Inject method=join @At(value=\"HEAD\")"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/JoinServerMixin.java#mixin:@Mixin JoinMultiplayerScreen",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/JoinServerMixin.java",
+   "kind": "mixin",
+   "key": "@Mixin JoinMultiplayerScreen"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/PlayerListMixin.java#injection:@Inject method=canPlayerLogin @At(value=\"RETURN\")",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/PlayerListMixin.java",
+   "kind": "injection",
+   "key": "@Inject method=canPlayerLogin @At(value=\"RETURN\")"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/PlayerListMixin.java#mixin:@Mixin PlayerList",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/PlayerListMixin.java",
+   "kind": "mixin",
+   "key": "@Mixin PlayerList"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/QuickPlayMixin.java#injection:@Inject method=joinMultiplayerWorld @At(value=\"HEAD\")",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/QuickPlayMixin.java",
+   "kind": "injection",
+   "key": "@Inject method=joinMultiplayerWorld @At(value=\"HEAD\")"
+  },
+  {
+   "id": "main:moddyfriends/mod/mixin/QuickPlayMixin.java#mixin:@Mixin QuickPlay",
+   "set": "main",
+   "file": "moddyfriends/mod/mixin/QuickPlayMixin.java",
+   "kind": "mixin",
+   "key": "@Mixin QuickPlay"
+  }
+ ]
+}
