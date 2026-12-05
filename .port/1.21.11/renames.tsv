@@ -1,0 +1,6 @@
+# 1.21.11: from<TAB>to (plain type, member:, re:) -- see prepare-sources.py
+# ---- Moddy Friends, own rows for 1.21.11 (not in the shared 1.21.11 table; fork-port.py would make the Util move a
+# moves.generated.tsv row, but that stage does not run on a mod in a folder): net.minecraft.Util is net.minecraft.util.Util,
+# and CommandSourceStack.withPermission takes a PermissionSet (level 4 is LevelBasedPermissionSet.OWNER).
+net.minecraft.Util	net.minecraft.util.Util
+re:\.withPermission\(4\)	.withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER)

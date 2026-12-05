@@ -183,7 +183,7 @@ public final class Hosting {
             }
         };
         server.execute(() -> {
-            CommandSourceStack src = server.createCommandSourceStack().withSource(sink).withPermission(4);
+            CommandSourceStack src = server.createCommandSourceStack().withSource(sink).withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER);
             server.getCommands().performPrefixedCommand(src, command);
         });
         long end = System.currentTimeMillis() + timeoutMs;

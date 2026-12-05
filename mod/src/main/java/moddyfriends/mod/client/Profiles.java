@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 import moddyfriends.mod.E4allBridge;
 import moddyfriends.mod.HostGuard;
 import moddyfriends.mod.core.FriendsFile;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.world.entity.player.PlayerSkin;
