@@ -154,6 +154,27 @@ the jar and starts again (AutoModpack makes its pack at each start), and the fri
 replaced and removed files in its own store, its instance timeline, so a player can roll back; the detail lists them). Each detail lists the friend's
 launches and AutoModpack's screens. No refusal, lobby, voice, next session or made-up account: the full run checks those.
 
+## A friend on an older bundle (`--friend-bundle`, on demand)
+
+`--friend-bundle ID` is a short run of its own, for "a friend installed a while ago; the host installed since: can the
+friend still play, and what does their game run afterwards?". It is **on demand only**: no workflow or schedule runs
+it. `--with-moddy` (usable with any run) installs Moddy and every Moddy Worlds world the bundle has a full release of,
+on both sides, where the default installs neither.
+
+```bash
+python3 tests/e2e/friends/harness.py --mc 1.21.8 --bundle NEW --friend-bundle OLD --with-moddy \
+    --work /tmp/e2e/work --out /tmp/e2e/out
+python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
+```
+
+The friend installs first, from an invitation naming bundle `OLD` (what a host still on `OLD` would have sent), and
+never runs the installer again, as a player with a profile does not; the host installs `NEW` and has the friend on its
+list. The friend joins through the relay and AutoModpack's screens (`friendbundle.joined`), and the versions its game
+loaded are compared with the host's (`friendbundle.join-versions`). Then the friend starts the same profile alone and
+opens a world of its own, a copy of the host's (`friendbundle.solo`); `friendbundle.no-duplicate` reads every launch
+for a duplicate mod. `result.json` lists the Moddy and Worlds versions each launch loaded (`friend_versions`) and every
+Moddy and Worlds jar on the friend's computer before, after the join and after the solo start (`friend_jars_*`).
+
 ## What tier 1 does not prove
 
 - Real Microsoft/Xbox sign-in and Mojang's real `join`/`hasJoined`: the games sign in to the stand-in.

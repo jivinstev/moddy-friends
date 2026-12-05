@@ -24,6 +24,14 @@ with --session real --lobby prod --credentials DIR, started by the maintainer fr
               Checks that the friend's game loaded JAR's mods with JAR's exact bytes, and then that it no longer loads
               them and keeps no copy in its game folder (AutoModpack's own store keeps old files for a rollback). Bring a jar found on neither Modrinth nor CurseForge to exercise AutoModpack's
               "not found" risk screen too.
+--with-moddy  install Moddy and every Moddy Worlds world the bundle has a full release of, on both sides (the default
+              installs neither: --no-moddy).
+--friend-bundle ID  on demand, never CI: a short run of its own. The friend installed EARLIER, from bundle ID (a
+              self-invitation naming it, as an invitation from a host still on ID would), and does not run the
+              installer again; the host installs --bundle. The friend (on the host's list) joins through the relay and
+              AutoModpack's sync, then starts its game alone and opens a world of its own. Records the Moddy and Worlds
+              versions each launch loaded, any duplicate-mod failure, and every Moddy and Worlds jar left in the
+              friend's game folder. With --with-moddy, the run that asks whether a friend on an older bundle can play.
 --break join-rule   the negative control: build Moddy Friends from mod/ with the join rule turned off (every guest
               admitted) and run with that jar. The run must go red, on the join-rule checks.
 
@@ -327,6 +335,99 @@ def player_copies(ctx, game, hm):
     xdg = ctx.work / "xdg" / XDG_DIRS[game.role]
     return (["game/" + x for x in copies_of(game.dir, hm["sha256"], hm["size"])]
             + (["data/" + x for x in copies_of(xdg, hm["sha256"], hm["size"])] if xdg.is_dir() else []))
+
+
+def released_worlds(b, mc):
+    """The Moddy Worlds worlds bundle `b` has a full release of for Minecraft `mc`, in the installer's order."""
+    ws = (b["versions"].get(mc) or {}).get("worlds") or {}
+    return [w for w in ("isle", "arena") if (ws.get(w) or {}).get("release")]
+
+
+def released_moddy(b, mc):
+    """The Moddy version bundle `b` pins as the full release for `mc`, or None."""
+    rel = ((b["versions"].get(mc) or {}).get("moddy") or {}).get("release")
+    return rel.get("version") if rel else None
+
+
+def self_invitation(acc, b, mc, with_moddy):
+    """An invitation from `acc` naming bundle `b` (a host on that bundle): with Moddy and its released worlds, or none."""
+    v = b["versions"][mc]
+    moddy = released_moddy(b, mc) if with_moddy else None
+    return V.encode({"host": {"name": acc["name"], "uuid": acc["uuid"]}, "mc": mc, "neo": v["neoforge"],
+                     "bundle": b["id"], "moddy": moddy, "worlds": released_worlds(b, mc) if moddy else []})
+
+
+MODDY_IDS = ("moddingfromamod", "moddyisle", "moddyarena")      # Moddy, and the Moddy Worlds worlds
+
+
+def loaded_versions(text):
+    """{mod id: [versions]} for Moddy and the Worlds, as a launch's log lists them: NeoForge's mod-file lines
+    ("Found mod file ... jar") and the mod list's "| id | version |" rows. More than one version for an id is a
+    duplicate."""
+    out = {}
+    for mid in MODDY_IDS:
+        vs = re.findall(r"\|\s*" + mid + r"\s*\|\s*([0-9][^|\s]*)", text)
+        vs += re.findall(r"\b" + mid + r"-([0-9][0-9A-Za-z.+-]*?)(?:%2B|\+)mc", text) if not vs else []
+        if vs:
+            out[mid] = sorted(set(vs))
+    return out
+
+
+DUPLICATE = re.compile(r"(?i)duplicate mods?|found duplicate|more than one (?:mod|version)|ModLoadingException|"
+                       r"mod file .* is duplicated|Mod ID '[a-z0-9_]+' .* already")
+
+
+def moddy_jars(game_dir, xdg=None):
+    """Every Moddy or Moddy Worlds jar on the player's computer: [(where, file name, version, size)], where is the path
+    under the game folder ('game/...') or under AutoModpack's shared data ('data/...'). A jar is known by its name in
+    the game folder, and by its mod ids in AutoModpack's data, whose object store names files by their sha1 (that is
+    where the mods it takes out of mods/ are kept)."""
+    out = []
+    for tag, root in (("game", pathlib.Path(game_dir)), ("data", pathlib.Path(xdg) if xdg else None)):
+        if root is None or not root.is_dir():
+            continue
+        for dp, _, fn in sorted(os.walk(root)):
+            for n in sorted(fn):
+                f = pathlib.Path(dp) / n
+                if n.endswith(".jar") and re.match(r"(moddingfromamod|moddyisle|moddyarena)", n):
+                    pass
+                elif tag == "data" and not n.endswith((".json", ".jsonl", ".lock", ".conf")) and is_moddy_jar(f):
+                    pass
+                else:
+                    continue
+                out.append((tag + "/" + f.relative_to(root).as_posix(), n, jar_version(f), f.stat().st_size))
+    return out
+
+
+def is_moddy_jar(f):
+    """A file (any name) that is a jar declaring Moddy's or a Moddy Worlds world's mod id."""
+    import zipfile
+    try:
+        if f.stat().st_size < 22 or f.read_bytes()[:2] != b"PK":
+            return False
+        return bool(set(jar_mod_ids(f)) & set(MODDY_IDS))
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return False
+
+
+def jar_version(jar):
+    """A jar's version: META-INF/neoforge.mods.toml's first version = "...", or its manifest's Implementation-Version."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(jar) as z:
+            names = set(z.namelist())
+            if "META-INF/neoforge.mods.toml" in names:
+                m = re.search(r"""(?m)^\s*version\s*=\s*["']([^"']+)["']""",
+                              z.read("META-INF/neoforge.mods.toml").decode("utf-8", "replace"))
+                if m and "${" not in m.group(1):
+                    return m.group(1)
+            if "META-INF/MANIFEST.MF" in names:
+                m = re.search(r"(?m)^Implementation-Version:\s*(\S+)", z.read("META-INF/MANIFEST.MF").decode("utf-8", "replace"))
+                if m:
+                    return m.group(1)
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return "?"
 
 
 def amp_fingerprint(game_dir):
@@ -677,8 +778,10 @@ def install(ctx, acc, jar):
     if rc != 0 or hdir is None:
         ck.add("install.host", "the installer makes the host's NeoForge instance", False, f"join exit {rc}")
         return None, None
+    moddy_args = (["--worlds", ",".join(released_worlds(b, a.mc))] if released_worlds(b, a.mc) else []) \
+        if a.with_moddy else ["--no-moddy"]
     rc, lines = run_installer(ctx, ["host", "--instance", str(hdir), "--minecraft-dir", str(mc_host), "--name",
-                                         acc["host"]["name"], "--no-moddy", "--bundle", b["id"], "--yes"])
+                                         acc["host"]["name"], "--bundle", b["id"], "--yes"] + moddy_args)
     link = next((s.strip() for s in lines if "#i=" in s and not s.strip().startswith("Dry")), None)
     ck.add("install.host", "`host` installs the bundle into the host's instance and prints an invitation", rc == 0 and bool(link),
            f"exit {rc}, {time.time() - t:.0f} s")
@@ -697,7 +800,13 @@ def install(ctx, acc, jar):
     for sub in ("assets", "libraries", "versions", "runtime"):
         if (mc_host / sub).is_dir():
             hardlink_tree(mc_host / sub, mc_friend / sub)
-    rc, _ = run_installer(ctx, ["join", link, "--minecraft-dir", str(mc_friend), "--yes"])
+    if a.friend_bundle:     # the friend installed earlier, from an invitation that named an older bundle
+        fb = choose_bundle(a.mc, a.friend_bundle)
+        print(f"  the friend installs from bundle {fb['id']} (the host is on {b['id']})", flush=True)
+        rc, _ = run_installer(ctx, ["join", V.link(self_invitation(acc["host"], fb, a.mc, a.with_moddy)),
+                                    "--minecraft-dir", str(mc_friend), "--yes"])
+    else:
+        rc, _ = run_installer(ctx, ["join", link, "--minecraft-dir", str(mc_friend), "--yes"])
     fdir = next((mc_friend / "instances").glob("moddy-friends-*"), None) if (mc_friend / "instances").is_dir() else None
     ck.add("install.friend", "`join <link>` makes the friend's \"Play with\" profile", rc == 0 and fdir is not None,
            f"exit {rc}")
@@ -1134,7 +1243,7 @@ def run(a):
     ck = ctx.checks
     acc = accounts(ctx)
     result = {"mc": a.mc, "session": a.session, "lobby": a.lobby, "path": a.path, "control": a.break_ or None,
-              "mode": "smoke" if a.smoke else "host-mod" if a.host_mod else "full"}
+              "mode": "smoke" if a.smoke else "host-mod" if a.host_mod else "friend-bundle" if a.friend_bundle else "full"}
     displays, games = [], []
     try:
         jar = pathlib.Path(a.moddyfriends).resolve() if a.moddyfriends else None
@@ -1179,9 +1288,12 @@ def run(a):
         mods_before = sorted(p.name for p in (fdir / "mods").glob("*.jar"))
         if a.host_mod:
             host_mod_session(ctx, acc, host, friend)
+        elif a.friend_bundle:
+            result["friend_bundle"] = a.friend_bundle
+            friend_bundle_session(ctx, acc, host, friend, result)
         else:
             session_a(ctx, acc, host, friend, mods_before)
-        if not a.smoke and not a.host_mod:
+        if not a.smoke and not a.host_mod and not a.friend_bundle:
             madeup = Game(ctx, "madeup", ctx.work / "mc-friend", mdir, acc["madeup"])
             shutil.copytree(fdir, mdir, ignore=shutil.ignore_patterns("logs", "crash-reports"))
             games.append(madeup)
@@ -1345,9 +1457,9 @@ def session_a(ctx, acc, host, friend, mods_before):
     host.stop()
 
 
-def host_mod_script(ctx, acc, part):
+def host_mod_script(ctx, acc, part, run="--host-mod"):
     friend = acc["friend"]["name"]
-    lines = [f"@intent --host-mod, part {part}: open to friends; the friend comes (AutoModpack's sync first) and goes",
+    lines = [f"@intent {run}, part {part}: open to friends; the friend comes (AutoModpack's sync first) and goes",
              "@world flat seed=%d" % (3 + part), "@continue-on-fail"] + env_allows(ctx) + [
         "", "@step open to friends", "time set noon", "gamerule doDaylightCycle false", "gamerule doMobSpawning false",
         publish_command(ctx), "@wait 2s",
@@ -1371,15 +1483,76 @@ def join_through_sync(ctx, friend, host, address, label, tries=3):
     return outs
 
 
-def host_mod_session(ctx, acc, host, friend):
-    """--host-mod: the friend gets the host's mod through AutoModpack, and loses it once the host deletes it."""
-    ck, hms = ctx.checks, ctx.host_mods
-    # part 1: the host with the mods; the friend already on the host's list (FriendsFile's format; the game's
-    # /moddyfriends add takes only someone who just tried to join, and the refusal is the full run's to test)
+def friend_on_list(ctx, acc):
+    """The friend on the host's list before the host starts (FriendsFile's format; the game's /moddyfriends add takes
+    only someone who just tried to join, and the refusal is the full run's to test)."""
     ctx.host_friends.parent.mkdir(parents=True, exist_ok=True)
     ctx.host_friends.write_text(json.dumps({"schema": 1, "friends": [
         {"uuid": acc["friend"]["uuid"].replace("-", "").lower(), "name": acc["friend"]["name"], "added": ""}]}),
         encoding="utf-8")
+
+
+def friend_bundle_session(ctx, acc, host, friend, result):
+    """--friend-bundle: a friend installed from an older bundle joins a host on a newer one, then plays alone."""
+    ck = ctx.checks
+    xdg = ctx.work / "xdg" / XDG_DIRS["friend"]
+    result["friend_jars_before"] = moddy_jars(friend.dir, xdg)
+    result["host_jars"] = moddy_jars(host.dir)
+    # a jar's own version may carry a "+mc..." build suffix the log leaves off ("1.0.23+mc1.21.8" loads as "1.0.23")
+    want = loaded_versions("\n".join(f"| {i} | {v.split('+')[0]} |" for _, n, v, _ in result["host_jars"]
+                                     for i in jar_mod_ids(host.dir / "mods" / n)))
+    friend_on_list(ctx, acc)
+    launch_host(ctx, host, host_mod_script(ctx, acc, 1, "--friend-bundle"), "friend-bundle-host")
+    up = host_ready(ctx, host)
+    ck.add("host.opens", "the host, on the newer bundle, opens to friends", up)
+    if not up:
+        return
+    address = current_invite(ctx, host)
+    outs = join_through_sync(ctx, friend, host, address or "", "fb-join") if address else ["no address"]
+    joined = outs[-1] == "joined"
+    if joined:
+        friend.shot("fb-join-in-world")
+    got = loaded_versions(friend.text())
+    dup = [x.strip()[:200] for x in friend.text().splitlines() if DUPLICATE.search(x)]
+    seen = [x for x in ctx.amp_screens if x.startswith("fb-join")]
+    ck.add("friendbundle.joined", "the friend on the older bundle joins the host after AutoModpack's sync", joined,
+           f"friend launches {len(outs)} ({', '.join(outs)}); AutoModpack: {'; '.join(seen) or 'no screen'}")
+    ck.add("friendbundle.join-versions", "the friend's game, joined, loaded the host's Moddy and Worlds versions",
+           joined and got == want, f"loaded {got}; the host's {want}")
+    friend.stop()
+    wait_for(lambda: not host.alive(), 20)
+    host.stop()
+    result["friend_jars_after_join"] = moddy_jars(friend.dir, xdg)
+    # the friend alone: the same profile, no host, a world of its own (the host's flat world, copied as the friend's)
+    saves = sorted((host.dir / "saves").glob("*/level.dat"), key=lambda p: p.stat().st_mtime)
+    world = None
+    if saves:
+        world = "own-world"
+        dst = friend.dir / "saves" / world
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(saves[-1].parent, dst, ignore=shutil.ignore_patterns("session.lock"))
+    friend.launch(extra=["--quickPlaySingleplayer", world] if world else [])
+    solo = wait_for(lambda: "in" if re.search(re.escape(acc["friend"]["name"]) + r" joined the game", friend.text())
+                    else "dead" if not friend.alive() else None, 400)
+    time.sleep(8)
+    friend.shot("fb-solo")
+    got_solo = loaded_versions(friend.text())
+    dup += [x.strip()[:200] for x in friend.text().splitlines() if DUPLICATE.search(x)]
+    ck.add("friendbundle.solo", "the friend's game, started alone, opens a world of its own", solo == "in",
+           f"{solo or 'timeout'}; loaded {got_solo}")
+    ck.add("friendbundle.no-duplicate", "no launch of the friend's game hit a duplicate mod id", not dup,
+           "; ".join(dup[:5]) or "none")
+    result["friend_versions"] = {"join": got, "solo": got_solo, "host": want}
+    friend.stop()
+    result["friend_jars_after_solo"] = moddy_jars(friend.dir, xdg)
+
+
+def host_mod_session(ctx, acc, host, friend):
+    """--host-mod: the friend gets the host's mod through AutoModpack, and loses it once the host deletes it."""
+    ck, hms = ctx.checks, ctx.host_mods
+    # part 1: the host with the mods; the friend already on the host's list
+    friend_on_list(ctx, acc)
     launch_host(ctx, host, host_mod_script(ctx, acc, 1), "host-mod-1")
     up = host_ready(ctx, host)
     ck.add("host.opens", "the host, with the host mod(s) in mods/, opens to friends", up)
@@ -1601,6 +1774,10 @@ def make_parser():
                     "signed-in account (verdict.SMOKE_CHECKS); no voice, made-up account or next session")
     ap.add_argument("--host-mod", action="append", metavar="JAR", help="on demand: the host-only mod run (a jar put "
                     "in the host's mods/, synced to the friend, then deleted); repeatable")
+    ap.add_argument("--with-moddy", action="store_true", help="install Moddy and the bundle's released Moddy Worlds "
+                    "on both sides (default: --no-moddy)")
+    ap.add_argument("--friend-bundle", metavar="ID", help="on demand: the friend installed earlier from bundle ID; it "
+                    "joins the host (on --bundle) through AutoModpack's sync, then plays alone")
     ap.add_argument("--break", dest="break_", choices=("join-rule",), help="the negative control")
     ap.add_argument("--work", default=str(ROOT / "tests/e2e/friends/out/work"))
     ap.add_argument("--out", default=str(ROOT / "tests/e2e/friends/out/run"))
@@ -1627,6 +1804,10 @@ def check_args(a):
         return "--smoke checks the lobby and the relay: use --path relay"
     if a.host_mod and (a.smoke or a.break_):
         return "--host-mod is a run of its own: drop --smoke and --break"
+    if a.friend_bundle and (a.smoke or a.break_ or a.host_mod):
+        return "--friend-bundle is a run of its own: drop --smoke, --break and --host-mod"
+    if a.friend_bundle and a.path != "relay":
+        return "--friend-bundle joins through the relay: use --path relay"
     for j in a.host_mod or ():
         if not pathlib.Path(j).is_file():
             return f"--host-mod {j}: no such file"
@@ -1639,7 +1820,7 @@ def main(argv=None):
     if err:
         print(f"harness: {err}", file=sys.stderr)
         return 2
-    if a.smoke or a.host_mod:
+    if a.smoke or a.host_mod or a.friend_bundle:
         a.voice = False
     return run(a)
 
