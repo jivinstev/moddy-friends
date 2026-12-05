@@ -1,0 +1,902 @@
+{
+  "beta_only": [
+    "1.21.2",
+    "1.21.6",
+    "1.21.7",
+    "1.21.9",
+    "26.1",
+    "26.1.1"
+  ],
+  "id": "2026-12-05.3",
+  "mods": {
+    "automodpack": {
+      "modrinth": "automodpack",
+      "name": "AutoModpack",
+      "version": "5.0.0-rc.7",
+      "why": "F17: the version tested through e4all (2026-12-03), and the only one with a build for every supported Minecraft version, 26.3 included; a beta"
+    },
+    "e4all": {
+      "modrinth": "e4all",
+      "name": "e4all",
+      "version": "2.5.5-neoforge",
+      "why": "held at 2.5.5-neoforge (pin-bundle --hold): the version this bundle's Moddy Friends release was tested with"
+    },
+    "moddyfriends": {
+      "github": "jivinstev/moddy-friends",
+      "name": "Moddy Friends",
+      "why": "F16: the join rule and Online Mode lock, from this repository's full releases (a pre-release only in an interim bundle, F21)"
+    },
+    "voicechat": {
+      "modrinth": "simple-voice-chat",
+      "name": "Simple Voice Chat"
+    }
+  },
+  "repositories": {
+    "moddy": "jivinstev/ModdyTheWishWatch",
+    "worlds": "jivinstev/Moddy-Worlds"
+  },
+  "schema": 1,
+  "solo": {
+    "1.21.10": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc1.21.10.jar",
+        "sha256": "634268997619158030b6499ec3978e0a7bde1814d1df11ba374433f88f6a92db",
+        "sha256_source": "github-digest",
+        "size": 132489656,
+        "tag": "moddingfromamod-1.0.9-mc1.21.10",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.10/moddingfromamod-1.0.9%2Bmc1.21.10.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "21.10.64",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.10"
+    },
+    "1.21.11": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc1.21.11.jar",
+        "sha256": "5c4cb135f43d78fc06e06fd7c870dc556abfb685970c6a0ef31cd4c801f5f8c6",
+        "sha256_source": "github-digest",
+        "size": 132496180,
+        "tag": "moddingfromamod-1.0.9-mc1.21.11",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.11/moddingfromamod-1.0.9%2Bmc1.21.11.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "21.11.45",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.11"
+    },
+    "1.21.8": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc1.21.8.jar",
+        "sha256": "da58ef4ad90148b93db38d767262be28456374522e3d6fe68a9cb0a9e635f981",
+        "sha256_source": "github-digest",
+        "size": 132465215,
+        "tag": "moddingfromamod-1.0.9-mc1.21.8",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.8/moddingfromamod-1.0.9%2Bmc1.21.8.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "21.8.57",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.8"
+    },
+    "26.1.2": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc26.1.2.jar",
+        "sha256": "ca68a3b580a82d41973cb97bf98919df2f518fc458dbf395d0dd1c3fe12390e7",
+        "sha256_source": "github-digest",
+        "size": 132499305,
+        "tag": "moddingfromamod-1.0.9-mc26.1.2",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.1.2/moddingfromamod-1.0.9%2Bmc26.1.2.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "26.1.2.130",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.1.2"
+    },
+    "26.2": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc26.2.jar",
+        "sha256": "651589ab6b89dd9eec9489f4154f98d39657049845c3cd053fa506efabc65333",
+        "sha256_source": "github-digest",
+        "size": 132501665,
+        "tag": "moddingfromamod-1.0.9-mc26.2",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.2/moddingfromamod-1.0.9%2Bmc26.2.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "26.2.0.95",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.2"
+    },
+    "26.3": {
+      "moddy": {
+        "asset": "moddingfromamod-1.0.9+mc26.3.jar",
+        "sha256": "73e66cd12344e7754470336972bc86486fc90721283dbe9f1e56ad4693a8be1a",
+        "sha256_source": "github-digest",
+        "size": 132526515,
+        "tag": "moddingfromamod-1.0.9-mc26.3",
+        "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.3/moddingfromamod-1.0.9%2Bmc26.3.jar",
+        "version": "1.0.9"
+      },
+      "neoforge": "26.3.0.117",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.3"
+    }
+  },
+  "summary": {
+    "supported": "1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3",
+    "unsupported": {
+      "no AutoModpack 5.0.0-rc.7 build for NeoForge": [
+        "1.21.3"
+      ]
+    },
+    "without_moddy": [
+      "1.21.1",
+      "1.21.4",
+      "1.21.5"
+    ]
+  },
+  "unsupported": {
+    "1.21.2": "only ever had a test version of NeoForge, so Moddy can't be added to it",
+    "1.21.3": "no AutoModpack 5.0.0-rc.7 build for NeoForge",
+    "1.21.6": "only ever had a test version of NeoForge, so Moddy can't be added to it",
+    "1.21.7": "only ever had a test version of NeoForge, so Moddy can't be added to it",
+    "1.21.9": "only ever had a test version of NeoForge, so Moddy can't be added to it",
+    "26.1": "only ever had a test version of NeoForge, so Moddy can't be added to it",
+    "26.1.1": "only ever had a test version of NeoForge, so Moddy can't be added to it"
+  },
+  "versions": {
+    "1.21.1": {
+      "moddy": null,
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.1-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "5be604c072e80122aed4c1128ec4e8ea9c5a66a082f6f3393f3826bff4779f875dbf649140a8eef4a0e5196194152f332310c200c2b4f53240b31a67f4712377",
+          "size": 116911,
+          "tag": "moddyfriends-0.2.0-mc1.21.1",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.1/moddyfriends-1.21.1-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.1-2.6.22.jar",
+          "sha512": "309e3b18e299b2bccf9128dbb05c2603a9860f7cd68858d23f8fdb8265ea85ec7fb1655c95b87c0a9522ae1fd6380b26e4a4c31207f9c7af80870fcc6207abad",
+          "size": 4918442,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/2s7zUspF/voicechat-neoforge-1.21.1-2.6.22.jar",
+          "version_id": "2s7zUspF",
+          "version_number": "neoforge-1.21.1-2.6.22"
+        }
+      },
+      "neoforge": "21.1.268",
+      "neoforge_from": "maven.neoforged.net (newest of the line)",
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
+    },
+    "1.21.10": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.23+mc1.21.10.jar",
+          "sha256": "8c8a4d73b3a2bfc6b7171190853b871f382918e7310440e1c93c339255ae538b",
+          "sha256_source": "github-digest",
+          "size": 133203217,
+          "tag": "moddingfromamod-1.0.23-mc1.21.10",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.23-mc1.21.10/moddingfromamod-1.0.23%2Bmc1.21.10.jar",
+          "version": "1.0.23"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc1.21.10.jar",
+          "sha256": "634268997619158030b6499ec3978e0a7bde1814d1df11ba374433f88f6a92db",
+          "sha256_source": "github-digest",
+          "size": 132489656,
+          "tag": "moddingfromamod-1.0.9-mc1.21.10",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.10/moddingfromamod-1.0.9%2Bmc1.21.10.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.10-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "e9e571fbb8e5aa75c5530fc785cf7488f2ab5851fef4d08b707504dc0bd3616ad26ca777fcc8b5f5c9a4c5638b3881428341a354a71f697aac7a7f1ff0497309",
+          "size": 116952,
+          "tag": "moddyfriends-0.2.0-mc1.21.10",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.10/moddyfriends-1.21.10-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.10-2.6.22.jar",
+          "sha512": "727372ce1bc93d8cf9b128c5531759732f4716dc131f4148faedf9236aa3307822dd0f3f17871af14cf288109ce97687e83e4dd295e31da5c078c3e32f6a9845",
+          "size": 4918147,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/Vn6nTunQ/voicechat-neoforge-1.21.10-2.6.22.jar",
+          "version_id": "Vn6nTunQ",
+          "version_number": "neoforge-1.21.10-2.6.22"
+        }
+      },
+      "neoforge": "21.10.64",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.10",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.6+mc1.21.10.jar",
+            "requires_core": "1.0.9",
+            "sha256": "4522c2ddd4514230ecca9ed37b38ddb1173aaf6053143e631dc974f34404514a",
+            "sha256_source": "github-digest",
+            "size": 260277,
+            "tag": "arena-0.1.6-mc1.21.10",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc1.21.10/moddyarena-0.1.6%2Bmc1.21.10.jar",
+            "version": "0.1.6"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": {
+            "asset": "moddyisle-0.1.6+mc1.21.10.jar",
+            "requires_core": "1.0.9",
+            "sha256": "aedf40170a67b2b8ca50c2adfae54897691d98270770629f58c2afc104fde8a5",
+            "sha256_source": "github-digest",
+            "size": 2309837,
+            "tag": "isle-0.1.6-mc1.21.10",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc1.21.10/moddyisle-0.1.6%2Bmc1.21.10.jar",
+            "version": "0.1.6"
+          },
+          "release": {
+            "asset": "moddyisle-0.1.3+mc1.21.10.jar",
+            "requires_core": "1.0.8",
+            "sha256": "4811588f8f1052121a94f221f964728ae6d338bcbf4c00ac09bf47c6272f09ab",
+            "sha256_source": "github-digest",
+            "size": 2309836,
+            "tag": "isle-0.1.3-mc1.21.10",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.3-mc1.21.10/moddyisle-0.1.3%2Bmc1.21.10.jar",
+            "version": "0.1.3"
+          },
+          "unknown": null
+        }
+      }
+    },
+    "1.21.11": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.23+mc1.21.11.jar",
+          "sha256": "5236932c10d3e2a6e78d0b8f08e89040bca8e560a2942bc255228afc4e91c4bd",
+          "sha256_source": "github-digest",
+          "size": 133209461,
+          "tag": "moddingfromamod-1.0.23-mc1.21.11",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.23-mc1.21.11/moddingfromamod-1.0.23%2Bmc1.21.11.jar",
+          "version": "1.0.23"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc1.21.11.jar",
+          "sha256": "5c4cb135f43d78fc06e06fd7c870dc556abfb685970c6a0ef31cd4c801f5f8c6",
+          "sha256_source": "github-digest",
+          "size": 132496180,
+          "tag": "moddingfromamod-1.0.9-mc1.21.11",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.11/moddingfromamod-1.0.9%2Bmc1.21.11.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.11-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "58dfd21599af2834b7d6266f8e60e49315a392e32aabe131537506ed1819362d94bec96c29515b16b80bca82c533a68f6f2dd35c1985687283fb5e1e1be493a3",
+          "size": 117006,
+          "tag": "moddyfriends-0.2.0-mc1.21.11",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.11/moddyfriends-1.21.11-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.11-2.6.22.jar",
+          "sha512": "535ecad751baa2c7c2aad2d92cd58145c29107e9bb0309e00cd382970db889acb75ff7dd0eb7d9886625ea9c223b78b02e95a315e9517f8cab0a706d2954262e",
+          "size": 4918652,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/k7nBzwiA/voicechat-neoforge-1.21.11-2.6.22.jar",
+          "version_id": "k7nBzwiA",
+          "version_number": "neoforge-1.21.11-2.6.22"
+        }
+      },
+      "neoforge": "21.11.45",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.11",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.6+mc1.21.11.jar",
+            "requires_core": "1.0.9",
+            "sha256": "871c1191c270342009ae0bf0fd50845f54a42a996f04fd90491964262f838b61",
+            "sha256_source": "github-digest",
+            "size": 260375,
+            "tag": "arena-0.1.6-mc1.21.11",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc1.21.11/moddyarena-0.1.6%2Bmc1.21.11.jar",
+            "version": "0.1.6"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": {
+            "asset": "moddyisle-0.1.6+mc1.21.11.jar",
+            "requires_core": "1.0.9",
+            "sha256": "cb5cfa6ba822f9f7b12c44fe32bafa4e9dc009cef416a4afd310187b7d8ebd91",
+            "sha256_source": "github-digest",
+            "size": 2307732,
+            "tag": "isle-0.1.6-mc1.21.11",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc1.21.11/moddyisle-0.1.6%2Bmc1.21.11.jar",
+            "version": "0.1.6"
+          },
+          "release": {
+            "asset": "moddyisle-0.1.3+mc1.21.11.jar",
+            "requires_core": "1.0.8",
+            "sha256": "093fd70babd763824f7bec191704edac4aa1400044e2a14ccd11fc339c1b77e7",
+            "sha256_source": "github-digest",
+            "size": 2307732,
+            "tag": "isle-0.1.3-mc1.21.11",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.3-mc1.21.11/moddyisle-0.1.3%2Bmc1.21.11.jar",
+            "version": "0.1.3"
+          },
+          "unknown": null
+        }
+      }
+    },
+    "1.21.4": {
+      "moddy": null,
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.4-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "ade84663d42a53fc75e6513e449de0d30da81cbc92e5213ec2968124690e56be424f4612fd2305c44f6f41e3ede2917d5db2981791ec976d2336a56ff3afdd38",
+          "size": 117027,
+          "tag": "moddyfriends-0.2.0-mc1.21.4",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.4/moddyfriends-1.21.4-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.4-2.6.22.jar",
+          "sha512": "24d6c6cb328cec12888eb47bcafd4f43d52cc474bbf015c006784e46895fe8d39ab23722f13ff1798e498a949534993fd15fd9f433975717b614ad04fca4c857",
+          "size": 4920154,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/7QFY0pjz/voicechat-neoforge-1.21.4-2.6.22.jar",
+          "version_id": "7QFY0pjz",
+          "version_number": "neoforge-1.21.4-2.6.22"
+        }
+      },
+      "neoforge": "21.4.161",
+      "neoforge_from": "maven.neoforged.net (newest of the line)",
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
+    },
+    "1.21.5": {
+      "moddy": null,
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.5-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "b046bd45aafb6adadf049e33cbee29d644a8020251185ef6abc617011fc404984ec5315256353d5fdc2792483f30c184ab5fe6ff49189009039bbcfbfcbec75a",
+          "size": 116907,
+          "tag": "moddyfriends-0.2.0-mc1.21.5",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.5/moddyfriends-1.21.5-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.5-2.6.22.jar",
+          "sha512": "b922a3f39e320edeff9c67737041a33cf0c81efaed3de1f0d2462b96b0f638433ee4af69e227a5ea925b03f979cb3d0ff75c43e94389a944746476c1a8362126",
+          "size": 4918997,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/XZ06VfS0/voicechat-neoforge-1.21.5-2.6.22.jar",
+          "version_id": "XZ06VfS0",
+          "version_number": "neoforge-1.21.5-2.6.22"
+        }
+      },
+      "neoforge": "21.5.101",
+      "neoforge_from": "maven.neoforged.net (newest of the line)",
+      "worlds": {
+        "arena": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
+    },
+    "1.21.8": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.23+mc1.21.8.jar",
+          "sha256": "ebb47b5f7dacc363a6f41ce5f7ee6ce03f380b7da24c066a851a3ade5480cdd7",
+          "sha256_source": "github-digest",
+          "size": 133177400,
+          "tag": "moddingfromamod-1.0.23-mc1.21.8",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.23-mc1.21.8/moddingfromamod-1.0.23%2Bmc1.21.8.jar",
+          "version": "1.0.23"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc1.21.8.jar",
+          "sha256": "da58ef4ad90148b93db38d767262be28456374522e3d6fe68a9cb0a9e635f981",
+          "sha256_source": "github-digest",
+          "size": 132465215,
+          "tag": "moddingfromamod-1.0.9-mc1.21.8",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc1.21.8/moddingfromamod-1.0.9%2Bmc1.21.8.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-1.21.8-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "a203122c4c3f6f63c6ef95a7226e0f9013085afd534963aaca7c8829010cbbff80133dd5e673b22bfffda1b4028e3967d23c862dd3b8c2749f028968ec092a57",
+          "size": 116923,
+          "tag": "moddyfriends-0.2.0-mc1.21.8",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc1.21.8/moddyfriends-1.21.8-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-1.21.8-2.6.22.jar",
+          "sha512": "b5322682403c270548dfe82d746f313c125c10e9fa5fa08c49ab03c058ed4b0627685926507b924bf710a86e32e479b5c26fb5925bb0632658e4289d15cef203",
+          "size": 4916273,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/mADzRVrP/voicechat-neoforge-1.21.8-2.6.22.jar",
+          "version_id": "mADzRVrP",
+          "version_number": "neoforge-1.21.8-2.6.22"
+        }
+      },
+      "neoforge": "21.8.57",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc1.21.8",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.9+mc1.21.8.jar",
+            "requires_core": "1.0.23",
+            "sha256": "8122499ee362d40fe8dbe9338ba77f63b4f303af0b53e09b8014d602a6c85b15",
+            "sha256_source": "github-digest",
+            "size": 415832,
+            "tag": "arena-0.1.9-mc1.21.8",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.9-mc1.21.8/moddyarena-0.1.9%2Bmc1.21.8.jar",
+            "version": "0.1.9"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": {
+            "asset": "moddyisle-0.1.8+mc1.21.8.jar",
+            "requires_core": "1.0.23",
+            "sha256": "c7c0fd8b5e5c6ac408e49977b2a70a9225be446016169277f017ae2b2e78f7a6",
+            "sha256_source": "github-digest",
+            "size": 2308188,
+            "tag": "isle-0.1.8-mc1.21.8",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.8-mc1.21.8/moddyisle-0.1.8%2Bmc1.21.8.jar",
+            "version": "0.1.8"
+          },
+          "release": {
+            "asset": "moddyisle-0.1.3+mc1.21.8.jar",
+            "requires_core": "1.0.6",
+            "sha256": "09233a2f4495745207717462908d03667f8f02991bdfa32d62fa4aa0eb2243de",
+            "sha256_source": "github-digest",
+            "size": 2306118,
+            "tag": "isle-0.1.3-mc1.21.8",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.3-mc1.21.8/moddyisle-0.1.3%2Bmc1.21.8.jar",
+            "version": "0.1.3"
+          },
+          "unknown": null
+        }
+      }
+    },
+    "26.1.2": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.17+mc26.1.2.jar",
+          "sha256": "74fe07e6f747d5b470fc478fa8b019a77ed11fa2024f38984b99ca9f452d4e64",
+          "sha256_source": "github-digest",
+          "size": 133145546,
+          "tag": "moddingfromamod-1.0.17-mc26.1.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.17-mc26.1.2/moddingfromamod-1.0.17%2Bmc26.1.2.jar",
+          "version": "1.0.17"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.1.2.jar",
+          "sha256": "ca68a3b580a82d41973cb97bf98919df2f518fc458dbf395d0dd1c3fe12390e7",
+          "sha256_source": "github-digest",
+          "size": 132499305,
+          "tag": "moddingfromamod-1.0.9-mc26.1.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.1.2/moddingfromamod-1.0.9%2Bmc26.1.2.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-26.1.2-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "fecb8b7d7582fe83239e484b14cf3ae4bf1f0a8397c5241621753d44cbb3309583b034fce0f4ac03dabef47242b3b99a4e1faf1f3edd95ee832a14132e703302",
+          "size": 116979,
+          "tag": "moddyfriends-0.2.0-mc26.1.2",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc26.1.2/moddyfriends-26.1.2-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-2.6.22+26.1.2.jar",
+          "sha512": "3af26d798fe006353c5c701fbd0b4e8944cc32dc73fe6d0a2d40f656de688d5302ceaee3ab9de2cac35f5f64407ed309663554ba6fdec3b3962b66752df71cd1",
+          "size": 4919344,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/rVZ2FMgU/voicechat-neoforge-2.6.22%2B26.1.2.jar",
+          "version_id": "rVZ2FMgU",
+          "version_number": "neoforge-2.6.22+26.1.2"
+        }
+      },
+      "neoforge": "26.1.2.130",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.1.2",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.6+mc26.1.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "25f0674342f11e9642aa48fd0bc72224d17a50aacfa478f3c137feefb8a8165e",
+            "sha256_source": "github-digest",
+            "size": 260881,
+            "tag": "arena-0.1.6-mc26.1.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.1.2/moddyarena-0.1.6%2Bmc26.1.2.jar",
+            "version": "0.1.6"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": {
+            "asset": "moddyisle-0.1.6+mc26.1.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "2797b5af7855b7b1bcf6dded7b50153fdd9ca3e338f9f9a3c495eb1c0572a618",
+            "sha256_source": "github-digest",
+            "size": 2309858,
+            "tag": "isle-0.1.6-mc26.1.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc26.1.2/moddyisle-0.1.6%2Bmc26.1.2.jar",
+            "version": "0.1.6"
+          },
+          "release": {
+            "asset": "moddyisle-0.1.3+mc26.1.2.jar",
+            "requires_core": "1.0.8",
+            "sha256": "d05a8335c5198ccdf9b064c30c6d3463c68a986c7cfa996033085c6586afc70f",
+            "sha256_source": "github-digest",
+            "size": 2309858,
+            "tag": "isle-0.1.3-mc26.1.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.3-mc26.1.2/moddyisle-0.1.3%2Bmc26.1.2.jar",
+            "version": "0.1.3"
+          },
+          "unknown": null
+        }
+      }
+    },
+    "26.2": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.17+mc26.2.jar",
+          "sha256": "7a2cc7dfcba3fc93d550d81679186bac16a5f90cf4935395a17776f63fd4c0e1",
+          "sha256_source": "github-digest",
+          "size": 133147546,
+          "tag": "moddingfromamod-1.0.17-mc26.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.17-mc26.2/moddingfromamod-1.0.17%2Bmc26.2.jar",
+          "version": "1.0.17"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.2.jar",
+          "sha256": "651589ab6b89dd9eec9489f4154f98d39657049845c3cd053fa506efabc65333",
+          "sha256_source": "github-digest",
+          "size": 132501665,
+          "tag": "moddingfromamod-1.0.9-mc26.2",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.2/moddingfromamod-1.0.9%2Bmc26.2.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-26.2-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "8fcb8e8ffc38f3c56367718a95b4e24e7acf4e36f6df10636a94f66e68bdde4bbec81c6e63ffaaefd8fc1a8143ff073b4b2e20b40af05f742677baf397f7b010",
+          "size": 117388,
+          "tag": "moddyfriends-0.2.0-mc26.2",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc26.2/moddyfriends-26.2-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "release",
+          "filename": "voicechat-neoforge-2.6.22+26.2.jar",
+          "sha512": "b9bdd81784136743042343a480aa9fd70b936aefbc033039aa39f92b55f4215c9e04c8b74ffa0d556be4d2008179a8b87a53f5bcb8b87630cc3c8392e4b69395",
+          "size": 4921712,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/VzbpJP1i/voicechat-neoforge-2.6.22%2B26.2.jar",
+          "version_id": "VzbpJP1i",
+          "version_number": "neoforge-2.6.22+26.2"
+        }
+      },
+      "neoforge": "26.2.0.95",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.2",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.6+mc26.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "9530e91a082d9ff9f638fae1d2714c513e39abe4ba3875ca71823b63c336ae32",
+            "sha256_source": "github-digest",
+            "size": 261122,
+            "tag": "arena-0.1.6-mc26.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.2/moddyarena-0.1.6%2Bmc26.2.jar",
+            "version": "0.1.6"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": {
+            "asset": "moddyisle-0.1.6+mc26.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "d94f949920eb8daf1ee4490e4f8d7bf2781527065084a9e7940eea2f449446ee",
+            "sha256_source": "github-digest",
+            "size": 2293796,
+            "tag": "isle-0.1.6-mc26.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.6-mc26.2/moddyisle-0.1.6%2Bmc26.2.jar",
+            "version": "0.1.6"
+          },
+          "release": {
+            "asset": "moddyisle-0.1.3+mc26.2.jar",
+            "requires_core": "1.0.9",
+            "sha256": "99c9447896fc4ea035ced9d0b99a2ec8007a0074e3625aaa8c983c56debfab91",
+            "sha256_source": "github-digest",
+            "size": 2293796,
+            "tag": "isle-0.1.3-mc26.2",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/isle-0.1.3-mc26.2/moddyisle-0.1.3%2Bmc26.2.jar",
+            "version": "0.1.3"
+          },
+          "unknown": null
+        }
+      }
+    },
+    "26.3": {
+      "moddy": {
+        "prerelease": {
+          "asset": "moddingfromamod-1.0.17+mc26.3.jar",
+          "sha256": "b1fd503c33d5fc09b4db7aa2b73150ad1207de26baf7dac61a7c433820d9781e",
+          "sha256_source": "github-digest",
+          "size": 133170964,
+          "tag": "moddingfromamod-1.0.17-mc26.3",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.17-mc26.3/moddingfromamod-1.0.17%2Bmc26.3.jar",
+          "version": "1.0.17"
+        },
+        "release": {
+          "asset": "moddingfromamod-1.0.9+mc26.3.jar",
+          "sha256": "73e66cd12344e7754470336972bc86486fc90721283dbe9f1e56ad4693a8be1a",
+          "sha256_source": "github-digest",
+          "size": 132526515,
+          "tag": "moddingfromamod-1.0.9-mc26.3",
+          "url": "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/moddingfromamod-1.0.9-mc26.3/moddingfromamod-1.0.9%2Bmc26.3.jar",
+          "version": "1.0.9"
+        },
+        "unknown": null
+      },
+      "mods": {
+        "automodpack": {
+          "channel": "beta",
+          "filename": "automodpack-5.0.0-rc.7.jar",
+          "sha512": "29aeedfac5b4dec1f62d4ccba574c34aaccbe0f5b7be81c4a046c8c59b77eff9207c99d4dda372df753bb19fe1bc5479d8cc9186f6737b83c97cae92445f9ff1",
+          "size": 4253428,
+          "url": "https://cdn.modrinth.com/data/k68glP2e/versions/s49Ma0rZ/automodpack-5.0.0-rc.7.jar",
+          "version_id": "s49Ma0rZ",
+          "version_number": "5.0.0-rc.7"
+        },
+        "e4all": {
+          "channel": "release",
+          "filename": "e4all-neoforge-2.5.5.jar",
+          "sha512": "e84b6676b99f6eb617baf2d1e1b1ba71d663f816aa40ca035876b7d7a0c688d50614ac04b62c73c98b83d61157f5562be4441bfa25f03d73414e3cd3b3518532",
+          "size": 994191,
+          "url": "https://cdn.modrinth.com/data/fB1gJLGX/versions/GLhegpkV/e4all-neoforge-2.5.5.jar",
+          "version_id": "GLhegpkV",
+          "version_number": "2.5.5-neoforge"
+        },
+        "moddyfriends": {
+          "filename": "moddyfriends-26.3-0.2.0.jar",
+          "prerelease": false,
+          "sha512": "e7e96f17076beade4182975d6e0c49bb1ba2fc6cb0f46acb5a4e51005d9718635a886f2000b667bf85c85ae86bdea907dbe3a23c87ac4f72ac233b3fb12f3fc3",
+          "size": 117012,
+          "tag": "moddyfriends-0.2.0-mc26.3",
+          "url": "https://github.com/jivinstev/moddy-friends/releases/download/moddyfriends-0.2.0-mc26.3/moddyfriends-26.3-0.2.0.jar",
+          "version_number": "0.2.0"
+        },
+        "voicechat": {
+          "channel": "beta",
+          "filename": "voicechat-neoforge-2.6.27+26.3.jar",
+          "sha512": "56ec2b31881836bb66fa7b0fe72df80dff65e95b0fc85f3e4c6fe0ab0aced9c5bc78c0b1192f050dd4f86b13940718f7a0ee63175a77a4e993f8e731cb951fb1",
+          "size": 4939338,
+          "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/qqFzNjgd/voicechat-neoforge-2.6.27%2B26.3.jar",
+          "version_id": "qqFzNjgd",
+          "version_number": "neoforge-2.6.27+26.3"
+        }
+      },
+      "neoforge": "26.3.0.117",
+      "neoforge_from": "Moddy moddingfromamod-1.0.9-mc26.3",
+      "worlds": {
+        "arena": {
+          "prerelease": {
+            "asset": "moddyarena-0.1.6+mc26.3.jar",
+            "requires_core": "1.0.9",
+            "sha256": "43a7a50b3497a2250a14577f117bddf7136b49d92dc8ece2b47916714f16a39f",
+            "sha256_source": "github-digest",
+            "size": 261210,
+            "tag": "arena-0.1.6-mc26.3",
+            "url": "https://github.com/jivinstev/Moddy-Worlds/releases/download/arena-0.1.6-mc26.3/moddyarena-0.1.6%2Bmc26.3.jar",
+            "version": "0.1.6"
+          },
+          "release": null,
+          "unknown": null
+        },
+        "isle": {
+          "prerelease": null,
+          "release": null,
+          "unknown": null
+        }
+      }
+    }
+  }
+}
