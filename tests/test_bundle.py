@@ -245,9 +245,11 @@ def mr_version(slug, vid, num, mc_list, channel, date):
                        "url": f"https://cdn.modrinth.com/data/PROJ0001/versions/{vid}/{name}"}]}
 
 
-def gh_release(series, ver, mc, pre=False):
+def gh_release(series, ver, mc, pre=False, ladder=False):
     tag = f"{series}-{ver}-mc{mc}"
     asset = f"{series if series in ('moddingfromamod', 'moddyfriends') else 'moddy' + series}-{ver}+mc{mc}.jar"
+    if ladder:                                   # Port CI's naming (the version ladder): <mod>-<mc>-<ver>.jar
+        asset = f"{series}-{mc}-{ver}.jar"
     repo = {"moddingfromamod": B.TRUSTED_REPOS[0], "moddyfriends": B.FRIENDS_REPO}.get(series, B.TRUSTED_REPOS[1])
     size = len(FakeWeb.jar_bytes(None, tag))
     return {"tag_name": tag, "prerelease": pre, "draft": False, "assets": [
@@ -472,6 +474,22 @@ class Pin(unittest.TestCase):
         self.assertEqual(b["unsupported"]["1.21.1"], "Moddy Friends is not released for this version yet")
         self.assertEqual(b["unsupported"]["26.3"], "Moddy Friends is not released for this version yet")
         self.assertEqual(b["unsupported"]["1.21.5"], "no AutoModpack 5.0.0-rc.7 build for NeoForge")   # the first reason
+
+    def test_moddy_friends_from_the_version_ladder_s_port_ci_naming(self):
+        web = FakeWeb()
+        web.friends = [gh_release("moddyfriends", "0.2.0", "1.21.8", ladder=True),
+                       gh_release("moddyfriends", "0.2.0", "26.3", ladder=True)]
+        b, _ = self.build(web)
+        self.assertEqual(list(b["versions"]), ["1.21.8", "26.3"])
+        p = b["versions"]["26.3"]["mods"]["moddyfriends"]
+        data = web.jar_bytes("moddyfriends-0.2.0-mc26.3")
+        self.assertEqual((p["tag"], p["filename"], p["prerelease"], p["sha512"]),
+                         ("moddyfriends-0.2.0-mc26.3", "moddyfriends-26.3-0.2.0.jar", False, hashlib.sha512(data).hexdigest()))
+        self.assertEqual(p["url"], f"https://github.com/{B.FRIENDS_REPO}/releases/download/moddyfriends-0.2.0-mc26.3/"
+                                   "moddyfriends-26.3-0.2.0.jar")
+        web.api_down, web.pages = True, {"moddyfriends-0.2.0-mc1.21.8": "full", "moddyfriends-0.2.0-mc26.3": "full"}
+        b, _ = self.build(web)                                  # without the API: the ladder's file name too
+        self.assertEqual(b["versions"]["1.21.8"]["mods"]["moddyfriends"]["filename"], "moddyfriends-1.21.8-0.2.0.jar")
 
     def test_interim_takes_a_pre_release_and_says_so(self):
         web = FakeWeb()
