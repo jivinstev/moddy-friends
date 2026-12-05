@@ -49,8 +49,8 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
 - **Tier 2** (real accounts, outside this repository) is for what tier 1's stand-ins cannot show, at a Moddy Friends
   release; never for a pin bump.
 - **Moddy's and Moddy Worlds' full releases are followed by `.github/workflows/follow.yml` (F27)**, hourly: it runs the
-  pin check itself and publishes (commits the bundle to `main`, makes it `current.json`) only when it is green; a red
-  opens the `follow-red` issue. Never publish or delete a `bundle-<id>.json` on the `bundles` release by hand.
+  pin check itself and publishes (uploads the bundle to the `bundles` release, makes it `current.json`; it commits
+  nothing, so `bundles/` can lag the release) only when it is green; a red opens the `follow-red` issue. Never publish or delete a `bundle-<id>.json` on the `bundles` release by hand.
 
 ## The installer (`java/`)
 - **Java 21 bytecode** (`--release 21`), so one jar runs on Java 21 (Minecraft 1.21.x) and Java 25 (26.x). **JDK only,

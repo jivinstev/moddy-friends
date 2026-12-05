@@ -250,8 +250,9 @@ java java/Build.java test     # the tests only (one makes a SQLite fixture with 
 
 ## Supported versions
 
-<!-- generated from the newest bundle's summary by moddy_friends/bundle.py summary_markdown(); tests/test_bundle.py
-     fails when this section and the bundle disagree -->
+<!-- generated from the newest committed bundle's summary by moddy_friends/bundle.py summary_markdown();
+     tests/test_bundle.py fails when this section and the bundle disagree. The follow workflow (F27) may have published
+     a newer bundle that moves only Moddy, Moddy Worlds or NeoForge pins: current.json on the `bundles` release -->
 From bundle `2026-12-05.4`:
 
 - **Play with friends:** 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3.
@@ -294,8 +295,10 @@ deleted or replaced, because invitations name them.
 (`tools/follow.py`): `pin-bundle.py --follow <newest bundle>` moves Moddy and Moddy Worlds to their newest **full**
 releases (and NeoForge with Moddy), holding Moddy Friends, every multiplayer mod and the set of versions exactly; a
 pre-release is never followed (`--take` stays the maintainer's). If only those pins moved, it runs the pin check
-(`pin-check.yml`, F26) in the same run, and only when that is green commits the bundle and the "Supported versions"
-section above to `main`, uploads `bundle-<id>.json` and makes it `current.json`. Anything else publishes nothing and
+(`pin-check.yml`, F26) in the same run, and only when that is green uploads `bundle-<id>.json` and makes it
+`current.json`. It commits nothing (`main` takes pull requests only), so `bundles/` and the "Supported versions" section
+above follow the newest **committed** bundle and can lag `current.json` until the next pull request adds one; the
+follow, the pin check and `pin-bundle.py` read a published bundle the checkout lacks from the release. Anything else publishes nothing and
 opens or updates the one `follow-red` issue (it closes itself on the next good run). A bundle a person merges is
 published by the next run if it only moves pins; one that changes how friends connect waits for its end-to-end test
 and then **Actions > follow > Run workflow, publish_committed** (which is also how the first `current.json` is made).
