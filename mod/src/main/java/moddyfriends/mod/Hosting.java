@@ -204,8 +204,8 @@ public final class Hosting {
                     + problem + ". Close the world and open it to friends again to retry.").withStyle(ChatFormatting.RED));
         }
         Component copy = Component.literal("[Copy invite]").setStyle(Style.EMPTY.withColor(ChatFormatting.GREEN).withUnderlined(true)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, invite))
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(invite))));
+                .withClickEvent(new ClickEvent.CopyToClipboard(invite))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal(invite))));
         HostGuard.tellHost(server, Component.literal("Your friends can join with this invite. ").append(copy));
     }
 }
