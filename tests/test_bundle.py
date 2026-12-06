@@ -280,8 +280,8 @@ def mr_version(slug, vid, num, mc_list, channel, date):
                        "url": f"https://cdn.modrinth.com/data/PROJ0001/versions/{vid}/{name}"}]}
 
 
-def gh_release(series, ver, mc, pre=False, ladder=False):
-    tag = f"{series}-{ver}-mc{mc}"
+def gh_release(series, ver, mc, pre=False, ladder=False, recut=None):
+    tag = f"{series}-{ver}-mc{mc}" + (f"-r{recut}" if recut else "")   # -rN: Port CI's port-only re-cut, same jar name
     asset = f"{series if series in ('moddingfromamod', 'moddyfriends') else 'moddy' + series}-{ver}+mc{mc}.jar"
     if ladder:                                   # Port CI's naming (the version ladder): <mod>-<mc>-<ver>.jar
         asset = f"{series}-{mc}-{ver}.jar"
@@ -460,6 +460,17 @@ class Pin(unittest.TestCase):
         self.assertEqual(m["release"]["asset"], "moddingfromamod-1.0.9+mc1.21.8.jar")
         self.assertIsNone(b["versions"]["26.3"]["moddy"]["prerelease"])
         self.assertIsNone(b["versions"]["1.21.1"]["moddy"])
+
+    def test_a_port_fix_re_cut_is_followed_and_ranks_above_its_first_cut(self):
+        web = FakeWeb()
+        web.moddy += [gh_release("moddingfromamod", "1.0.9", "26.3", recut=2), gh_release("moddingfromamod", "1.0.9", "26.3", recut=3, pre=True),
+                      gh_release("moddingfromamod", "1.0.8", "26.3", recut=5)]
+        b, _ = self.build(web)
+        m = b["versions"]["26.3"]["moddy"]
+        self.assertEqual((m["release"]["tag"], m["release"]["version"]), ("moddingfromamod-1.0.9-mc26.3-r2", "1.0.9"))
+        self.assertEqual(m["release"]["asset"], "moddingfromamod-1.0.9+mc26.3.jar")
+        self.assertEqual(m["prerelease"]["tag"], "moddingfromamod-1.0.9-mc26.3-r3")
+        self.assertEqual(b["versions"]["1.21.8"]["moddy"]["release"]["tag"], "moddingfromamod-1.0.9-mc1.21.8")
 
     def test_neoforge_from_moddy_else_newest_release_of_the_line(self):
         b, _ = self.build()
