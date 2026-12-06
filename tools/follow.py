@@ -51,6 +51,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -78,6 +79,9 @@ def load_tool(name):
 
 def log(*a):
     print("follow:", *a, flush=True)
+
+
+READBACK_TRIES, READBACK_WAIT = 12, 15     # how long publish waits for the download cache to show current.json
 
 
 class Fail(Exception):
@@ -113,9 +117,10 @@ def http_get(url):
 class World:
     """Everything follow.py touches outside its own checkout; the tests give it fakes."""
 
-    def __init__(self, gh=gh, get=http_get, root=ROOT, pin_main=None):
+    def __init__(self, gh=gh, get=http_get, root=ROOT, pin_main=None, sleep=None):
         self.gh, self.get, self.root = gh, get, pathlib.Path(root)
         self.pin_main = pin_main
+        self.sleep = sleep or time.sleep
 
     @property
     def bundles(self):
@@ -202,9 +207,18 @@ def publish_files(w, rel, ids, current):
     if "current.json" in have:
         w.gh(["api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{have['current.json']['id']}"])
     w.gh(["api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{have[tmp]['id']}", "-f", "name=current.json"])
-    got = published(w)
+    # The download URL is served through a cache: right after the rename it can still give the old current.json
+    # for a minute or so (seen 2026-12-06, twice). The asset is already right, so wait for the cache, not fail.
+    got = None
+    for i in range(READBACK_TRIES):
+        got = published(w)
+        if got is not None and got["id"] == current:
+            break
+        if i + 1 < READBACK_TRIES:
+            w.sleep(READBACK_WAIT)
     if got is None or got["id"] != current:
-        raise Fail(f"current.json does not read back as {current} (it reads {got and got['id']})")
+        raise Fail(f"current.json does not read back as {current} (it reads {got and got['id']}, "
+                   f"{READBACK_TRIES} reads {READBACK_WAIT} s apart)")
     log(f"published: current.json is bundle {current}")
 
 
