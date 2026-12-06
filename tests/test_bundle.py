@@ -162,6 +162,10 @@ class Schema(helpers.Case):
         self.bad(lambda b: v(b)["moddy"]["release"].update(sha256_source="guessed"), "sha256_source")
         self.bad(lambda b: v(b)["worlds"].update(moon={"release": None, "prerelease": None, "unknown": None}), "unknown world")
         self.bad(lambda b: v(b).update(neoforge="latest"), "NeoForge")
+        def renamed(pin, to):              # F29: the asset and its URL agree, but the jar is not named for its mod id
+            pin.update(url=pin["url"].rsplit("/", 1)[0] + "/" + to, asset=to)
+        self.bad(lambda b: renamed(v(b)["moddy"]["release"], "moddy-1.0.9.jar"), "asset is not named moddingfromamod-<version>")
+        self.bad(lambda b: renamed(v(b)["worlds"]["isle"]["release"], "isle-0.1.7.jar"), "asset is not named moddyisle-<version>")
 
     def test_unsupported_and_summary(self):
         b = copy.deepcopy(self.w.bundle)

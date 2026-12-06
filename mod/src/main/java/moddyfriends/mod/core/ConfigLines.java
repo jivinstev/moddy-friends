@@ -86,6 +86,54 @@ public final class ConfigLines {
     /** This mod's id, which a friend's AutoModpack keeps loading from the game's own mods folder (pinned-mod-ids). */
     public static final String OWN_MOD_ID = "moddyfriends";
 
+    /** Moddy's mod id. */
+    public static final String MODDY_ID = "moddingfromamod";
+
+    /**
+     * Which mods of this game are Moddy or a Moddy World (F29), from each loaded mod's id and the mod ids it declares
+     * dependencies on: {@code moddingfromamod} always (a glob or a pin for a jar that is not there does nothing), then,
+     * sorted, every other mod whose id starts with {@code moddy} and that depends on Moddy. The installer installs
+     * exactly these on every player's game, each at the version that player's own bundle pins, and it holds every
+     * World's jar to its id ({@code moddy<world>-<version>+mc<mc>.jar}); this mod cannot read the bundle, so it reads
+     * the same names off what is loaded, which also covers a World added after this mod was built. A mod that merely
+     * builds on Moddy under another id is not installed by the installer, so it keeps reaching friends through the pack.
+     */
+    public static java.util.List<String> moddyMods(java.util.Map<String, ? extends java.util.Collection<String>> dependsOn) {
+        java.util.TreeSet<String> worlds = new java.util.TreeSet<>();
+        for (java.util.Map.Entry<String, ? extends java.util.Collection<String>> e : dependsOn.entrySet()) {
+            String id = e.getKey();
+            if (id != null && id.startsWith("moddy") && !id.equals(OWN_MOD_ID) && e.getValue() != null
+                    && e.getValue().contains(MODDY_ID)) worlds.add(id);
+        }
+        java.util.List<String> out = new java.util.ArrayList<>(java.util.List.of(MODDY_ID));
+        out.addAll(worlds);
+        return out;
+    }
+
+    /** What a host's server.conf leaves out of the pack: this mod's jar, then {@code mods/<id>-*.jar} per {@code moddy} id. */
+    public static java.util.List<String> excludeGlobs(java.util.List<String> moddy) {
+        java.util.List<String> out = new java.util.ArrayList<>(java.util.List.of(OWN_JAR_GLOB));
+        for (String id : moddy) out.add("mods/" + id + "-*.jar");
+        return out;
+    }
+
+    /** What every player's client.conf pins: this mod, then each {@code moddy} id. */
+    public static java.util.List<String> pinIds(java.util.List<String> moddy) {
+        java.util.List<String> out = new java.util.ArrayList<>(java.util.List.of(OWN_MOD_ID));
+        out.addAll(moddy);
+        return out;
+    }
+
+    /** {@link #ampPin} for each of {@code ids} in turn: the same string when every id was there, null as ampPin. */
+    public static String ampPinAll(String text, java.util.List<String> ids) {
+        String out = text;
+        for (String id : ids) {
+            out = ampPin(out, id);
+            if (out == null) return null;
+        }
+        return out;
+    }
+
     /**
      * AutoModpack's client.conf with {@code id} in its one-line {@code pinned-mod-ids: [...]} list: AutoModpack then
      * leaves that mod's jar in the game's own mods folder (a first sync otherwise moves every jar the pack does not

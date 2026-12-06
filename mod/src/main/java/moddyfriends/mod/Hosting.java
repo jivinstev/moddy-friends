@@ -107,7 +107,7 @@ public final class Hosting {
             if (!Files.isRegularFile(conf)) {
                 problem = "AutoModpack's settings file is missing";
             } else {
-                boolean excluded = AmpConfig.excludeOwnJar(FMLPaths.GAMEDIR.get()) == AmpConfig.Result.ADDED;
+                boolean excluded = AmpConfig.excludeShared(FMLPaths.GAMEDIR.get()) == AmpConfig.Result.ADDED;
                 String text = Files.readString(conf, StandardCharsets.UTF_8);
                 String fixed = ConfigLines.ampEndpoint(text, ep.host(), ep.port());
                 if (!fixed.equals(text)) {
@@ -121,7 +121,7 @@ public final class Hosting {
                 if (out.stream().noneMatch(s -> s.contains("config reloaded"))) {
                     problem = "AutoModpack did not take the new address (" + last(out) + ")";
                 } else {
-                    if (excluded) {      // the pack was built with this mod's jar in it: build it again without
+                    if (excluded) {      // the pack was built with these jars in it: build it again without
                         out = run(server, "automodpack generate", s -> s.contains("PUBLISHED") || s.contains("NO_CHANGES") || s.contains("FAILED"), 60_000);
                         if (out.stream().noneMatch(s -> s.contains("PUBLISHED") || s.contains("NO_CHANGES"))) {
                             E4allBridge.LOG.warn("moddyfriends: AutoModpack did not rebuild the pack ({})", last(out));

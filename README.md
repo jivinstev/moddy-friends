@@ -29,9 +29,14 @@ One installer, three ways to play (#22): **Let friends join my game** (`host`), 
   up the host's Java name, and prints an invitation link:
   - `config/e4all/e4all.toml`: `offlineMode = false` (Online Mode on: only real Minecraft accounts can join, F14) and
     `welcomeShown = true`. Only those two keys are the installer's; every other line of an existing file stays as it is.
-  - `automodpack/server.conf`, only when the instance has none: AutoModpack's own factory pack with one change,
-    `auto-exclude-server-side-mods: DISABLED`, so every jar in the host's `mods/` (e4all, Simple Voice Chat and Moddy
-    Friends included) reaches the friends. A file already there is the host's and is left alone.
+  - `automodpack/server.conf`, only when the instance has none: AutoModpack's own factory pack with two changes,
+    `auto-exclude-server-side-mods: DISABLED`, so every jar in the host's `mods/` (e4all and Simple Voice Chat
+    included) reaches the friends, and `exclude` leaves out Moddy Friends, Moddy and every Moddy World
+    (`mods/moddyfriends*.jar`, `mods/moddingfromamod-*.jar`, `mods/moddy<world>-*.jar`): each friend's own install has
+    them (F29). A file already there is the host's: only those exclusions are added.
+  - `automodpack/client.conf` (the host's and every friend's): `pinned-mod-ids` with `moddyfriends`, `moddingfromamod`
+    and each World's id, so AutoModpack keeps each player's own copies in `mods/` and loads them. A file already there
+    gets only those ids.
 - **The friends list.** `friends add NAME` (or **Your friends** in the window) adds a friend by their Java name, once
   Mojang confirms it; only the friends on the list can join the games the host opens (F15). One file per computer user,
   shared with the game: `%APPDATA%\moddy-friends\friends.json` (Windows),
@@ -45,6 +50,11 @@ One installer, three ways to play (#22): **Let friends join my game** (`host`), 
   settings into that profile's own game folder and restarts the game once. **AutoModpack never touches the player's own
   game**: each host gets its own isolated profile (F4), and AutoModpack's changes stay there. When the host's mods
   change, the friend gets them on the next join, with no new link.
+- **Moddy and Moddy Worlds never come through AutoModpack** (F29): each player plays with the Moddy and Worlds their
+  own install put in, at the versions their own bundle pins, so a friend on an older or newer Moddy still joins, and
+  AutoModpack shows no "not found on Modrinth or CurseForge" warning for them (the host's jars are GitHub releases).
+  A friend who joined a host before this change may have had their own Moddy moved out of `mods/` by AutoModpack:
+  **Fix my setup** (`repair`), or `join` with the link again, puts it back.
 - Then the host opens a world to LAN, e4all puts an address in the chat, and the friend joins it (Multiplayer, Direct
   Connection). The address is new every session.
 - **Just Moddy** (`solo`): NeoForge and Moddy only, no multiplayer mods (no e4all, Simple Voice Chat, AutoModpack or

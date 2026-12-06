@@ -106,7 +106,8 @@ closed, never open.
      not carry ("1 existing mod files will be removed"), unless that jar's mod id is in the client's
      `automodpack/client.conf` `pinned-mod-ids`. AutoModpack reads that file before any other mod runs, so both
      installers write `pinned-mod-ids: [moddyfriends]` before the first launch, adding only that id to a file that is
-     there (the mod keeps it too, from the next start).
+     there (the mod keeps it too, from the next start). Since F29 (2026-12-06) Moddy and the Moddy Worlds are left out and pinned the same way: each
+     player keeps their own.
   3. *AutoModpack runs before the join rule*, so a non-friend can download the pack and restart before being refused.
      Unchanged.
 

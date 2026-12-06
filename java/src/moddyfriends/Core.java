@@ -467,7 +467,16 @@ public final class Core {
 
     /** -> the Moddy version for the invitation, or null: a pinned Moddy already installed, else the newest full release. */
     public static String hostModdy(Map<String, Object> b, String mc, Path modsDir, boolean want, Feedback fb) {
-        if (!want) return null;
+        if (!want) {
+            for (Path p : Files2.children(modsDir))
+                if (p.getFileName().toString().startsWith(Configs.MODDY_ID + "-") && p.getFileName().toString().endsWith(".jar")) {
+                    fb.log("NOTE: your mods folder has Moddy (" + p.getFileName() + "), but this invitation leaves it out: your "
+                            + "friends' pack does not carry Moddy either (each friend installs their own), so a friend without it "
+                            + "cannot join. Host without --no-moddy, or take Moddy out of your mods folder.");
+                    break;
+                }
+            return null;
+        }
         Map<String, Object> m = Json.map(Bundle.version(b, mc).get("moddy"));
         if (m == null || !anySlot(m)) {
             fb.log("NOTE: " + noModdyLine(mc));
@@ -671,7 +680,7 @@ public final class Core {
         for (Spec s : p.specs) fb.log("  " + s.name);
         fb.log("  into " + inst.gameDir.resolve("mods") + " (other jars stay; an older copy of one of these is moved to mods-replaced/)");
         fb.log("  and the settings " + Configs.E4ALL + " (Online Mode on), " + Configs.AMP + " (what AutoModpack sends your friends) and "
-                + Configs.AMP_CLIENT + " (AutoModpack keeps Moddy Friends)");
+                + Configs.AMP_CLIENT + " (AutoModpack keeps Moddy Friends, Moddy and Moddy Worlds)");
         if (p.newGame != null)
             fb.log("  in a new launcher profile \"" + p.newGame.name + "\", game folder " + p.newGame.dir);
         if (!p.neoforge.equals(inst.neoforge))
@@ -1026,15 +1035,21 @@ public final class Core {
     public static int repairDir(Path d, Map<String, Object> st, Net net, Feedback fb, Path cache) throws IOException {
         List<Spec> todo = missing(d, st);
         int cfg = Configs.toFix(d, st).size();
+        Map<String, Object> n = new LinkedHashMap<>(st);
+        boolean write = false;
         if (!todo.isEmpty()) {
             Installed got = installFiles(d, todo, net, fb, st, cache);
             if (!got.replaced.isEmpty()) {
-                Map<String, Object> n = new LinkedHashMap<>(st);
                 n.put("replaced", mergeReplaced(st, got.replaced));
-                State.write(d, n);
+                write = true;
             }
         }
-        Configs.repair(d, st, fb);
+        List<Object> config = Configs.repair(d, st, fb);
+        if (config != null) {
+            n.put("config", config);
+            write = true;
+        }
+        if (write) State.write(d, n);
         return todo.size() + cfg;
     }
 

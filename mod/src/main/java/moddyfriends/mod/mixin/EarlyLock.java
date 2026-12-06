@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 /**
  * Not a mixin: the earliest point this mod runs (mixin configs are read before any mod is built), used to fix e4all's
  * config file before e4all reads it (Online Mode on, F14; the Discord welcome off; Dialtone and its voice on), and
- * AutoModpack's server.conf before AutoModpack builds its pack (this mod's jar left out) and its client.conf (this
- * mod kept in the game's own mods folder). It changes no class.
+ * AutoModpack's server.conf before AutoModpack builds its pack (this mod's, Moddy's and the Moddy Worlds' jars left
+ * out) and its client.conf (those kept in the game's own mods folder). It changes no class.
  */
 public final class EarlyLock implements IMixinConfigPlugin {
     @Override
@@ -36,8 +36,8 @@ public final class EarlyLock implements IMixinConfigPlugin {
         } catch (Throwable t) {
             game = Path.of(".");
         }
-        moddyfriends.mod.AmpConfig.excludeOwnJar(game);   // before AutoModpack builds the pack at start
-        moddyfriends.mod.AmpConfig.pinOwnMod(game);       // a friend's AutoModpack keeps this jar in mods/
+        moddyfriends.mod.AmpConfig.excludeShared(game);   // before AutoModpack builds the pack at start
+        moddyfriends.mod.AmpConfig.pinShared(game);       // a friend's AutoModpack keeps its own Moddy Friends, Moddy, Worlds
     }
 
     @Override

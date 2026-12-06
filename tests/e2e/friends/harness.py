@@ -29,9 +29,11 @@ with --session real --lobby prod --credentials DIR, started by the maintainer fr
 --friend-bundle ID  on demand, never CI: a short run of its own. The friend installed EARLIER, from bundle ID (a
               self-invitation naming it, as an invitation from a host still on ID would), and does not run the
               installer again; the host installs --bundle. The friend (on the host's list) joins through the relay and
-              AutoModpack's sync, then starts its game alone and opens a world of its own. Records the Moddy and Worlds
-              versions each launch loaded, any duplicate-mod failure, and every Moddy and Worlds jar left in the
-              friend's game folder. With --with-moddy, the run that asks whether a friend on an older bundle can play.
+              AutoModpack's sync, then starts its game alone and opens a world of its own. Since F29 the host's
+              AutoModpack carries no Moddy or Moddy Worlds jar: the friend joins with its OWN versions, sees no "not
+              found" risk screen, and loads its own versions alone too. Records the Moddy and Worlds versions each
+              launch loaded, any duplicate-mod failure, and every Moddy and Worlds jar left in the friend's game
+              folder. With --with-moddy, the run that asks whether a friend on an older bundle can play.
 --break join-rule   the negative control: build Moddy Friends from mod/ with the join rule turned off (every guest
               admitted) and run with that jar. The run must go red, on the join-rule checks.
 
@@ -1492,15 +1494,24 @@ def friend_on_list(ctx, acc):
         encoding="utf-8")
 
 
+def own_versions(game_dir, jars):
+    """{mod id: version} of the Moddy and Worlds jars in `game_dir`'s own mods/ (moddy_jars' rows), in
+    loaded_versions' form: a jar's own version may carry a "+mc..." build suffix the log leaves off ("1.0.23+mc1.21.8"
+    loads as "1.0.23")."""
+    mods = pathlib.Path(game_dir) / "mods"
+    return loaded_versions("\n".join(f"| {i} | {v.split('+')[0]} |" for where, n, v, _ in jars if where == f"game/mods/{n}"
+                                     for i in jar_mod_ids(mods / n)))
+
+
 def friend_bundle_session(ctx, acc, host, friend, result):
-    """--friend-bundle: a friend installed from an older bundle joins a host on a newer one, then plays alone."""
+    """--friend-bundle: a friend installed from an older bundle joins a host on a newer one, then plays alone. F29: the
+    host's AutoModpack carries no Moddy or Worlds, so the friend plays with its own versions, both joined and alone."""
     ck = ctx.checks
     xdg = ctx.work / "xdg" / XDG_DIRS["friend"]
     result["friend_jars_before"] = moddy_jars(friend.dir, xdg)
     result["host_jars"] = moddy_jars(host.dir)
-    # a jar's own version may carry a "+mc..." build suffix the log leaves off ("1.0.23+mc1.21.8" loads as "1.0.23")
-    want = loaded_versions("\n".join(f"| {i} | {v.split('+')[0]} |" for _, n, v, _ in result["host_jars"]
-                                     for i in jar_mod_ids(host.dir / "mods" / n)))
+    own = own_versions(friend.dir, result["friend_jars_before"])
+    host_v = own_versions(host.dir, result["host_jars"])
     friend_on_list(ctx, acc)
     launch_host(ctx, host, host_mod_script(ctx, acc, 1, "--friend-bundle"), "friend-bundle-host")
     up = host_ready(ctx, host)
@@ -1517,8 +1528,12 @@ def friend_bundle_session(ctx, acc, host, friend, result):
     seen = [x for x in ctx.amp_screens if x.startswith("fb-join")]
     ck.add("friendbundle.joined", "the friend on the older bundle joins the host after AutoModpack's sync", joined,
            f"friend launches {len(outs)} ({', '.join(outs)}); AutoModpack: {'; '.join(seen) or 'no screen'}")
-    ck.add("friendbundle.join-versions", "the friend's game, joined, loaded the host's Moddy and Worlds versions",
-           joined and got == want, f"loaded {got}; the host's {want}")
+    ck.add("friendbundle.join-versions", "the friend's game, joined, loaded its OWN Moddy and Worlds versions (the "
+           "host's pack carries none, F29)", joined and got == own, f"loaded {got}; its own {own}; the host's {host_v}")
+    reviews = [x for x in seen if ": review (" in x]
+    ck.add("friendbundle.no-risk-screen", "AutoModpack showed the friend no \"not found\" risk screen (the host's Moddy "
+           "and Worlds are not in the pack)", bool(reviews) and not any("(risk)" in x for x in reviews),
+           "; ".join(reviews) or "AutoModpack's review was not seen")
     friend.stop()
     wait_for(lambda: not host.alive(), 20)
     host.stop()
@@ -1541,9 +1556,11 @@ def friend_bundle_session(ctx, acc, host, friend, result):
     dup += [x.strip()[:200] for x in friend.text().splitlines() if DUPLICATE.search(x)]
     ck.add("friendbundle.solo", "the friend's game, started alone, opens a world of its own", solo == "in",
            f"{solo or 'timeout'}; loaded {got_solo}")
+    ck.add("friendbundle.solo-versions", "the friend's game, alone, loads its own Moddy and Worlds versions",
+           solo == "in" and got_solo == own, f"loaded {got_solo}; its own {own}")
     ck.add("friendbundle.no-duplicate", "no launch of the friend's game hit a duplicate mod id", not dup,
            "; ".join(dup[:5]) or "none")
-    result["friend_versions"] = {"join": got, "solo": got_solo, "host": want}
+    result["friend_versions"] = {"join": got, "solo": got_solo, "own": own, "host": host_v}
     friend.stop()
     result["friend_jars_after_solo"] = moddy_jars(friend.dir, xdg)
 

@@ -23,11 +23,15 @@ What it does, on the host's own game:
   `/automodpack host restart` run; guests are asked to wait a few seconds until that is done. The host then gets the
   invite to copy, `domain#amp1=<fingerprint>` (AutoModpack's pinned address, so a friend sees no certificate screen),
   in chat and as "Copy invite" on the pause and Friends screens. Any failure is told to the host in plain words.
-- **Moddy Friends stays out of the pack and in `mods/`.** At each start the mod adds `mods/moddyfriends*.jar` to the
-  host's AutoModpack `exclude` lists (every friend has the jar already, and AutoModpack warns about a jar it cannot find
-  on Modrinth or CurseForge), and `moddyfriends` to `pinned-mod-ids` in `automodpack/client.conf`, so AutoModpack's
-  first install of a pack does not move the jar out of `mods/`. AutoModpack reads that file before any mod runs, so the
-  installers write it before the first launch; the mod keeps it.
+- **Moddy Friends, Moddy and the Moddy Worlds stay out of the pack and in `mods/`** (F29). At each start the mod adds
+  `mods/moddyfriends*.jar`, `mods/moddingfromamod-*.jar` and `mods/<id>-*.jar` for each Moddy World to the host's
+  AutoModpack `exclude` lists (every friend has their own from the installer, and AutoModpack warns about a jar it
+  cannot find on Modrinth or CurseForge), and the same ids to `pinned-mod-ids` in `automodpack/client.conf`, so
+  AutoModpack's first install of a pack does not move them out of `mods/` and a pinned jar there is the one loaded. The
+  mod cannot read the installer's bundle, so it reads the Worlds off the mods loaded: every mod whose id starts with
+  `moddy` and that depends on `moddingfromamod` (the installer names each World's jar `moddy<world>-…`); a mod that
+  merely builds on Moddy under another id still goes through the pack. AutoModpack reads client.conf before any mod
+  runs, so the installer writes it before the first launch; the mod keeps it.
 - **An invite lets a friend straight into the host's next session.** On the friend's game, joining
   `domain#amp1=<fingerprint>` adds the new address to the approved addresses of each stored AutoModpack pack pinned to
   that same certificate, before AutoModpack's own check, so it shows no "New server address" screen

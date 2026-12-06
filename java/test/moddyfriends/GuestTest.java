@@ -77,7 +77,8 @@ public class GuestTest extends Case {
         T.eq(n, w.calls.size());
         Files.writeString(d.resolve(Configs.AMP_CLIENT), "selected-modpack: \"x\"\npinned-mod-ids: []\n");   // AutoModpack rewrote it
         join(code);
-        T.eq("selected-modpack: \"x\"\npinned-mod-ids: [moddyfriends]\n", Files.readString(d.resolve(Configs.AMP_CLIENT)));
+        T.eq("selected-modpack: \"x\"\npinned-mod-ids: [moddyfriends, moddingfromamod, moddyisle, moddyarena]\n",
+                Files.readString(d.resolve(Configs.AMP_CLIENT)));
         Files.delete(d.resolve("mods/voicechat-1.21.8.jar"));
         join(code);
         T.check(Files.isRegularFile(d.resolve("mods/voicechat-1.21.8.jar")), "put back");

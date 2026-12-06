@@ -427,13 +427,19 @@ class HarnessSwitchesTest(unittest.TestCase):
                 z.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="moddyisle"\nversion="0.1.0"\n')
             (d / "mods" / "other.jar").write_bytes(b"PK")
             self.assertEqual([(w, v) for w, _, v, _ in H.moddy_jars(d)], [("game/mods/moddyisle-0.1.0+mc1.21.8.jar", "0.1.0")])
+            # F29: the versions the friend's own mods/ holds are what its game must load, joined or alone
+            self.assertEqual(H.own_versions(d, H.moddy_jars(d)), {"moddyisle": ["0.1.0"]})
             # AutoModpack keeps a jar it took out of mods/ in its object store, named by sha1: found by its mod id
             (d / "xdg/objects/ab").mkdir(parents=True)
             (d / "xdg/objects/ab/cdef01").write_bytes((d / "mods" / "moddyisle-0.1.0+mc1.21.8.jar").read_bytes())
             (d / "xdg/objects/ab/other").write_bytes(b"PK not a zip")
             self.assertEqual([(w, v) for w, _, v, _ in H.moddy_jars(d / "mods", d / "xdg")],
                              [("game/moddyisle-0.1.0+mc1.21.8.jar", "0.1.0"), ("data/objects/ab/cdef01", "0.1.0")])
+            # a jar AutoModpack keeps in its store, or one outside mods/, is not the friend's own
+            self.assertEqual(H.own_versions(d / "mods", H.moddy_jars(d / "mods", d / "xdg")), {})
         import verdict as VD
+        self.assertIn("friendbundle.no-risk-screen", VD.FRIEND_BUNDLE_CHECKS)
+        self.assertIn("friendbundle.solo-versions", VD.FRIEND_BUNDLE_CHECKS)
         rows = [{"id": c, "verdict": "PASS", "detail": ""} for c in VD.FRIEND_BUNDLE_CHECKS[:-1]]
         self.assertEqual(VD.judge({"mode": "friend-bundle", "checks": rows}, "none")[0], 1)
         rows.append({"id": VD.FRIEND_BUNDLE_CHECKS[-1], "verdict": "PASS", "detail": ""})

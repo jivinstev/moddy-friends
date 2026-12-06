@@ -25,15 +25,20 @@ import java.util.regex.Pattern;
  * Only those two keys are ours: every other line of a file that is already there stays as it is.
  * <li>{@code automodpack/server.conf}: what AutoModpack sends friends. Written only when the instance has none:
  * AutoModpack's factory pack with {@code auto-exclude-server-side-mods: DISABLED}, so every jar in the host's mods/
- * (e4all and Simple Voice Chat included) reaches the friends, except Moddy Friends ({@code mods/moddyfriends*.jar}),
- * which every friend has already. A file already there is the host's: only that exclusion is added ({@link #ampExclude}).
- * <li>{@code automodpack/client.conf} (host and friend): {@code pinned-mod-ids: [moddyfriends]}, so AutoModpack's first
- * install of a host's pack keeps Moddy Friends in mods/ (it moves out every jar its pack does not carry unless its mod
- * id is pinned). AutoModpack reads it before any mod runs, so it is written before the first launch. A file already
- * there gets only the id, in its one-line list ({@link #ampPin}).
+ * (e4all and Simple Voice Chat included) reaches the friends, except the ones each friend's own install already has
+ * ({@link #excludeGlobs}): Moddy Friends, Moddy and every Moddy World (F29: a jar the pack carries that Modrinth and
+ * CurseForge do not know puts AutoModpack's red "not found" screen in front of every friend). A file already there is
+ * the host's: only those exclusions are added ({@link #ampExclude}).
+ * <li>{@code automodpack/client.conf} (host and friend): {@code pinned-mod-ids} with Moddy Friends, Moddy and every
+ * Moddy World ({@link #pinIds}), so AutoModpack keeps each player's own copy in mods/ and loads it (it moves out every
+ * jar its pack does not carry unless its mod id is pinned, and a pinned live jar wins over the pack's copy).
+ * AutoModpack reads it before any mod runs, so it is written before the first launch. A file already there gets only
+ * the ids, in its one-line list ({@link #ampPin}).
  * </ul>
  *
  * The state file records each under {@code config}: {"path", "kind": "keys" | "file" | "pin", "created", "sha256"}.
+ * A file this installer made and that nothing else has changed since is re-recorded with its new sha256 when a run
+ * adds an id or a glob to it (an install from before F29), so uninstall still recognises it.
  */
 public final class Configs {
     public static final String E4ALL = "config/e4all/e4all.toml";
@@ -44,10 +49,50 @@ public final class Configs {
             + "offlineMode = false\n"
             + "welcomeShown = true\n";
     public static final String AMP = "automodpack/server.conf";
+    /** The Moddy Friends mod: every friend has it, so never in the pack. */
+    public static final String OWN_JAR = "mods/moddyfriends*.jar";
+    /** Its mod id: pinned, so AutoModpack's first install keeps the jar. */
+    public static final String OWN_ID = "moddyfriends";
+    /** Moddy's mod id (its jars are moddingfromamod-&lt;version&gt;+mc&lt;mc&gt;.jar, Bundle's solo check). */
+    public static final String MODDY_ID = "moddingfromamod";
+
+    /**
+     * The mod ids of Moddy and of every Moddy World a bundle can install (F29): {@code moddingfromamod}, and
+     * {@code moddy<world>} for each world of {@link Invite#WORLDS}, the list a bundle's worlds are checked against;
+     * Bundle holds each world's jar to that name ({@code moddy<world>-<version>+mc<mc>.jar}). Each player's own install
+     * has these, at the versions their own bundle pins, so the host's copies never go through AutoModpack.
+     */
+    public static List<String> sharedIds() {
+        List<String> out = new ArrayList<>(List.of(MODDY_ID));
+        for (String w : Invite.WORLDS) out.add("moddy" + w);
+        return out;
+    }
+
+    /** What the host's server.conf leaves out of the pack: Moddy Friends, then {@code mods/<id>-*.jar} for each of {@link #sharedIds}. */
+    public static List<String> excludeGlobs() {
+        List<String> out = new ArrayList<>(List.of(OWN_JAR));
+        for (String id : sharedIds()) out.add("mods/" + id + "-*.jar");
+        return out;
+    }
+
+    /** What every player's client.conf pins: Moddy Friends, then {@link #sharedIds}. */
+    public static List<String> pinIds() {
+        List<String> out = new ArrayList<>(List.of(OWN_ID));
+        out.addAll(sharedIds());
+        return out;
+    }
+
+    static String quoted(List<String> xs) {
+        List<String> q = new ArrayList<>();
+        for (String x : xs) q.add("\"" + x + "\"");
+        return String.join(", ", q);
+    }
+
     public static final String AMP_NEW =
             "# Written by Moddy: Play with Friends: AutoModpack's own factory pack, with two changes. Every jar in this game's mods\n"
             + "# folder goes to your friends (auto-exclude-server-side-mods: DISABLED): this game is a client, so each of them runs on\n"
-            + "# one, and e4all and Simple Voice Chat must reach them. Moddy Friends stays out (exclude): every friend has it already.\n"
+            + "# one, and e4all and Simple Voice Chat must reach them. Moddy Friends, Moddy and Moddy Worlds stay out (exclude): every\n"
+            + "# friend has their own, from their own install.\n"
             + "# AutoModpack fills in every other setting with its defaults when it starts.\n"
             + "modpack {\n"
             + "  name: \"\"\n"
@@ -57,17 +102,13 @@ public final class Configs {
             + "      selection: REQUIRED\n"
             + "      auto-exclude-server-side-mods: DISABLED\n"
             + "      from-server: [\"mods/*.jar\", \"kubejs/**\", \"emotes/*\"]\n"
-            + "      exclude: [\"**/.*\", \"**/.*/**\", \"**/*.{tmp,disabled,bak}\", \"kubejs/server_scripts/**\", \"mods/moddyfriends*.jar\"]\n"
+            + "      exclude: [\"**/.*\", \"**/.*/**\", \"**/*.{tmp,disabled,bak}\", \"kubejs/server_scripts/**\", " + quoted(excludeGlobs()) + "]\n"
             + "      editable: [\"options.txt\", \"config/**\"]\n"
             + "    }\n"
             + "  }\n"
             + "}\n";
-    /** The Moddy Friends mod: every friend has it, so never in the pack. */
-    public static final String OWN_JAR = "mods/moddyfriends*.jar";
     public static final String AMP_CLIENT = "automodpack/client.conf";
-    /** Its mod id: pinned, so AutoModpack's first install keeps the jar. */
-    public static final String OWN_ID = "moddyfriends";
-    public static final String AMP_CLIENT_NEW = "pinned-mod-ids: [moddyfriends]\n";
+    public static final String AMP_CLIENT_NEW = "pinned-mod-ids: [" + String.join(", ", pinIds()) + "]\n";
     public static final List<String> PATHS = List.of(E4ALL, AMP, AMP_CLIENT);
     static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
@@ -166,15 +207,41 @@ public final class Configs {
         return text + (text.endsWith("\n") ? "" : nl) + "pinned-mod-ids: [" + id + "]" + nl;
     }
 
+    /** {@link #ampPin} for each of {@code ids} in turn: the same string when every id was there, null as ampPin. */
+    public static String ampPinAll(String text, List<String> ids) {
+        String out = text;
+        for (String id : ids) {
+            out = ampPin(out, id);
+            if (out == null) return null;
+        }
+        return out;
+    }
+
     static boolean pinNeedsFix(String text) {
-        String n = ampPin(text, OWN_ID);
+        String n = ampPinAll(text, pinIds());
         return n != null && !n.equals(text);
     }
 
-    /** True when server.conf can take the exclusion of Moddy Friends and does not have it yet. */
+    /** True when server.conf can take the exclusions ({@link #excludeGlobs}) and lacks one. */
     static boolean ampNeedsFix(String text) {
-        String n = ampExclude(text, List.of(OWN_JAR));
+        String n = ampExclude(text, excludeGlobs());
         return n != null && !n.equals(text);
+    }
+
+    static String sha256(String text) {
+        return Files2.hash(text.getBytes(StandardCharsets.UTF_8), "sha256");
+    }
+
+    /**
+     * {@code rec} with the sha256 of {@code after} when it is a file this installer made and {@code before} is still
+     * byte for byte what it recorded (so uninstall still knows it as ours); else {@code rec} as it is.
+     */
+    static Map<String, Object> rehash(Map<String, Object> rec, String before, String after) {
+        if (rec == null || !Boolean.TRUE.equals(rec.get("created")) || !(rec.get("sha256") instanceof String)
+                || before == null || after == null || !rec.get("sha256").equals(sha256(before))) return rec;
+        Map<String, Object> n = new LinkedHashMap<>(rec);
+        n.put("sha256", sha256(after));
+        return n;
     }
 
     public static boolean keysOk(String text, String[][] keys) {
@@ -236,44 +303,47 @@ public final class Configs {
         if (Files.isRegularFile(p)) {
             Map<String, Object> rec = was.get(AMP);
             String text = readText(p);
-            String n = text == null ? null : ampExclude(text, List.of(OWN_JAR));
+            String n = text == null ? null : ampExclude(text, excludeGlobs());
             if (n != null && !n.equals(text)) {
                 write(p, n);
-                fb.log("  " + AMP + ": Moddy Friends left out of your friends' pack (they have it already); your other settings are kept");
+                rec = rehash(rec, text, n);
+                fb.log("  " + AMP + ": Moddy Friends, Moddy and Moddy Worlds left out of your friends' pack (each friend has their own); "
+                        + "your other settings are kept");
             } else if (n == null) {
                 fb.log("NOTE: " + AMP + " has no one-line exclude list: AutoModpack's settings are left as you have them, "
-                        + "and your friends' pack may carry Moddy Friends (AutoModpack then warns them it is not on Modrinth)");
+                        + "and your friends' pack may carry Moddy Friends, Moddy and Moddy Worlds (AutoModpack then warns them they are not on Modrinth)");
             } else if (rec == null || !Boolean.TRUE.equals(rec.get("created")))
                 fb.log("NOTE: " + AMP + " is already there: AutoModpack's settings are left as you have them");
             out.add(rec != null ? rec : entry(AMP, false, null));
         } else {
             write(p, AMP_NEW);
-            fb.log("  " + AMP + ": AutoModpack sends your friends every mod in your mods folder");
+            fb.log("  " + AMP + ": AutoModpack sends your friends every mod in your mods folder but Moddy Friends, Moddy and Moddy Worlds (they have their own)");
             out.add(entry(AMP, true, Files2.hash(AMP_NEW.getBytes(StandardCharsets.UTF_8), "sha256")));
         }
         out.add(applyPlayer(game, fb, prev));
         return out;
     }
 
-    /** Pins Moddy Friends in AutoModpack's client.conf (host and friend alike). -> its state file {@code config} entry. */
+    /** Pins Moddy Friends, Moddy and Moddy Worlds in AutoModpack's client.conf (host and friend alike). -> its state file {@code config} entry. */
     public static Map<String, Object> applyPlayer(Path game, Feedback fb, Map<String, Object> prev) throws IOException {
         Map<String, Object> rec = null;
         for (Map<String, Object> c : entries(prev)) if (AMP_CLIENT.equals(c.get("path"))) rec = c;
         Path p = game.resolve(AMP_CLIENT);
         if (Files.isRegularFile(p)) {
             String text = readText(p);
-            String n = text == null ? null : ampPin(text, OWN_ID);
+            String n = text == null ? null : ampPinAll(text, pinIds());
             if (n == null) {
                 fb.log("NOTE: " + AMP_CLIENT + " has no one-line pinned-mod-ids list: left as you have it, and AutoModpack may move "
-                        + "Moddy Friends out of mods/ the first time it installs a friend's pack (repair puts it back)");
+                        + "Moddy Friends, Moddy and Moddy Worlds out of mods/ the first time it installs a friend's pack (repair puts them back)");
             } else if (!n.equals(text)) {
                 write(p, n);
-                fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends in your mods folder; your other settings are kept");
+                rec = rehash(rec, text, n);
+                fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends, Moddy and Moddy Worlds in your mods folder; your other settings are kept");
             }
             return rec != null ? rec : entry(AMP_CLIENT, false, null);
         }
         write(p, AMP_CLIENT_NEW);
-        fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends in your mods folder");
+        fb.log("  " + AMP_CLIENT + ": AutoModpack keeps Moddy Friends, Moddy and Moddy Worlds in your mods folder");
         return entry(AMP_CLIENT, true, Files2.hash(AMP_CLIENT_NEW.getBytes(StandardCharsets.UTF_8), "sha256"));
     }
 
@@ -306,14 +376,35 @@ public final class Configs {
         return out;
     }
 
-    public static void repair(Path game, Map<String, Object> st, Feedback fb) throws IOException {
-        for (String path : toFix(game, st)) {
-            Path p = game.resolve(path);
-            if (path.equals(E4ALL)) write(p, Files.isRegularFile(p) ? setKeys(readText(p), E4ALL_KEYS) : E4ALL_NEW);
-            else if (path.equals(AMP)) write(p, Files.isRegularFile(p) ? ampExclude(readText(p), List.of(OWN_JAR)) : AMP_NEW);
-            else if (path.equals(AMP_CLIENT)) write(p, Files.isRegularFile(p) ? ampPin(readText(p), OWN_ID) : AMP_CLIENT_NEW);
-            fb.log("  put back " + path);
+    /**
+     * Puts back what {@link #toFix} lists. -> the state file's {@code config} list when an entry's recorded sha256 moved
+     * with it ({@link #rehash}: a file of ours that gained an id or a glob), else null (nothing to write).
+     */
+    public static List<Object> repair(Path game, Map<String, Object> st, Feedback fb) throws IOException {
+        List<String> todo = toFix(game, st);
+        List<Object> out = new ArrayList<>();
+        boolean moved = false;
+        for (Map<String, Object> c : entries(st)) {
+            String path = (String) c.get("path");
+            Map<String, Object> rec = c;
+            if (todo.contains(path)) {
+                Path p = game.resolve(path);
+                String before = Files.isRegularFile(p) ? readText(p) : null;
+                String after;
+                if (path.equals(E4ALL)) after = before != null ? setKeys(before, E4ALL_KEYS) : E4ALL_NEW;
+                else if (path.equals(AMP)) after = before != null ? ampExclude(before, excludeGlobs()) : AMP_NEW;
+                else after = before != null ? ampPinAll(before, pinIds()) : AMP_CLIENT_NEW;
+                write(p, after);
+                if (before == null && Boolean.TRUE.equals(c.get("created")) && !path.equals(E4ALL)) {
+                    rec = new LinkedHashMap<>(c);                  // our own file, written afresh: today's bytes
+                    rec.put("sha256", sha256(after));
+                } else rec = rehash(c, before, after);
+                moved |= rec != c;
+                fb.log("  put back " + path);
+            }
+            out.add(rec);
         }
+        return moved ? out : null;
     }
 
     /** Deletes each file this installer made that is still byte for byte what it wrote; leaves everything else. */

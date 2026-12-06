@@ -37,10 +37,11 @@ SMOKE_CHECKS = {
 # --host-mod (result "mode": "host-mod", on demand, never CI): the run must have both, one row per host mod.
 HOST_MOD_CHECKS = ("hostmod.synced", "hostmod.removed")
 
-# --friend-bundle (result "mode": "friend-bundle", on demand, never CI): a friend on an older bundle joins, then plays
-# alone; the run must reach every one.
-FRIEND_BUNDLE_CHECKS = ("friendbundle.joined", "friendbundle.join-versions", "friendbundle.solo",
-                        "friendbundle.no-duplicate")
+# --friend-bundle (result "mode": "friend-bundle", on demand, never CI): a friend on an older bundle joins with its own
+# Moddy and Worlds (F29: the host's pack carries none, so no "not found" risk screen), then plays alone with them; the
+# run must reach every one.
+FRIEND_BUNDLE_CHECKS = ("friendbundle.joined", "friendbundle.join-versions", "friendbundle.no-risk-screen",
+                        "friendbundle.solo", "friendbundle.solo-versions", "friendbundle.no-duplicate")
 
 # A check that fails on a version for a known, filed reason: {check id: {Minecraft version: "#issue: why"}}. The
 # harness records such a FAIL as KNOWN. Remove the row in the change that fixes it.
