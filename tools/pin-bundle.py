@@ -91,7 +91,14 @@ FRIENDS_ABSENT = "Moddy Friends is not released for this version yet"
 # or the retired interim workflow's (moddyfriends-<ver>+mc<mc>.jar), the first one a release carries
 FRIENDS_ASSETS = ("moddyfriends-{mc}-{ver}.jar", "moddyfriends-{ver}+mc{mc}.jar")
 MODDY_REPO, WORLDS_REPO = B.TRUSTED_REPOS
-TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)$")
+# Port CI's release tags: <series>-<X.Y.Z>-mc<mc>, and <...>-rN for a port-only fix re-cut on one version (the
+# same X.Y.Z and the same jar name; a higher N is the newer build).
+TAG = re.compile(r"^(?P<series>[a-z]+)-(?P<ver>[0-9]+\.[0-9]+\.[0-9]+)-mc(?P<mc>[0-9]+(?:\.[0-9]+)+)(?:-r(?P<r>[0-9]+))?$")
+
+
+def tag_key(m):
+    """Orders two matched tags of one series and version: by X.Y.Z, then by the -rN re-cut (none is r1)."""
+    return vkey(m["ver"]) + (int(m["r"] or 1),)
 FLOOR = (1, 21, 1)
 
 
@@ -327,21 +334,21 @@ def pins_for(gh, repo, name, mc, asset_fmt, extra=None):
             if not m or r.get("draft") or m["series"] != name or m["mc"] != mc:
                 continue
             kind = "prerelease" if r.get("prerelease") else "release"
-            if kind not in best or vkey(m["ver"]) > vkey(best[kind][0]):
-                best[kind] = (m["ver"], r)
+            if kind not in best or tag_key(m) > tag_key(best[kind][2]):
+                best[kind] = (m["ver"], r, m)
         if not best:
             return None
-        for kind, (ver, rel) in best.items():
+        for kind, (ver, rel, _) in best.items():
             e[kind] = {"version": ver, **asset_pin(gh, repo, rel, [f.format(ver=ver, mc=mc) for f in fmts])}
             if extra:
                 e[kind].update(extra(rel["tag_name"]))
         return e
-    found = sorted((m["ver"] for m in (TAG.match(t) for t in gh.tags(repo)) if m and m["series"] == name and m["mc"] == mc),
-                   key=vkey, reverse=True)
+    found = sorted((m for m in (TAG.match(t) for t in gh.tags(repo)) if m and m["series"] == name and m["mc"] == mc),
+                   key=tag_key, reverse=True)
     if not found:
         return None
-    for ver in found:
-        tag = f"{name}-{ver}-mc{mc}"
+    for m in found:
+        ver, tag = m["ver"], m.group(0)
         status = gh.page_status(repo, tag)
         if status == "none":
             continue
