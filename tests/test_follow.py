@@ -124,8 +124,9 @@ class Case(unittest.TestCase):
         for bid in ids:
             shutil.copyfile(ROOT / "bundles" / f"{bid}.json", self.tmp / "bundles" / f"{bid}.json")
 
-    def world(self, gh, pin_main=None):
-        return F.World(gh=gh, get=gh.get, root=self.tmp, pin_main=pin_main or (lambda argv, log=None: 0))
+    def world(self, gh, pin_main=None, get=None, sleep=None):
+        return F.World(gh=gh, get=get or gh.get, root=self.tmp, pin_main=pin_main or (lambda argv, log=None: 0),
+                       sleep=sleep or (lambda s: None))
 
     def publish_current(self, gh, bid):
         gh.add(f"bundle-{bid}.json", (ROOT / "bundles" / f"{bid}.json").read_bytes())
@@ -283,6 +284,35 @@ class Publish(Case):
         self.committed("2026-12-05.3", "2026-12-05.4")
         with self.assertRaisesRegex(F.Fail, "not the newest"):
             self.quiet(F.publish, self.world(FakeGitHub()), "2026-12-05.3")
+
+    def test_a_stale_cached_current_json_is_waited_out_not_failed(self):
+        self.committed("2026-12-05.3", "2026-12-05.4")
+        gh = FakeGitHub()
+        self.publish_current(gh, "2026-12-05.3")
+        old = gh.assets["current.json"]["bytes"]
+        stale = {"left": 3}
+
+        def cached_get(url):                 # the download cache keeps the old current.json for three reads
+            if url.endswith("/current.json") and stale["left"] and gh.assets["current.json"]["bytes"] != old:
+                stale["left"] -= 1
+                return old
+            return gh.get(url)
+        waits = []
+        w = self.world(gh, get=cached_get, sleep=waits.append)
+        self.quiet(F.publish, w, "2026-12-05.4")
+        self.assertEqual(F.published(F.World(gh=gh, get=gh.get, root=self.tmp))["id"], "2026-12-05.4")
+        self.assertEqual(len(waits), 3)
+
+    def test_a_current_json_that_never_reads_back_fails_after_the_last_try(self):
+        self.committed("2026-12-05.3", "2026-12-05.4")
+        gh = FakeGitHub()
+        self.publish_current(gh, "2026-12-05.3")
+        old = gh.assets["current.json"]["bytes"]
+        waits = []
+        w = self.world(gh, get=lambda url: old if url.endswith("/current.json") else gh.get(url), sleep=waits.append)
+        with self.assertRaises(F.Fail):
+            self.quiet(F.publish, w, "2026-12-05.4")
+        self.assertEqual(len(waits), F.READBACK_TRIES - 1)
 
     def test_publishing_closes_the_red_issue(self):
         self.committed("2026-12-05.4")
