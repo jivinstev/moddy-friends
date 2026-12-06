@@ -83,6 +83,43 @@ public class ConfigLinesTest {
         eq("pinned-mod-ids-old: [x]\npinned-mod-ids: [moddyfriends]\n", ConfigLines.ampPin("pinned-mod-ids-old: [x]\n", "moddyfriends"));
     }
 
+    /** F29: Moddy and the Moddy Worlds, read off the loaded mods. */
+    public void testModdyModsAreModdyAndItsWorlds() {
+        java.util.Map<String, java.util.List<String>> loaded = new java.util.LinkedHashMap<>();
+        loaded.put("minecraft", java.util.List.of());
+        loaded.put("moddingfromamod", java.util.List.of("minecraft", "neoforge"));
+        loaded.put("moddyisle", java.util.List.of("moddingfromamod", "minecraft"));
+        loaded.put("moddyarena", java.util.List.of("moddingfromamod", "minecraft"));
+        loaded.put("moddyfriends", java.util.List.of("moddingfromamod", "e4all"));   // ours: its own rule, not a World
+        loaded.put("moddyhelper", java.util.List.of("minecraft"));                   // a moddy* mod that does not need Moddy
+        loaded.put("wishaddon", java.util.List.of("moddingfromamod"));               // builds on Moddy, not the installer's
+        java.util.List<String> got = ConfigLines.moddyMods(loaded);
+        eq(java.util.List.of("moddingfromamod", "moddyarena", "moddyisle"), got);
+        eq(java.util.List.of("moddingfromamod"), ConfigLines.moddyMods(java.util.Map.of()));   // nothing readable: Moddy alone
+        eq(java.util.List.of("mods/moddyfriends*.jar", "mods/moddingfromamod-*.jar", "mods/moddyarena-*.jar", "mods/moddyisle-*.jar"),
+                ConfigLines.excludeGlobs(got));
+        eq(java.util.List.of("moddyfriends", "moddingfromamod", "moddyarena", "moddyisle"), ConfigLines.pinIds(got));
+    }
+
+    /** What the installer writes (the shared fixtures) already has every exclusion and pin the mod would add. */
+    public void testTheInstallersFilesNeedNothingFromTheMod() throws Exception {
+        java.nio.file.Path fix = java.nio.file.Path.of("../tests/fixtures/configs");
+        java.util.List<String> moddy = java.util.List.of("moddingfromamod", "moddyarena", "moddyisle");
+        String server = java.nio.file.Files.readString(fix.resolve("server.conf"));
+        yes(ConfigLines.ampExclude(server, ConfigLines.excludeGlobs(moddy)) == server, "server.conf: nothing to add");
+        String client = java.nio.file.Files.readString(fix.resolve("client.conf"));
+        yes(ConfigLines.ampPinAll(client, ConfigLines.pinIds(moddy)) == client, "client.conf: nothing to add");
+    }
+
+    public void testAmpPinAll() {
+        eq("pinned-mod-ids: [moddyfriends, moddingfromamod]\n", ConfigLines.ampPinAll(null, java.util.List.of("moddyfriends", "moddingfromamod")));
+        eq("pinned-mod-ids: [jei, moddyfriends, moddingfromamod]\r\n",
+                ConfigLines.ampPinAll("pinned-mod-ids: [jei, moddyfriends]\r\n", java.util.List.of("moddyfriends", "moddingfromamod")));
+        String same = "pinned-mod-ids: [moddingfromamod, moddyfriends]\n";
+        yes(ConfigLines.ampPinAll(same, java.util.List.of("moddyfriends", "moddingfromamod")) == same, "already there: the same text");
+        eq(null, ConfigLines.ampPinAll("pinned-mod-ids: [\n  jei\n]\n", java.util.List.of("moddyfriends")));
+    }
+
     public void testAmpEndpoint() {
         String conf = "bind-port: -1\nadvertised-endpoint-host: \"\"\nadvertised-endpoint-port: -1\n"
                 + "modpack: {\n  advertised-endpoint-host: inner\n}\n";

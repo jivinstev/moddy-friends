@@ -169,10 +169,12 @@ python3 tests/e2e/friends/verdict.py --result /tmp/e2e/out/result.json
 
 The friend installs first, from an invitation naming bundle `OLD` (what a host still on `OLD` would have sent), and
 never runs the installer again, as a player with a profile does not; the host installs `NEW` and has the friend on its
-list. The friend joins through the relay and AutoModpack's screens (`friendbundle.joined`), and the versions its game
-loaded are compared with the host's (`friendbundle.join-versions`). Then the friend starts the same profile alone and
-opens a world of its own, a copy of the host's (`friendbundle.solo`); `friendbundle.no-duplicate` reads every launch
-for a duplicate mod. `result.json` lists the Moddy and Worlds versions each launch loaded (`friend_versions`) and every
+list. The friend joins through the relay and AutoModpack's screens (`friendbundle.joined`). Since F29 the host's
+AutoModpack leaves Moddy and the Moddy Worlds out of the pack, so the versions the friend's game loaded must be its
+OWN, the ones in its own `mods/` (`friendbundle.join-versions`), and AutoModpack must not have shown it the "not found"
+risk screen (`friendbundle.no-risk-screen`, read off the review screen's layout). Then the friend starts the same
+profile alone and opens a world of its own, a copy of the host's (`friendbundle.solo`), with its own versions again
+(`friendbundle.solo-versions`); `friendbundle.no-duplicate` reads every launch for a duplicate mod. `result.json` lists the Moddy and Worlds versions each launch loaded (`friend_versions`) and every
 Moddy and Worlds jar on the friend's computer before, after the join and after the solo start (`friend_jars_*`).
 
 ## What tier 1 does not prove

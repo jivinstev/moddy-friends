@@ -107,6 +107,13 @@ def _need(cond, where, what):
         raise BadBundle(f"bundle {where}: {what}")
 
 
+def _check_mod_jar(p, where, mod_id):
+    """Moddy's and each Moddy World's jar is named for its mod id (<id>-<version>+mc<mc>.jar): the host's AutoModpack
+    leaves mods/<id>-*.jar out of the friends' pack and every player pins <id> (F29; Bundle.java checkModJar)."""
+    _need(isinstance(p.get("asset"), str) and p["asset"].startswith(mod_id + "-"), where,
+          f"asset is not named {mod_id}-<version>")
+
+
 def _check_github_pin(p, where, repo):
     _need(isinstance(p, dict), where, "not an object")
     for k in ("version", "tag", "asset", "url", "sha256"):
@@ -197,6 +204,7 @@ def validate(b):
             for kind in SLOTS:
                 if md[kind] is not None:
                     _check_github_pin(md[kind], f"{w}.moddy.{kind}", repos["moddy"])
+                    _check_mod_jar(md[kind], f"{w}.moddy.{kind}", "moddingfromamod")
         wd = v.get("worlds")
         if wd is not None:
             _need(isinstance(wd, dict) and set(wd) <= set(invite.WORLDS), f"{w}.worlds", "unknown world")
@@ -205,6 +213,7 @@ def validate(b):
                 for kind in SLOTS:
                     if e[kind] is not None:
                         _check_github_pin(e[kind], f"{w}.worlds.{name}.{kind}", repos["worlds"])
+                        _check_mod_jar(e[kind], f"{w}.worlds.{name}.{kind}", "moddy" + name)
     if "interim" in b:
         _need(isinstance(b["interim"], str) and INTERIM.fullmatch(b["interim"]), "interim",
               "the reason is not a short plain sentence")

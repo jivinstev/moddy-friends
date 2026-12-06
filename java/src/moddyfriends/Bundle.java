@@ -92,6 +92,16 @@ public final class Bundle {
     }
 
     /**
+     * The jar of Moddy or a Moddy World is named for its mod id ({@code <id>-<version>+mc<mc>.jar}): the host's
+     * AutoModpack leaves {@code mods/<id>-*.jar} out of the friends' pack and every player pins {@code <id>}
+     * (Configs.excludeGlobs, pinIds; F29), so a jar under another name would reach friends through the pack.
+     */
+    private static void checkModJar(Object o, String where, String id) {
+        Object asset = Json.map(o).get("asset");
+        need(asset instanceof String && ((String) asset).startsWith(id + "-"), where, "asset is not named " + id + "-<version>");
+    }
+
+    /**
      * A pin of mod {@code key} from this repository's own releases (Moddy Friends) for Minecraft {@code mc}: a release
      * asset of the repository at the tag &lt;key&gt;-&lt;version_number&gt;-mc&lt;mc&gt; (Port CI's naming); a pre-release only in an
      * interim bundle (F21).
@@ -191,7 +201,10 @@ public final class Bundle {
                 Map<String, Object> md = Json.map(mdo);
                 need(md != null && md.keySet().equals(Set.copyOf(SLOTS)), w + ".moddy", "want release, prerelease and unknown");
                 for (String kind : SLOTS)
-                    if (md.get(kind) != null) checkGithubPin(md.get(kind), w + ".moddy." + kind, (String) repos.get("moddy"));
+                    if (md.get(kind) != null) {
+                        checkGithubPin(md.get(kind), w + ".moddy." + kind, (String) repos.get("moddy"));
+                        checkModJar(md.get(kind), w + ".moddy." + kind, Configs.MODDY_ID);
+                    }
             }
             Object wdo = v.get("worlds");
             if (wdo != null) {
@@ -201,8 +214,10 @@ public final class Bundle {
                     Map<String, Object> e = Json.map(we.getValue());
                     need(e != null && e.keySet().equals(Set.copyOf(SLOTS)), w + ".worlds." + we.getKey(), "bad entry");
                     for (String kind : SLOTS)
-                        if (e.get(kind) != null)
+                        if (e.get(kind) != null) {
                             checkGithubPin(e.get(kind), w + ".worlds." + we.getKey() + "." + kind, (String) repos.get("worlds"));
+                            checkModJar(e.get(kind), w + ".worlds." + we.getKey() + "." + kind, "moddy" + we.getKey());
+                        }
                 }
             }
         }

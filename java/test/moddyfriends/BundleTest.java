@@ -115,8 +115,17 @@ public class BundleTest extends T.Fixture {
         bad(b -> m(m(v(b).get("moddy")).get("release")).put("sha256_source", "guessed"), "sha256_source");
         bad(b -> m(v(b).get("worlds")).put("moon", Json.obj("release", null, "prerelease", null, "unknown", null)), "unknown world");
         bad(b -> v(b).put("neoforge", "latest"), "NeoForge");
+        bad(b -> renamed(m(m(v(b).get("moddy")).get("release")), "moddy-1.0.9.jar"), "asset is not named moddingfromamod-<version>");
+        bad(b -> renamed(m(m(m(v(b).get("worlds")).get("isle")).get("release")), "isle-0.1.7.jar"), "asset is not named moddyisle-<version>");
         bad(b -> m(m(v(b).get("moddy")).get("release")).put("url",
                 "https://github.com/jivinstev/ModdyTheWishWatch/releases/download/x/y.jar?z"), "release asset");
+    }
+
+    /** F29: the asset and its URL agree, but the jar is not named for its mod id. */
+    static void renamed(Map<String, Object> pin, String to) {
+        String u = (String) pin.get("url");
+        pin.put("url", u.substring(0, u.lastIndexOf('/') + 1) + to);
+        pin.put("asset", to);
     }
 
     public void testUnsupportedAndSummary() {
