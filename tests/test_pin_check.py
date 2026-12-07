@@ -72,3 +72,25 @@ class Plan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShutdownVerdict(unittest.TestCase):
+    """#54: an abort after the world was saved is a warning; an abort before it, or any other exit, still fails."""
+    SAVED = ["[Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds\n",
+             "[Server thread/INFO] [minecraft/MinecraftServer]: All dimensions are saved\n"]
+
+    def test_a_clean_exit_is_no_problem_and_no_warning(self):
+        self.assertEqual(PC.shutdown_verdict(0, self.SAVED), (None, None))
+
+    def test_an_abort_after_the_save_is_a_warning(self):
+        problem, warning = PC.shutdown_verdict(-6, self.SAVED)
+        self.assertIsNone(problem)
+        self.assertIn("exited -6", warning)
+
+    def test_an_abort_before_the_save_still_fails(self):
+        problem, warning = PC.shutdown_verdict(-6, self.SAVED[:1])
+        self.assertEqual(problem, "the server stopped with exit -6")
+        self.assertIsNone(warning)
+
+    def test_the_older_save_line_counts_too(self):
+        self.assertIsNone(PC.shutdown_verdict(1, ["ThreadedAnvilChunkStorage: All chunks are saved\n"])[0])
