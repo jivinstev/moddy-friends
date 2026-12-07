@@ -57,6 +57,20 @@ BAD_LINES = re.compile(r"Mod loading has failed|Failed to load datapacks|Failed 
                        r"mandatory dependencies|ModLoadingException|Incompatible mods found")
 
 
+# The world has been saved: the last thing a "stop" does that the check needs. A JVM that then aborts (exit -6, a
+# native crash in its shutdown, #54) has still loaded the bundle and saved the world, which is what this check proves.
+SAVED = re.compile(r"All dimensions are saved|All chunks are saved")
+
+
+def shutdown_verdict(code, lines):
+    """What the server's exit code means once it reached Done and was told to stop: (problem, warning)."""
+    if code in (0, None):
+        return None, None
+    if any(SAVED.search(s) for s in lines):
+        return None, f"the server saved the world and then exited {code} while shutting down (#54): not a failure"
+    return f"the server stopped with exit {code}", None
+
+
 def log(*a):
     print("pin-check:", *a, flush=True)
 
@@ -255,8 +269,13 @@ def boot_server(java, neo, mods_dir, work, timeout):
         return f"the server did not start in {timeout} s (exit {p.returncode}): {tail}"
     if bad:
         return "the server logged: " + " | ".join(bad[:3])
-    if p.returncode not in (0, None):
-        return f"the server stopped with exit {p.returncode}"
+    for crash in sorted(sdir.glob("hs_err_pid*.log")):    # a JVM crash file goes up with the logs
+        shutil.copy2(crash, work / crash.name)
+    problem, warning = shutdown_verdict(p.returncode, lines)
+    if problem:
+        return problem
+    if warning:
+        log(f"::warning::{warning}")
     debug = sdir / "logs" / "debug.log"
     text = debug.read_text(encoding="utf-8", errors="replace") if debug.is_file() else "".join(lines)
     missing = []
