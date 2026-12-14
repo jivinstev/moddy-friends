@@ -32,7 +32,7 @@ Experimental. Read `README.md` and `docs/DECISIONS.md` first; a decision marked 
   token is built by concatenation.
 - **The forbidden-names list lives OUTSIDE this repository** (`FORBIDDEN_NAMES_FILE`, `--forbidden PATH`, or
   `./tools/install-hooks.sh --forbidden PATH`) and is never committed: the list itself would leak. Without one the scans
-  use their built-in rules only, as CI does. Names can also come from the environment, `$MODDY_FORBIDDEN_NAMES`
+  use their built-in rules only, as CI does. Names can also come from the environment, `$FORBIDDEN_NAMES`
   (comma separated): the leak scan adds them, and the pre-commit and commit-msg hooks refuse a staged line or a
   message that carries one.
 - **If a real secret ever lands in a commit, rotate it first**, then tell the maintainer; a later commit that deletes

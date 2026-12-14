@@ -255,11 +255,11 @@ def find_forbidden_list(explicit):
 #: Names kept out of every public repository, the list itself included: they live in the environment (our cloud
 #: environment's variables, or your shell), never in a file a commit could carry. Comma- or newline-separated, each
 #: matched as a whole word in any case. A finding names the entry by number, never the name.
-NAMES_VAR = "MODDY_FORBIDDEN_NAMES"
+NAMES_VAR = "FORBIDDEN_NAMES"
 
 
 def env_names(forbidden):
-    """Add $MODDY_FORBIDDEN_NAMES to FORBIDDEN as whole-word rules; returns how many."""
+    """Add $FORBIDDEN_NAMES to FORBIDDEN as whole-word rules; returns how many."""
     names = [n.strip() for n in re.split(r"[,\n]", os.environ.get(NAMES_VAR, "")) if n.strip()]
     for k, name in enumerate(names, 1):
         forbidden.rules.append(Rule("name", "re", re.compile(r"(?<![A-Za-z0-9])" + re.escape(name)
@@ -277,7 +277,7 @@ def mask(text):
 #: Licence and notice files credit upstream authors by address; that is attribution, not a leak.
 #: A third-party licence or notice names its authors: an email there is attribution. third_party/ holds only those.
 #: Upstream text kept verbatim (a bundled component's licence and notices): its authors' names are their credits, so
-#: the $MODDY_FORBIDDEN_NAMES rules skip it. Our own THIRD_PARTY.md rows are still scanned.
+#: the $FORBIDDEN_NAMES rules skip it. Our own THIRD_PARTY.md rows are still scanned.
 _UPSTREAM_TEXT = re.compile(r"(^|/)third_party/")
 _ATTRIBUTION = re.compile(r"(^|/)(NOTICE|THIRD_PARTY|LICEN[CS]E|AUTHORS|CREDITS)[^/]*$|\.NOTICE\.txt$|(^|/)third_party/", re.I)
 

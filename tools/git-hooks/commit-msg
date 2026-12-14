@@ -3,7 +3,7 @@
 #
 # Installed with pre-commit and pre-push. It runs tools/leak-scan.py --message on the message (comment lines dropped,
 # as git drops them): the built-in rules, the forbidden list when one is configured, and the names in
-# $MODDY_FORBIDDEN_NAMES (kept in the environment, never in a file). pre-push scans every outgoing message again.
+# $FORBIDDEN_NAMES (kept in the environment, never in a file). pre-push scans every outgoing message again.
 set -uo pipefail
 top="$(git rev-parse --show-toplevel)" || exit 1
 if [ ! -f "$top/tools/leak-scan.py" ]; then
