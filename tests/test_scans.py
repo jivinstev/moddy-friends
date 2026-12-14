@@ -106,6 +106,7 @@ class Repo:
 def run_tool(script, *args, env=None):
     e = dict(os.environ)
     e.pop("FORBIDDEN_NAMES_FILE", None)
+    e.pop("MODDY_FORBIDDEN_NAMES", None)
     e.update(env or {})
     return subprocess.run([sys.executable, str(TOOLS / script), *args], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=e)
@@ -181,6 +182,19 @@ class LeakScan(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
         return [c for _r, _n, c, _w in LS["scan"]([name], forbidden, root=self.root)]
+
+    def test_names_from_the_environment_refuse_a_message_and_are_never_echoed(self):
+        name = "Zor" + "bax"
+        msg = self.root / "MSG"
+        msg.write_text("fix the door for " + name.lower() + "'s world\n# " + name + " in a comment is dropped\n",
+                       encoding="utf-8")
+        r = run_tool("leak-scan.py", "--message", str(msg), env={"MODDY_FORBIDDEN_NAMES": "Qwerty, " + name})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("$MODDY_FORBIDDEN_NAMES #2", r.stdout)
+        self.assertNotIn(name.lower(), (r.stdout + r.stderr).lower())
+        msg.write_text(name + "es and " + name.lower() + "ia\n", encoding="utf-8")
+        r = run_tool("leak-scan.py", "--message", str(msg), env={"MODDY_FORBIDDEN_NAMES": name})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_a_routable_address_is_found(self):
         self.assertEqual(self.cats("server = '" + IP + "'\n"), ["ip"])
