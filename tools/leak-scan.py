@@ -262,7 +262,7 @@ def env_names(forbidden):
     """Add $FORBIDDEN_NAMES to FORBIDDEN as whole-word rules; returns how many."""
     names = [n.strip() for n in re.split(r"[,\n]", os.environ.get(NAMES_VAR, "")) if n.strip()]
     for k, name in enumerate(names, 1):
-        forbidden.rules.append(Rule("name", "re", re.compile(r"(?<![A-Za-z0-9])" + re.escape(name)
+        forbidden.rules.append(Rule("name", "re", re.compile(r"(?<![A-Za-z0-9])" + r"\s+".join(re.escape(w) for w in name.split())
                                                              + r"(?![A-Za-z0-9])", re.I), f"${NAMES_VAR} #{k}"))
     return len(names)
 
@@ -445,6 +445,7 @@ def main(argv=None):
 
     if args.message:
         text = pathlib.Path(args.message).read_text(encoding="utf-8", errors="replace")
+        text = text.split("\n# ------------------------ >8 ------------------------", 1)[0]   # commit -v's diff
         text = "\n".join(l for l in text.splitlines() if not l.startswith("#")) + "\n"
         files = {"COMMIT_MESSAGE": text}
         findings = _scan_texts(files, forbidden, args.show)
