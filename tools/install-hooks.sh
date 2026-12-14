@@ -16,6 +16,6 @@ case "${1:-}" in
         git -C "$top" config friends.forbidden "$f" ;;
     *) echo "install-hooks: unknown argument $1" >&2; exit 2 ;;
 esac
-chmod +x "$top/tools/git-hooks/pre-commit" "$top/tools/git-hooks/pre-push" 2>/dev/null || true   # compat-ok: Windows has no mode bits
+chmod +x "$top/tools/git-hooks/pre-commit" "$top/tools/git-hooks/pre-push" "$top/tools/git-hooks/commit-msg" 2>/dev/null || true   # compat-ok: Windows has no mode bits
 git -C "$top" config core.hooksPath tools/git-hooks
-echo "install-hooks: pre-commit and pre-push secret, leak, licence and bundle checks on in $top$(git -C "$top" config --get friends.forbidden >/dev/null && echo ' (with a forbidden list)')"
+echo "install-hooks: pre-commit, commit-msg and pre-push secret, leak, licence and bundle checks on in $top$(git -C "$top" config --get friends.forbidden >/dev/null && echo ' (with a forbidden list)')"

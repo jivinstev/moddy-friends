@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# COMMIT-MSG: refuse a commit whose message carries private work or a name kept out of this repository.
+#
+# Installed with pre-commit and pre-push. It runs tools/leak-scan.py --message on the message (comment lines dropped,
+# as git drops them): the built-in rules, the forbidden list when one is configured, and the names in
+# $FORBIDDEN_NAMES (kept in the environment, never in a file). pre-push scans every outgoing message again.
+set -uo pipefail
+top="$(git rev-parse --show-toplevel)" || exit 1
+if [ ! -f "$top/tools/leak-scan.py" ]; then
+    echo "commit-msg: tools/leak-scan.py is missing, so nothing can be checked; refusing the commit" >&2
+    exit 1
+fi
+py="$(command -v python3 || command -v python)" || { echo "commit-msg: no python3; refusing the commit" >&2; exit 1; }
+args=()
+listed="$(git config --get friends.forbidden || true)"
+[ -n "$listed" ] && args=(--forbidden "$listed")
+if ! "$py" "$top/tools/leak-scan.py" ${args[@]+"${args[@]}"} --message "$1" >&2; then
+    echo "commit-msg: REFUSED. The message carries private work or a name kept out of this repository (above)." >&2
+    echo "commit-msg: Your message is kept in .git/COMMIT_EDITMSG; edit it and commit again." >&2
+    exit 1
+fi
